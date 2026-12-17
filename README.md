@@ -512,3 +512,21 @@ of one plot.
 
 TODO: a motion made with `Grafico.plan` plays only in Julia. The file does not hold it yet, nor the
 data behind each shape.
+
+## Credits
+
+Grafico started from [AlgebraOfGraphics.jl](https://github.com/MakieOrg/AlgebraOfGraphics.jl), by
+Pietro Vertechi and Julius Krumbiegel. The algebra of layers comes from it: `data`, `mapping` and
+`visual` are the pieces of a layer, `*` combines pieces into a layer, and `+` draws several layers
+in one plot. Grafico also holds a modified copy of the source code of AlgebraOfGraphics 0.13.2: the
+layers and their processing in `src/algebra`, the analyses in `src/transformations` (such as
+`histogram`, `density`, `linear` and `smooth`), the scales, the legend and the colorbar, facets,
+pages, and `draw`. AlgebraOfGraphics is published under the MIT license, and its copyright notice
+is in [LICENSE.AlgebraOfGraphics](LICENSE.AlgebraOfGraphics).
+
+The graphic marks follow the diagram algebra of [Vizagrams.jl](https://github.com/davibarreira/Vizagrams.jl),
+by Davi Sales Barreira. From it come the transforms `T`, `U` and `R` that act on a mark by
+multiplication from the left, a style multiplied onto a mark in the same way, `+` to draw one mark
+over another, the bounding box of a mark, and the placement of one mark beside or above another.
+Vizagrams also places whole plots inside diagrams, as `T` and `U` place a complete chart in
+Grafico.
