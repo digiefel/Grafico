@@ -65,7 +65,7 @@ end
     colour=Observable(:red)
     window=Observable((0.,4.))
     graph=data((x=[1.,2.,3.],y=[2.,3.,4.]))*mapping(:x,:y)*counted*visual(Lines;color=colour)
-    graph=graph+coord(x=(;limits=window))
+    graph=graph*coord(x=(;limits=window))
     fig=figure(graph|graph)
     before=calls[]
     original=plots_of(fig,Lines)
@@ -140,8 +140,7 @@ end
     measurements[]=(x=[1.,2.,3.,4.],y=[4.,7.,10.,13.])
     @test last(only(plots_of(fig,Lines))[1][]) ≈ Point2d(4,13)
 
-    header=data(rows)*mapping(:x,:y)
-    fig=figure(header(visual(Lines),visual(Scatter)))
+    fig=figure(data(rows)*mapping(:x,:y)*(visual(Lines)+visual(Scatter)))
     rows[]=(x=[1.,1.,2.,2.],y=[3.,9.,6.,12.])
     @test last.(only(plots_of(fig,Lines))[1][]) ≈ [3,9,6,12]
     @test last.(only(plots_of(fig,Scatter))[1][]) ≈ [3,9,6,12]
@@ -150,7 +149,7 @@ end
 @testset "Live coordinates survive other panel changes" begin
     rows=(x=[1.,2.,3.],y=[2.,3.,4.])
     window=Observable((0.,4.))
-    sibling=data(rows)*mapping(:x,:y)*visual(Lines)+coord(x=(limits=window,))
+    sibling=data(rows)*mapping(:x,:y)*visual(Lines)*coord(x=(limits=window,))
     child=Observable{Any}(data(rows)*mapping(:x,:y)*visual(Scatter))
     fig=figure(child|sibling)
     axis=axes_of(fig)[2]
@@ -248,8 +247,8 @@ end
     @test_throws ArgumentError coord(y = (ticklabelsvisible = false,))
     @test_throws ArgumentError coord(title = "Signal")
     graph = data((x = [1., 2.], y = [2., 3.])) *
-        mapping(:x => "Time", :y => "Current") * visual(Lines) +
-        coord(x = (limits = (0., 4.),)) +
+        mapping(:x => "Time", :y => "Current") * visual(Lines) *
+        coord(x = (limits = (0., 4.),)) *
         plot_theme(Axis = (ylabelvisible = false,))
     axis = only(axes_of(figure(graph)))
     @test axis.xlabel[] == "Time"
@@ -297,3 +296,28 @@ include("test_plotmarks.jl")
 
 
 include("test_annotations.jl")
+
+@testset "A plot takes its items from data(items) and displays as its figure" begin
+    items = (plant = ["basil", "mint"], data = (day = [[0, 7], [0, 7]], height = [[2.0, 5.5], [3.0, 7.0]]))
+    growth = @plot mapping(:data.day, :data.height; color = :plant) begin
+        visual(Scatter)
+        visual(Lines)
+    end
+    png = MIME"image/png"()
+    @test !showable(png, growth)
+    @test !showable(png, visual(Lines))
+    bound = data(items) * growth
+    @test showable(png, bound)
+    @test length(plots_of(figure(bound), Lines)) == 2
+    @test !isempty(sprint(show, png, bound))
+    @test showable(png, data((x = [1, 2], y = [3, 4])) * mapping(:x, :y) * visual(Lines))
+end
+
+@testset "Settings multiply a plot in any order" begin
+    graph = data((x = [1., 2.], y = [2., 3.])) * mapping(:x, :y) * visual(Lines)
+    limits(plot) = only(axes_of(figure(plot))).finallimits[]
+    a = graph * coord(x = (limits = (0., 4.),)) * legend(position = :bottom)
+    b = legend(position = :bottom) * (coord(x = (limits = (0., 4.),)) * graph)
+    @test limits(a) == limits(b)
+    @test first(limits(a).origin) == 0
+end

@@ -101,12 +101,13 @@ end
 A plot: its header, its lines, each with layers of its own, and its settings, as the lines of
 [`@plot`](@ref) give them. Each line takes the data and the mapping of the header, unless it sets
 its own. A role that a line takes from the header is left out of the layers that cannot show it,
-such as `markersize` of a `Lines` layer. Draw it with `figure(plot)`, and print its code with
-`repr(plot)`.
+such as `markersize` of a `Lines` layer. A plot displays as its Makie figure; `figure(plot)` gives
+that figure as a value, and `repr(plot)` prints the plot's code.
 
-A plot without `data(...)` takes its input when it is drawn, with `figure(plot, input)`: the
-values of its lines, its named lines such as `f = fit(...)`, and the legend texts that read them
-come from that input.
+A plot without `data(...)` takes its items when it is multiplied by `data(items)`, which joins its
+header: the values of its lines, its named lines such as `f = fit(...)`, and the legend texts that
+read them come from those items. Multiplying a plot by settings, such as `plot * coord(...)`,
+applies them to the whole plot.
 """
 struct Graphic
     ## The layer that each line takes its data and mapping from, such as `data(df) * mapping(:x, :y)`

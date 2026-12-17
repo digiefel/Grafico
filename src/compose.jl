@@ -8,8 +8,8 @@ import Makie.SpecApi as S
 
 Coordinate settings and point transformation for a plot. `x` and `y` accept `scale`,
 `limits`, and `reversed`. Labels belong in `mapping` or `scales`; appearance belongs in
-`plot_theme`. Can be used inside [`@plot`](@ref), passed
-to a callable header `header(layers..., coord(...))`, or added to a plot with `+`.
+`plot_theme`. Can be used inside [`@plot`](@ref), or multiplied with a
+plot, as in `plot * coord(...)`.
 Observable axis settings update the display without repeating analyses. An Observable point
 transformation updates the plotted coordinates after the analyses.
 """
@@ -41,8 +41,8 @@ end
 """
     legend(; show=true, position=:right, merge=nothing, roles...)
 
-Legend settings and role entry templates for a plot. Can be used inside [`@plot`](@ref), passed to
-a callable header `header(layers..., legend(...))`, or added to a plot with `+`.
+Legend settings and role entry templates for a plot. Can be used inside [`@plot`](@ref), or multiplied with a
+plot, as in `plot * legend(...)`.
 """
 struct LegendSpec
     texts::Vector{Pair{Symbol,Any}}
@@ -66,8 +66,7 @@ end
     plot_theme([base::Symbol]; settings...)
 
 Theme settings for a plot, such as `plot_theme(:dark; Axis=(; xgridvisible=false))`. Can be used
-inside [`@plot`](@ref), passed to a callable header `header(layers..., plot_theme(...))`, or added to
-a plot with `+`.
+inside [`@plot`](@ref), or multiplied with a plot, as in `plot * plot_theme(:dark)`.
 """
 plot_theme(base::Union{Nothing,Symbol}=nothing; kwargs...) = PlotTheme(base, NamedTuple(kwargs))
 const theme = plot_theme
@@ -99,18 +98,22 @@ apply_modifier(plot::Graphic, lay::LayoutSpec) =
     Accessors.@set plot.layout = plot.layout === nothing ? lay : LayoutSpec(merge(plot.layout.settings, lay.settings))
 apply_modifier(plot::Graphic, cb::ColorbarSpec) = Accessors.@set plot.colorbar = merge(plot.colorbar, cb.settings)
 
-Base.:+(plot::PlotSpecObject, mod::PlotModifier) = apply_modifier(Graphic(plot), mod)
-Base.:+(mod::PlotModifier, plot::PlotSpecObject) = apply_modifier(Graphic(plot), mod)
 Base.:*(plot::PlotSpecObject, mod::PlotModifier) = apply_modifier(Graphic(plot), mod)
 Base.:*(mod::PlotModifier, plot::PlotSpecObject) = apply_modifier(Graphic(plot), mod)
 
-# Calling a header `Layer` with lines and modifiers, as the non-macro counterpart of `@plot header begin ... end`.
-function (header::Layer)(items...)
-    mods = PlotModifier[x for x in items if x isa PlotModifier]
-    plot_lines = [PlotLine(InputLine(line, nothing, ()), Symbol[], line !== nothing && line !== false)
-        for line in items if !(line isa PlotModifier)]
-    isempty(plot_lines) && push!(plot_lines, PlotLine(InputLine(Layer(), nothing, ()), Symbol[], true))
-    return foldl(apply_modifier, mods; init=Graphic(plot_lines; header))
+# A layer times a plot, such as `data(items) * plot`: the layer joins the header of the plot, which
+# every line takes, or, in a plot without a header, each of its lines.
+Base.:*(layer::Layer, plot::Graphic) = joined(plot, header -> layer * header)
+Base.:*(plot::Graphic, layer::Layer) = joined(plot, header -> header * layer)
+
+function joined(plot::Graphic, join::Function)::Graphic
+    plot.header === nothing || return Accessors.@set plot.header = join(plot.header)
+    join_line(line::InputLine) = line.result === nothing && line.layer isa Union{Layer,Layers} ?
+        InputLine(join(line.layer), nothing, line.yroles) : line
+    join_line(line::PlotLine) = line.layers isa InputLine ?
+        PlotLine(join_line(line.layers), line.shared, line.drawn, line.name) : line
+    return Accessors.setproperties(plot; lines = map(join_line, plot.lines),
+        steps = Pair{Symbol,InputLine}[name => join_line(line) for (name, line) in plot.steps])
 end
 
 """
@@ -163,3 +166,23 @@ end
 function figure(composed::ComposedFigure, args...; figure_kw=(;), options...)
     return _reactive_figure(composed,args...;figure_kw,options...)
 end
+
+# A plot that has all it needs to draw displays as its Makie figure: in the REPL, in a notebook and
+# in documents. A plot that reads paths of an input, such as `:data.day`, still needs its items, as
+# in `data(items) * plot`, and displays as its code. So does a layer without data or positions, such
+# as `visual(Lines)`, which is a piece of a plot.
+const DisplayedPlot = Union{Graphic, ComposedFigure, Layer, Layers, AbstractMark}
+
+draws_alone(plot::Graphic) = !takes_input(plot)
+draws_alone(plot::ComposedFigure) = all(((_, child),) -> child === nothing || draws_alone(child), plot.cells)
+draws_alone(layer::Layer) = layer.data !== nothing && !isempty(layer.positional)
+draws_alone(layers::Layers) = !isempty(layers.layers) && all(draws_alone, layers.layers)
+draws_alone(::AbstractMark) = true
+draws_alone(_) = true
+
+Base.showable(mime::MIME, plot::DisplayedPlot) = draws_alone(plot) && showable(mime, Makie.Figure())
+Base.showable(::MIME"text/plain", ::DisplayedPlot) = true
+Base.show(io::IO, mime::MIME, plot::DisplayedPlot) = show(io, mime, figure(plot))
+Base.show(io::IO, ::MIME"text/plain", plot::DisplayedPlot) = show(io, plot)
+Base.display(plot::DisplayedPlot; options...) =
+    draws_alone(plot) ? display(figure(plot); options...) : invoke(display, Tuple{Any}, plot)

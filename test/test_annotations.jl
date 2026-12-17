@@ -39,7 +39,7 @@ _ann_linear_model(x; a = 1.0, b = 0.0) = a .* x .+ b
     @test count(b -> b isa Axis, fig.content) == 2
 
     # Continuous color + colorbar modifier
-    p_cb = data(df) * mapping(:x, :y; color = :z) * visual(Scatter) +
+    p_cb = data(df) * mapping(:x, :y; color = :z) * visual(Scatter) *
         colorbar(position = :bottom, label = "Metric")
     fig_cb = figure(p_cb)
     @test any(b -> b isa Colorbar && b.label[] == "Metric", fig_cb.content)
