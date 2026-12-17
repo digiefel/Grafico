@@ -153,8 +153,8 @@ end
 column(value) = value isa Pair ? column(first(value)) : value
 
 # The category a group's value gives in a role: the value after the role's transformation, as in
-# `:Chip => uppercase => "chip"`.
-category(value, raw) = !(value isa Pair) ? raw :
+# `:Chip => uppercase => "chip"` and `(:I => abs) => "|I|"`.
+category(value, raw) = !(value isa Pair) ? raw : first(value) isa Pair ? category(first(value), raw) :
     last(value) isa Function ? last(value)(raw) :
     last(value) isa Pair && first(last(value)) isa Function ? first(last(value))(raw) : raw
 

@@ -485,10 +485,12 @@ function scaled_y_spec(lines::Vector{PlotLine}, yscales, args...; legend=(;), te
     sec_specs = Makie.BlockSpec[]
     for role in roles[2:end]
         scale = config(role)
-        secondaryaxis = (; yaxisposition=get(scale, :position, :left), backgroundcolor=:transparent,
+        ## A second y axis stands on the right, unless its scale sets `position`.
+        position = get(scale, :position, :right)
+        secondaryaxis = (; yaxisposition=position, backgroundcolor=:transparent,
             xgridvisible=false, ygridvisible=false, xlabelvisible=false, xticklabelsvisible=false,
-            xticksvisible=false, leftspinevisible=get(scale, :position, :left) === :left,
-            rightspinevisible=get(scale, :position, :left) === :right,
+            xticksvisible=false, leftspinevisible=position === :left,
+            rightspinevisible=position === :right,
             bottomspinevisible=false, topspinevisible=false,
             yreversed=get(scale, :reversed, false),
             (haskey(scale, :limits) ? (; limits=(nothing, scale.limits)) : (;))...)
@@ -677,8 +679,21 @@ end
 
 # The values of each drawn group in `section`, a vector of aesthetics: one tuple for each distinct
 # combination, from the groups that map all of them.
-combinations(section, groups) = unique([Tuple(values[aes] for aes in section)
-    for (_, values) in groups if all(aes -> haskey(values, aes), section)])
+combinations(section, groups) = unique(reduce(vcat, [group_combinations(section, values)
+    for (_, values) in groups if all(aes -> haskey(values, aes), section)]; init=Tuple[]))
+
+# The combinations of the values of `section` in one drawn group. A plot that draws all its groups at
+# once, such as the bars of `BarPlot` after `expectation()`, holds a vector of values, one for each
+# element it draws; the combinations then pair the elements' values in order.
+function group_combinations(section, values)
+    any(aes -> values[aes] isa AbstractVector, section) || return [Tuple(values[aes] for aes in section)]
+    n = only(unique(length(values[aes]) for aes in section if values[aes] isa AbstractVector))
+    return [Tuple(values[aes] isa AbstractVector ? values[aes][i] : values[aes] for aes in section) for i in 1:n]
+end
+
+# Whether a drawn group's value of an aesthetic is `value`, or holds it, for a plot that draws all its
+# groups at once.
+drew_value(drawn, value) = drawn isa AbstractVector ? any(isequal(value), drawn) : isequal(drawn, value)
 
 # The aesthetics of each legend section. With `merge = false`, each has its own. Otherwise those
 # that `merge` names share one; then sections join while one of their aesthetics determines the
@@ -722,7 +737,7 @@ function categorical_section(section, scales, groups, processed, names, text)
     indices = map(found) do combination
         target = Dict(zip(section, combination))
         [i for (i, (_, vals)) in enumerate(groups)
-            if all(aes -> haskey(vals, aes) && isequal(vals[aes], target[aes]), keys(target))]
+            if all(aes -> haskey(vals, aes) && drew_value(vals[aes], target[aes]), keys(target))]
     end
     title = join(filter(!isempty, unique(string(getlabel(scales[aes])) for aes in section)), ", ")
     return (; samples, texts, title, indices)
@@ -740,7 +755,7 @@ function entry_samples(looks, values, processed, groups)
             haskey(looks, aes) && !haskey(p.scale_mapping, key) && insert!(attributes, key, looks[aes])
         end
         drew = any(groups) do (drawn_by, group)
-            drawn_by == piece(p) && all(aes -> !haskey(group, aes) || group[aes] == values[aes], keys(values))
+            drawn_by == piece(p) && all(aes -> !haskey(group, aes) || drew_value(group[aes], values[aes]), keys(values))
         end
         isempty(attributes) || !drew || append!(samples, _legend_elements(p, attributes))
     end
