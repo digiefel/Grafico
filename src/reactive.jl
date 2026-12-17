@@ -427,9 +427,37 @@ function _connect_native_layout!(figure, specification)
     current = copy(entries)
     layout = Makie.get_layout!(figure[1, 1])
     Makie.on(figure.scene, specification; update = true) do value
-        _update_native_layout!(layout, value, entries, current)
+        _update_native_layout!(layout, _resolve_cycled!(value, figure.scene), entries, current)
     end
     nothing
+end
+
+# `spec` with each palette index of its plots, such as `color = Cycled(4)`, replaced by the value of
+# the palette of `scene`. Makie reads a palette index only in a plot that it creates with its cycle
+# on, and Grafico turns the cycle off where no index is given; a plot that the figure updates keeps
+# the cycle it was created with, so an index given later, as at the end of a morph, is resolved here.
+_resolve_cycled!(spec, scene) = spec
+function _resolve_cycled!(grid::Makie.GridLayoutSpec, scene)
+    foreach(((_, child),) -> _resolve_cycled!(child, scene), grid.content)
+    return grid
+end
+function _resolve_cycled!(block::Makie.BlockSpec, scene)
+    foreach(plot -> _resolve_cycled!(plot, scene), block.plots)
+    return block
+end
+function _resolve_cycled!(plot::Makie.PlotSpec, scene)
+    given = [key for (key, value) in plot.kwargs if value isa Makie.Cycled]
+    ## An index that can change, in an Observable, needs Makie's cycle, which then stays on.
+    live = any(value -> value isa Makie.Observable && Makie.Cycled <: eltype(value), values(plot.kwargs))
+    (isempty(given) || live || haskey(plot.kwargs, :cycle)) && return plot
+    cycle = Makie.convert_attribute(Makie.to_value(Makie.lookup_default(Makie.plottype(plot), nothing, :cycle)),
+        Makie.key"cycle"())
+    cycle === nothing && return plot
+    for key in given
+        plot.kwargs[key] = Makie.get_cycle_attribute(scene.theme[:palette], key, plot.kwargs[key].i, cycle)
+    end
+    plot.kwargs[:cycle] = nothing
+    return plot
 end
 
 function _reactive_figure(plot,args...;figure_kw=(;),figure=(;),kwargs...)

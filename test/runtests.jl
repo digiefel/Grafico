@@ -206,6 +206,36 @@ end
     @test only(plots_of(styled, Lines)).cycle[] !== nothing
 end
 
+@testset "Bars coloured by their own categories have a legend" begin
+    rows = [(chip = c, I = v) for c in ("A", "B") for v in (1.0, 2.0)]
+    fig = figure(data(rows) * mapping(:chip, :I; color = :chip) * expectation() * visual(BarPlot))
+    legend = only(filter(block -> block isa Legend, fig.content))
+    @test length(only(legend.entrygroups[])[2]) == 2
+end
+
+@testset "A second y with a function and a title" begin
+    rows = (x = [1.0, 2.0], I = [1.0, 2.0])
+    two = @plot data(rows) * mapping(; x = :x, y = :I => "I", y2 = (:I => v -> 10v) => "10 I", color = ydims()) begin
+        visual(Lines)
+    end
+    @test sort([maximum(last.(line[1][])) for line in plots_of(figure(two), Lines)]) ≈ [2.0, 20.0]
+    scaled = @plot data(rows) * mapping(; x = :x, y = :I, y2 = :I => v -> 10v) begin
+        visual(Lines)
+        scales(y2 = (; scale = log10))
+    end
+    @test sort([axis.yaxisposition[] for axis in axes_of(figure(scaled))]) == [:left, :right]
+end
+
+@testset "A morph ends on a palette index" begin
+    x = collect(0.0:0.5:3.0)
+    palette = [:navy, :teal, :plum, :tomato]
+    fig = figure(data((; x, y = x)) * mapping(:x, :y) * visual(Lines); figure_kw = (palette = (color = palette,),))
+    target = data((; x, y = 2x)) * mapping(:x, :y) * visual(Lines; color = Cycled(4))
+    Grafico.seek!(Grafico.plan(to(fig => target; duration = 1)), 1)
+    @test only(plots_of(fig, Lines)).color[] == Makie.to_color(:tomato)
+    @test size(colorbuffer(fig), 1) > 0
+end
+
 @testset "Coordinates exclude labels and appearance" begin
     @test_throws ArgumentError coord(x = (label = "Time",))
     @test_throws ArgumentError coord(y = (ticklabelsvisible = false,))

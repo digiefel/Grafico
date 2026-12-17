@@ -1,3 +1,5 @@
+<!-- Written by docs/make_readme.jl from docs/README.jl: edit that file, not this one. -->
+
 # Grafico.jl
 
 `Grafico` builds plots on top of `Makie` and `Makie.SpecApi`. You describe what to draw with *layers*, pieces of a plot that pair data, column mappings, analyses, and Makie plot types, and `figure` turns your description into a `Makie.Figure`.
@@ -6,23 +8,24 @@
 
 A layer starts with `data(rows)`, where `rows` is any table or vector of named tuples, and `mapping(x, y; ...)`, which names the columns that drive positions and visual roles such as `color`, `marker`, or `linestyle`. Multiplying by `visual(PlotType)` chooses a Makie plot type:
 
-```julia
-using Grafico, GLMakie
+````julia
+using Grafico, CairoMakie
 
 rows = [
-    (V = v, I = chip == "A" ? 0.5v^2 : 0.8v^2, Chip = chip, Site = site)
+    (V = v, I = (chip == "A" ? 0.5 : 0.8) * (site == "S1" ? 1.0 : 1.2) * v^2, Chip = chip, Site = site)
     for chip in ("A", "B") for site in ("S1", "S2") for v in 0.0:0.5:3.0
 ]
 
 plt = data(rows) * mapping(:V => "Voltage (V)", :I => "Current (mA)"; color = :Chip) *
-      (visual(Scatter; markersize = 8) + visual(Lines))
+      (visual(Scatter; markersize = 8) + mapping(; linestyle = :Site) * visual(Lines))
 
 figure(plt)
-```
+````
+![](docs/readme/README-2.png)
 
 Adding two layers with `+` draws both on the same axes. You can also add *settings*, plot-wide rules for scales, coordinates, the legend, and the theme, directly with `+` or `*`:
 
-```julia
+````julia
 styled = plt +
     scales(color = (; palette = [:crimson, :royalblue])) +
     coord(y = (; scale = log10, limits = (0.1, 10.0))) +
@@ -30,11 +33,12 @@ styled = plt +
     plot_theme(:light; Axis = (; xgridvisible = false))
 
 figure(styled)
-```
+````
+![](docs/readme/README-4.png)
 
 When several layers share a common `data` and `mapping` header, you can call the header as a function and pass each layer or setting as an argument:
 
-```julia
+````julia
 header = data(rows) * mapping(:V, :I; color = :Chip)
 
 figure(header(
@@ -43,7 +47,8 @@ figure(header(
     scales(x = (; label = "Voltage (V)"), y = (; label = "Current (mA)")),
     legend(merge = true),
 ))
-```
+````
+![](docs/readme/README-6.png)
 
 A layer that cannot show one of the header's roles leaves that role out automatically; for example, `visual(Lines)` ignores `markersize` when the header maps `markersize`.
 
@@ -51,29 +56,87 @@ A layer that cannot show one of the header's roles leaves that role out automati
 
 `Grafico` inspects `Makie.attribute_names(PlotType)` to find which visual roles a Makie plot type accepts, such as `color`, `strokecolor`, `marker`, `markersize`, `linestyle`, `linewidth`, `dodge`, `stack`, and `side`. Call `show_aesthetics(PlotType)` in the REPL to see the positional and keyword mappings for any Makie plot type:
 
-```julia
+````julia
 show_aesthetics(LineSegments)
 show_aesthetics(Violin)
-```
+````
+
+````
+Aesthetic mappings for `LineSegments` (attributes from `Makie.attribute_names(LineSegments)`):
+
+With 1 positional argument:
+ - 1 → Y
+ - color → Color
+ - linestyle → LineStyle
+ - linewidth → LineWidth
+
+With 2 positional arguments:
+ - 1 → X
+ - 2 → Y
+ - color → Color
+ - linestyle → LineStyle
+ - linewidth → LineWidth
+
+With 3 positional arguments:
+ - 1 → X
+ - 2 → Y
+ - 3 → Z
+ - color → Color
+ - linestyle → LineStyle
+ - linewidth → LineWidth
+Aesthetic mappings for `Violin` (attributes from `Makie.attribute_names(Violin)`):
+
+With 1 positional argument:
+ - 1 → Y
+ - color → Color
+ - strokecolor → Color
+ - mediancolor → Color
+ - medianlinewidth → LineWidth
+ - side → ViolinSide
+ - dodge depends on orientation: horizontal → DodgeY, vertical → DodgeX
+
+With 2 positional arguments:
+ - 1 depends on orientation: horizontal → Y, vertical → X
+ - 2 depends on orientation: horizontal → X, vertical → Y
+ - color → Color
+ - strokecolor → Color
+ - mediancolor → Color
+ - medianlinewidth → LineWidth
+ - side → ViolinSide
+ - dodge depends on orientation: horizontal → DodgeY, vertical → DodgeX
+
+With 3 positional arguments:
+ - 1 → X
+ - 2 → Y
+ - 3 → Z
+ - color → Color
+ - strokecolor → Color
+ - mediancolor → Color
+ - medianlinewidth → LineWidth
+ - side → ViolinSide
+ - dodge depends on orientation: horizontal → DodgeY, vertical → DodgeX
+
+````
 
 ## The `@plot` macro and item paths
 
 `@plot` writes a multi-layer plot block where each line inherits the header's data and mappings. Prefixing a line with `@invisible` keeps the line in the declaration without drawing it:
 
-```julia
+````julia
 iv_plot = @plot data(rows) * mapping(:V, :I; color = :Chip) begin
     visual(Scatter; markersize = 8)
     mapping(; linestyle = :Site) * visual(Lines)
     @invisible mapping(:V, :V) * visual(Lines; color = :gray)
-    legend(color = "Chip $(:Chip)", merge = true)
+    legend(color = "Chip $(:Chip)")
 end
 
 figure(iv_plot)
-```
+````
+![](docs/readme/README-10.png)
 
 When you omit `data(...)`, `@plot` produces a *declaration*, a plot template that takes its input collection when you call `figure(declaration, items)`. Inside `mapping`, a dotted symbol such as `:data.V` reads the field `V` of `:data` from each item, while a plain symbol such as `:device` reads a per-item value and repeats it across the points of `:data.V`:
 
-```julia
+````julia
 items = (
     device = ["D1", "D2"],
     data = (
@@ -88,68 +151,77 @@ curves = @plot mapping(:data.V => "V", :data.I => "I"; color = :device) begin
 end
 
 figure(curves, items)
-```
+````
+![](docs/readme/README-12.png)
 
 An expression such as `maximum(:data.I)` computes one summary number for each item:
 
-```julia
+````julia
 peaks = @plot mapping(:device, maximum(:data.I) => "Peak current") * visual(BarPlot)
 figure(peaks, items)
-```
+````
+![](docs/readme/README-14.png)
 
 ### Multiple vertical series and secondary axes
 
 A mapping can place several series on the vertical axis with `y`, `y2`, `y3`, and so on. `ydims()` maps the series identity to a visual role such as `color`, `marker`, or `linestyle`:
 
-```julia
-dual = @plot data(rows) * mapping(; x = :V, y = :I => "Forward", y2 = (:I => x -> 0.5x) => "Reverse", color = ydims()) begin
+````julia
+chip_a = filter(row -> row.Chip == "A", rows)
+
+dual = @plot data(chip_a) * mapping(; x = :V, y = :I => "Forward", y2 = (:I => x -> 0.5x) => "Reverse", color = ydims(), linestyle = :Site) begin
     visual(Lines)
 end
 
 figure(dual)
-```
+````
+![](docs/readme/README-16.png)
 
 Giving `y2` its own entry in `scales` or `coord` draws `y2` against a right-hand vertical axis with its own scale and label:
 
-```julia
-dual_axis = @plot data(rows) * mapping(; x = :V, y = :I, y2 = :I => x -> 100x) begin
+````julia
+dual_axis = @plot data(chip_a) * mapping(; x = :V, y = :I => "I", y2 = (:I => x -> 100x) => "100 × I", color = ydims(), linestyle = :Site) begin
     visual(Lines)
     scales(y = (; label = "I (mA)"), y2 = (; scale = log10, label = "100 × I (log)"))
 end
 
 figure(dual_axis)
-```
+````
+![](docs/readme/README-18.png)
 
 ## Curve fitting and aggregation
 
-Inside `@plot`, `fit(model, start)` fits `model(x, params...)` to the points of each group by nonlinear least squares (`LevenbergMarquardt`) and draws the fitted curve. Assigning the fit line to a variable lets later lines read the fitted parameters, each of which is a `Measurement` with a value and standard uncertainty (`±`):
+Inside `@plot`, `fit(model, start)` fits `model(x; params...)` to the points of each group by nonlinear least squares (`LevenbergMarquardt`) and draws the fitted curve. Assigning the fit line to a variable lets later lines read the fitted parameters, each of which is a `Measurement` with a value and standard uncertainty (`±`):
 
-```julia
+````julia
 using Statistics: mean, std
 using Measurements: value, uncertainty
 
-quadratic(x, a, b) = a * x^2 + b
+quadratic(x; a, b) = a * x^2 + b
 
 fitted = @plot data(rows) * mapping(:V, :I; color = :Chip) begin
     visual(Scatter)
-    f = fit(quadratic, (a = 0.5, b = 0.0)) * visual(Lines)
+    f = fit(quadratic, (a = 0.5, b = 0.0))
+    f * visual(Lines)
     legend(color = "$(:Chip): a = $(round(value(f.a); digits = 2)) ± $(round(uncertainty(f.a); digits = 2))")
 end
 
 figure(fitted)
-```
+````
+![](docs/readme/README-20.png)
 
-Similarly, `aggregate(mean, std)` groups points that share `x` and categorical roles, applies each function to the `y` values, and exposes the results by function name:
+Similarly, `aggregate(mean, std)` groups points that share `x` and categorical roles, applies each function to the `y` values, and exposes the results by function name, such as `ag.mean`. Multiplying the aggregate by a visual draws all its values at each x, here the mean and its error bar:
 
-```julia
+````julia
 summary_plot = @plot data(rows) * mapping(:V, :I; color = :Chip) begin
     ag = aggregate(mean, std)
-    ag * mapping(; y = :mean) * visual(ScatterLines)
-    ag * mapping(; y = :mean, delta = :std) * visual(Errorbars)
+    mapping(ag.V, ag.mean; color = ag.Chip) * visual(ScatterLines)
+    ag * visual(Errorbars)
 end
 
 figure(summary_plot)
-```
+````
+![](docs/readme/README-22.png)
 
 The limits and scale in `scales(x = ..., y = ...)` filter points and transform `y` before `fit`, `aggregate`, `linear()`, `smooth()`, `density()`, `histogram()`, or `expectation()` run. By contrast, `coord(x = ..., y = ...)` changes only how the axes display the finished plot.
 
@@ -166,7 +238,7 @@ For custom diagrams, annotations, and data-driven glyphs, `Grafico` provides *gr
 
 Multiplying a transform or `Style` on the left applies it to every primitive in a mark tree, and `+` superimposes marks:
 
-```julia
+````julia
 badge = T(1.5, 2.0) * (
     Style(color = (:crimson, 0.25), strokecolor = :crimson, strokewidth = 2) * CircleMark(r = 0.35) +
     R(π / 4) * U(0.4) * Style(color = :royalblue) * RectMark(w = 1.0, h = 0.3) +
@@ -174,11 +246,12 @@ badge = T(1.5, 2.0) * (
 )
 
 figure(badge)
-```
+````
+![](docs/readme/README-24.png)
 
 Using `anchor`, `above`, and `beside`, you can construct custom composite diagrams with automatic relative positioning and rotate them to any angle:
 
-```julia
+````julia
 bar = anchor(RectMark(w = 0.4, h = 2.0), :bottom)
 labeled_bar = above(TextMark("25"; fontsize = 12), bar; spacing = 0.1)
 
@@ -187,25 +260,30 @@ tilted_component = T(1.5, 2.0) * R(deg2rad(37.0)) * labeled_bar
 
 scatter_layer = data(rows) * mapping(:V, :I) * visual(Scatter)
 figure(scatter_layer + tilted_component)
-```
+````
+![](docs/readme/README-26.png)
 
 You can also add a mark directly onto any plot with `plt + badge`, or map a function `(x, y, ...) -> mark` over the rows of a layer with `visual(f)`:
 
-```julia
+````julia
 glyphs = data(rows) * mapping(:V, :I; color = :Chip) *
     visual((v, i) -> T(v, i) * (CircleMark(r = 0.08) + Segment((-0.12, 0.0), (0.12, 0.0))))
 
 figure(glyphs)
-```
+````
+![](docs/readme/README-28.png)
 
 ### Units inside a plot
 
 A mark can also be a line of `@plot`. It is then drawn once, in the panel, and takes neither the data nor the mapping of the header. A number of a mark is a value on the axis. Inside a plot, a number can also carry a unit, written right after it: `0.85rel` is 85 % of the panel, from its left or bottom edge, and `14px` is 14 pixels, the unit of `fontsize`. For a variable, write `w * rel` or `w * px`.
 
-```julia
+````julia
+time = collect(0.0:0.25:6.0)
+df = (; time, signal = 1.6 .* exp.(-(time .- 4.2) .^ 2) .+ 0.2, angle = 0.25 .* time)
+
 scalebar = Segment((0, 0), (1, 0); linewidth = 3) + T(0.5, 0) * T(0, 4px) * TextMark("1 s"; align = (:center, :bottom))
 
-@plot data(df) * mapping(:time, :signal) begin
+marked = @plot data(df) * mapping(:time, :signal) begin
     visual(Lines)
     T(4.2, 1.6) * TextMark("peak")                       # at a point of the data
     T(0.85rel, 0.06rel) * scalebar                       # in the corner of the panel, 1 s long
@@ -214,7 +292,10 @@ scalebar = Segment((0, 0), (1, 0); linewidth = 3) + T(0.5, 0) * T(0, 4px) * Text
     VSpanMark(3, 5)                                      # from x = 3 to 5, over the whole height
     VSpanMark(0rel, 1)                                   # from the left edge of the panel to x = 1
 end
-```
+
+figure(marked)
+````
+![](docs/readme/README-30.png)
 
 Grafico computes the points of these marks again whenever the limits or the size of the panel change, so the scale bar stays in its corner when you zoom. Within it, the bar keeps its length of 1 on the axis, and the label stays 4 px above its middle: a `T` that comes later, on the right, moves from the place set by the `T` on its left. Besides `VSpanMark`, the shapes `HSpanMark`, `VLineMark` and `HLineMark` span the whole panel, as Makie's `vspan!`, `hspan!`, `vlines!` and `hlines!` do.
 
@@ -224,42 +305,41 @@ The limits of the axes include a coordinate of a mark only when it is a value on
 
 Any two plots (or graphic marks) combine side by side with `a | b` (`hcat`), top to bottom with `a / b` (`vcat`), or in a grid with `[a b; c d]`:
 
-```julia
+````julia
 left_panel  = data(rows) * mapping(:V, :I; color = :Chip) * visual(Scatter)
-right_panel = data(rows) * mapping(:V, :I; color = :Chip) * visual(Lines)
+right_panel = data(rows) * mapping(:V, :I; color = :Chip, linestyle = :Site) * visual(Lines)
 bottom_bar  = data(rows) * mapping(:Chip, :I; color = :Chip) * expectation() * visual(BarPlot)
 
 dashboard = (left_panel | right_panel) / bottom_bar
 figure(dashboard)
-```
+````
+![](docs/readme/README-32.png)
 
 ## Reactive figures with `Observable`s and `@manipulate`
 
 Every plot in `Grafico` compiles to a declarative `Makie.SpecApi.GridLayout` through `spec(plot)` (or `spec(declaration, input)`). When you pass a `Makie.Observable` to `figure`, Makie diff-updates the existing axes and plots in place whenever the observable changes:
 
-```julia
-live_rows = Observable(rows[1:6])
-live_plot = data(rows) * mapping(:V, :I; color = :Chip) * visual(ScatterLines)
-
-# Or with a declaration:
-decl = @plot mapping(:V, :I; color = :Chip) * visual(ScatterLines)
-fig = figure(decl, live_rows)
+````julia
+live_rows = Observable(rows[1:14])
+live_plot = data(live_rows) * mapping(:V, :I; color = :Chip, linestyle = :Site) * visual(ScatterLines)
+fig = figure(live_plot)
 
 # Updating the observable updates `fig` in place:
 live_rows[] = rows
-```
+fig
+````
+![](docs/readme/README-34.png)
 
 For quick interactive exploration, `@manipulate` builds a `Makie.Figure` with sliders for numeric ranges, toggles for booleans, and drop-down menus for other collections, and updates the plot in place as you move the controls:
 
-```julia
+````julia
 @manipulate for power in 1.0:0.1:3.0, show_scatter in (true, false), palette in [:viridis, :plasma]
     curve_rows = [(x = x, y = c * x^power, group = c) for c in (1.0, 2.0, 3.0) for x in 0.0:0.2:3.0]
-    base = data(curve_rows) * mapping(:x, :y; color = :group) * visual(Lines) +
-           scales(color = (; colormap = palette))
-    show_scatter ? base + data(curve_rows) * mapping(:x, :y; color = :group) * visual(Scatter) : base
+    shown = show_scatter ? visual(Lines) + visual(Scatter) : visual(Lines)
+    data(curve_rows) * mapping(:x, :y; color = :group) * shown + scales(color = (; colormap = palette))
 end
-```
-
+````
+![](docs/readme/README-36.png)
 
 ## Editing a plot and printing its code
 
@@ -268,7 +348,7 @@ editing functions each give a new plot with one part changed: a line, given by i
 lines of the block or, for a named line such as `f = fit(...)`, by its name `:f`, a mapping, a
 scale, the legend, the theme and the other settings.
 
-```julia
+````julia
 plot = @plot data(rows) * mapping(:V, :I) begin
     visual(Scatter)
 end
@@ -276,15 +356,15 @@ plot = Grafico.set_visual(plot, 1, :color, :red)
 plot = Grafico.add_line(plot, T(0.5, 2) * TextMark("peak"))
 plot = Grafico.set_legend(plot, :position, :top)
 print(repr(plot))
-```
+````
 
-```
+````
 @plot data(rows) * mapping(:V, :I) begin
     visual(Scatter; color = :red)
     T(0.5, 2) * TextMark("peak")
     legend(position = :top)
 end
-```
+````
 
 A table of data or a function prints as the code that gave it in the `@plot` block, such as
 `data(rows)` or `:I => (v -> 1000v)`, even when `rows` is a variable inside a function. One made
@@ -305,7 +385,10 @@ frame: `(0, 0)` is the lower left and `(1, 1)` the upper right.
 
 Placement can be an ordinary Observable:
 
-```julia
+````julia
+t = collect(0.0:0.02:10.0)
+signal = data((; t, I = sin.(4t) .* exp.(-t ./ 4))) * mapping(:t, :I) * visual(Lines)
+
 window = Observable((0.0, 10.0))
 placement = Observable(T(0, 0) * U(1))
 detail = signal + coord(x = (limits = window,))
@@ -315,7 +398,9 @@ story = Grafico.plan(sequence(
     to(window => (2.0, 3.0)),
     to(placement => T(0.55, 0.55) * U(0.4); duration = 1.4),
 ))
-```
+````
+
+![The detail zooms in and then shrinks into an inset](docs/readme/inset.gif)
 
 The zoom remains in the detail as it shrinks into the inset. Moving and resizing
 retain the native Makie axes and plots without repeating the scientific analyses.
@@ -339,18 +424,20 @@ such as `visual(Lines; color=colour)` keep their Observable connections through
 SpecApi compilation. Coordinate settings such as
 `coord(x=(limits=window,))` update the axes without rerunning analyses.
 
-```julia
-rows = Observable((t=[0.0,1.0,2.0], I=[1.0,2.0,1.5]))
+````julia
+readings = Observable((t=[0.0,1.0,2.0], I=[1.0,2.0,1.5]))
 colour = Observable(:navy)
 window = Observable((0.0,2.0))
-curve = data(rows) * mapping(:t,:I) * visual(Lines; color=colour)
+curve = data(readings) * mapping(:t,:I) * visual(Lines; color=colour)
 curve = curve + coord(x=(limits=window,))
 comparison = Observable{Any}(curve)
 fig = figure([curve comparison; nothing curve])
-rows[] = (t=[0.0,1.0,2.0], I=[2.0,4.0,3.0])
+readings[] = (t=[0.0,1.0,2.0], I=[2.0,4.0,3.0])
 colour[] = :crimson
 window[] = (0.5,1.5)
-```
+fig
+````
+![](docs/readme/README-43.png)
 
 Each panel compiles its own data-dependent description. Updating one child
 does not reevaluate the analyses of static sibling panels. `nothing` reserves
@@ -371,7 +458,7 @@ an explicit trajectory as a pure function of the captured start and local
 progress. `sequence`, `together` and `stagger` compose motions; `retime` changes
 a composition's duration, and `hold` leaves an interval without changes.
 
-```julia
+````julia
 angle = Observable(0.0)
 stretch = Observable(1.0)
 
@@ -382,7 +469,12 @@ motion = sequence(
 )
 playback = Grafico.plan(motion)
 Grafico.seek!(playback, 2.13)
-```
+(angle[], stretch[])
+````
+
+````
+(1.818825002123516, 1.5)
+````
 
 `plan` captures starts and destinations once, resolves consecutive endpoints,
 and rejects conflicting writes. `seek!` samples any time directly, including
@@ -399,13 +491,16 @@ so coupled values remain consistent. Notifications then follow channel order.
 
 The returned Makie figure is the target when replacing a complete chart:
 
-```julia
+````julia
+x = range(0, 2π; length = 100)
 first_plot = data((; x, y = sin.(x))) * mapping(:x, :y) * visual(Lines)
 next_plot = data((; x, y = cos.(x))) * mapping(:x, :y) *
     visual(Lines; color = Cycled(4), linewidth = 5)
 fig = figure(first_plot)
 playback = Grafico.plan(to(fig => next_plot; duration = 2))
-```
+````
+
+![The sine curve turns into a thick cosine curve](docs/readme/morph.gif)
 
 Grafico interpolates corresponding layers' compatible data and attributes,
 along with the axis limits. Makie resolves palette indices and omitted style
@@ -429,11 +524,13 @@ a transition ends, so backward seeking does not accumulate plots.
 
 An Observable child identifies a separately replaceable part of a composition:
 
-```julia
+````julia
 child = Observable{Any}(first_plot)
 fig = figure(child | comparison)
 playback = Grafico.plan(to(child => next_plot))
-```
+````
+
+![The left panel morphs while the right one stays](docs/readme/child.gif)
 
 Here `child` holds a whole plot declaration, while Observables in `data`, `mapping`,
 `visual` and coordinate settings keep controlling their ordinary values. `Any`
@@ -449,7 +546,9 @@ with `to` or `along`. Chart morphs match panels by their contents and layers by 
 
 `from` lets a plot introduce another plot made from the same observations:
 
-```julia
+````julia
+time = collect(0.0:0.25:10.0)
+current = sin.(time) .+ 0.3 .* cos.(3 .* time)
 readings = data((; time, current))
 signal = readings * mapping(:time, :current) * visual(Lines)
 distribution = readings * mapping(:current) * Grafico.histogram(direction = :x)
@@ -457,7 +556,9 @@ view = Observable{Any}(nothing)
 fig = figure([view signal])
 
 playback = Grafico.plan(to(view => distribution; from = signal))
-```
+````
+
+![Copies of the readings fly from the signal into the bins of a histogram](docs/readme/histogram.gif)
 
 The plan captures the observations at the clip's logical start. Temporary copies
 leave the displayed signal and disappear when they arrive.
@@ -468,13 +569,15 @@ first four observations individually before accelerating the rest.
 
 Ordinary array views retain which readings supply a new plot. For example:
 
-```julia
+````julia
 pairs = data((now = @view(current[1:end-1]), later = @view(current[2:end]))) *
     mapping(:now, :later) * visual(Scatter)
 lag_view = Observable{Any}(nothing)
 fig = figure([signal lag_view])
 playback = Grafico.plan(to(lag_view => pairs; from = signal, duration = 16))
-```
+````
+
+![Two readings of the signal join into each dot of the lag plot](docs/readme/lag.gif)
 
 Here, two readings supply each dot's coordinates. The default highlights both
 readings, moves copies to the respective axes, and joins them at the intersection.
@@ -492,20 +595,24 @@ the same observations. Other statistics need an observation-membership rule.
 
 `save` writes several plots as the named states of one SVG file, which needs no Julia to open:
 
-```julia
-using Grafico, CairoMakie
+````julia
+save("readings.svg", :points => iv_plot, :fitted => fitted)
+svg = read("readings.svg", String)
+for part in split(svg, "data-state=")[2:end]
+    names = unique(m[1] for m in eachmatch(r"data-name=\"([^\"]*)\"", part))
+    println(match(r"\"([^\"]*)\"", part)[1], ": ", join(names, ", "))
+end
+````
 
-save("readings.svg", :points => points, :fitted => fitted, :colored => colored)
-```
+````
+points: background, axis/background, axis/xgridlines, axis/ygridlines, x axis/labeltext, x axis/ticklabels, y axis/labeltext, y axis/ticklabels, line 1, line 1 2, line 2, line 2 2, line 2 3, line 2 4, legend, x axis/ticklines, y axis/ticklines, legend 2, legend 3, legend 4, legend 5, legend 6, legend 7, legend 8, legend 9, legend 10, legend 11, legend 12, legend 13, x axis/axisline, y axis/axisline, axis/xoppositeline, axis/yoppositeline
+fitted: background, axis/background, axis/xgridlines, axis/ygridlines, x axis/labeltext, x axis/ticklabels, y axis/labeltext, y axis/ticklabels, line 1, line 1 2, f, f 2, legend, x axis/ticklines, y axis/ticklines, legend 2, legend 3, legend 4, legend 5, legend 6, legend 7, legend 8, x axis/axisline, y axis/axisline, axis/xoppositeline, axis/yoppositeline
+
+````
 
 CairoMakie draws the states. A browser that opens the file shows the first one. Each state, and each
 part of the figure in it, is a group with a name. A part keeps its name in every state, so a program
-can animate the figure from one state to the next:
-
-```xml
-<g data-state="points"> <g data-name="line 1">…</g> <g data-name="x axis/ticklabels">…</g> … </g>
-<g data-state="fitted"> <g data-name="line 1">…</g> <g data-name="f">…</g> … </g>
-```
+can animate the figure from one state to the next. The code above prints the names of the groups in the file.
 
 The docstring of `save` lists the names. The [states example](examples/states.jl) saves three states
 of one plot.
@@ -530,3 +637,4 @@ multiplication from the left, a style multiplied onto a mark in the same way, `+
 over another, the bounding box of a mark, and the placement of one mark beside or above another.
 Vizagrams also places whole plots inside diagrams, as `T` and `U` place a complete chart in
 Grafico.
+
