@@ -125,3 +125,8 @@ Makie.boundingbox(pm::PlacedMark, ::Symbol=:data) = Makie.apply_transform_and_mo
 # The settings of `style` that the plot type `P` takes, so that one layer style serves every kind.
 _only(style::NamedTuple, ::Type{P}) where {P} =
     (; (k => v for (k, v) in pairs(style) if k in Makie.attribute_names(P))...)
+
+# The legend entry of marks with units, as `visual(f)` draws them for each row of a layer: a line in
+# their color.
+legend_elements(T::Type{PlacedMark}, attributes, scale_args::MixedArguments) =
+    [LineElement(color = _get(T, scale_args, attributes, :color))]

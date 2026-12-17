@@ -226,6 +226,13 @@ end
     @test sort([axis.yaxisposition[] for axis in axes_of(figure(scaled))]) == [:left, :right]
 end
 
+@testset "Marks with units drawn per row have a legend" begin
+    rows = (x = [1.0, 2.0], y = [1.0, 2.0], group = ["a", "b"])
+    fig = figure(data(rows) * mapping(:x, :y; color = :group) * visual((x, y) -> T(x, y) * ArrowMark((0, 0), (20px, 0))))
+    legend = only(filter(block -> block isa Legend, fig.content))
+    @test length(only(legend.entrygroups[])[2]) == 2
+end
+
 @testset "A morph ends on a palette index" begin
     x = collect(0.0:0.5:3.0)
     palette = [:navy, :teal, :plum, :tomato]

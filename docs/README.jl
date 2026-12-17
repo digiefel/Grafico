@@ -2,7 +2,7 @@
 #
 # `Grafico` builds plots on top of `Makie` and `Makie.SpecApi`. You describe what to draw with *layers*, pieces of a plot that pair data, column mappings, analyses, and Makie plot types, and `figure` turns your description into a `Makie.Figure`.
 #
-# ## Layers and non-macro syntax
+# ## Layers
 #
 # A layer starts with `data(rows)`, where `rows` is any table or vector of named tuples, and `mapping(x, y; ...)`, which names the columns that drive positions and visual roles such as `color`, `marker`, or `linestyle`. Multiplying by `visual(PlotType)` chooses a Makie plot type:
 #
@@ -15,13 +15,17 @@ function animation(fig, playback, file; fps = 15) #hide
     nothing #hide
 end #hide
 
-rows = [
-    (V = v, I = (chip == "A" ? 0.5 : 0.8) * (site == "S1" ? 1.0 : 1.2) * v^2, Chip = chip, Site = site)
-    for chip in ("A", "B") for site in ("S1", "S2") for v in 0.0:0.5:3.0
+weather = [
+    (month = m, temperature = round(base + swing * sin(2π * (m - 4) / 12); digits = 1),
+     rainfall = round(max(0, rain * (1.2 + cos(2π * (m - 1) / 12)) + 7 * sin(2m)); digits = 1),
+     wind = 2π * m / 12 + offset, city = city)
+    for (city, base, swing, rain, offset) in (("Oslo", 6.0, 9.0, 60.0, 0.0), ("Rome", 16.0, 8.0, 50.0, 1.0),
+                                              ("Lima", 19.0, 3.0, 8.0, 2.0))
+    for m in 1:12
 ]
 
-plt = data(rows) * mapping(:V => "Voltage (V)", :I => "Current (mA)"; color = :Chip) *
-      (visual(Scatter; markersize = 8) + mapping(; linestyle = :Site) * visual(Lines))
+plt = data(weather) * mapping(:month => "Month", :temperature => "Temperature (°C)"; color = :city) *
+      (visual(Scatter; markersize = 8) + visual(Lines))
 
 figure(plt)
 #-
@@ -30,28 +34,13 @@ figure(plt)
 #
 #-
 styled = plt +
-    scales(color = (; palette = [:crimson, :royalblue])) +
-    coord(y = (; scale = log10, limits = (0.1, 10.0))) +
-    legend(merge = true, position = :bottom) +
+    scales(color = (; palette = [:seagreen, :darkorange, :purple])) +
+    coord(y = (; limits = (-10, 30))) +
+    legend(position = :bottom) +
     plot_theme(:light; Axis = (; xgridvisible = false))
 
 figure(styled)
 #-
-#
-# When several layers share a common `data` and `mapping` header, you can call the header as a function and pass each layer or setting as an argument:
-#
-#-
-header = data(rows) * mapping(:V, :I; color = :Chip)
-
-figure(header(
-    visual(Scatter; markersize = 8),
-    mapping(; linestyle = :Site) * visual(Lines),
-    scales(x = (; label = "Voltage (V)"), y = (; label = "Current (mA)")),
-    legend(merge = true),
-))
-#-
-#
-# A layer that cannot show one of the header's roles leaves that role out automatically; for example, `visual(Lines)` ignores `markersize` when the header maps `markersize`.
 #
 # ### Automatic Makie aesthetics
 #
@@ -64,43 +53,43 @@ show_aesthetics(Violin)
 #
 # ## The `@plot` macro and item paths
 #
-# `@plot` writes a multi-layer plot block where each line inherits the header's data and mappings. Prefixing a line with `@invisible` keeps the line in the declaration without drawing it:
+# `@plot` writes a multi-layer plot block where each line inherits the header's data and mappings. A line that cannot show one of the header's roles leaves that role out; for example, `visual(Lines)` ignores `markersize` when the header maps it. Prefixing a line with `@invisible` keeps the line in the declaration without drawing it:
 #
 #-
-iv_plot = @plot data(rows) * mapping(:V, :I; color = :Chip) begin
-    visual(Scatter; markersize = 8)
-    mapping(; linestyle = :Site) * visual(Lines)
-    @invisible mapping(:V, :V) * visual(Lines; color = :gray)
-    legend(color = "Chip $(:Chip)")
+climate = @plot data(weather) * mapping(:month, :temperature; color = :city, markersize = :rainfall) begin
+    visual(Scatter)
+    visual(Lines)
+    @invisible mapping(:month, :rainfall) * visual(BarPlot)
+    legend(color = "$(:city)")
 end
 
-figure(iv_plot)
+figure(climate)
 #-
 #
-# When you omit `data(...)`, `@plot` produces a *declaration*, a plot template that takes its input collection when you call `figure(declaration, items)`. Inside `mapping`, a dotted symbol such as `:data.V` reads the field `V` of `:data` from each item, while a plain symbol such as `:device` reads a per-item value and repeats it across the points of `:data.V`:
+# When you omit `data(...)`, `@plot` produces a *declaration*, a plot template that takes its input collection when you call `figure(declaration, items)`. Inside `mapping`, a dotted symbol such as `:data.day` reads the field `day` of `:data` from each item, while a plain symbol such as `:plant` reads a per-item value and repeats it across the points of `:data.day`:
 #
 #-
 items = (
-    device = ["D1", "D2"],
+    plant = ["basil", "mint", "thyme"],
     data = (
-        V = [[0.0, 1.0, 2.0], [0.0, 1.0, 2.0]],
-        I = [[0.0, 1.1, 3.9], [0.0, 0.6, 2.5]],
+        day = [[0, 7, 14, 21], [0, 7, 14, 21], [0, 7, 14, 21]],
+        height = [[2.0, 5.5, 11.0, 16.5], [3.0, 7.0, 10.5, 12.0], [1.5, 2.5, 4.0, 5.5]],
     ),
 )
 
-curves = @plot mapping(:data.V => "V", :data.I => "I"; color = :device) begin
+growth = @plot mapping(:data.day => "Day", :data.height => "Height (cm)"; color = :plant) begin
     visual(Scatter)
     visual(Lines)
 end
 
-figure(curves, items)
+figure(growth, items)
 #-
 #
-# An expression such as `maximum(:data.I)` computes one summary number for each item:
+# An expression such as `maximum(:data.height)` computes one summary number for each item:
 #
 #-
-peaks = @plot mapping(:device, maximum(:data.I) => "Peak current") * visual(BarPlot)
-figure(peaks, items)
+tallest = @plot mapping(:plant, maximum(:data.height) => "Final height (cm)") * visual(BarPlot)
+figure(tallest, items)
 #-
 #
 # ### Multiple vertical series and secondary axes
@@ -108,59 +97,62 @@ figure(peaks, items)
 # A mapping can place several series on the vertical axis with `y`, `y2`, `y3`, and so on. `ydims()` maps the series identity to a visual role such as `color`, `marker`, or `linestyle`:
 #
 #-
-chip_a = filter(row -> row.Chip == "A", rows)
+oslo = filter(row -> row.city == "Oslo", weather)
 
-dual = @plot data(chip_a) * mapping(; x = :V, y = :I => "Forward", y2 = (:I => x -> 0.5x) => "Reverse", color = ydims(), linestyle = :Site) begin
+feels = @plot data(oslo) * mapping(; x = :month, y = :temperature => "Air", y2 = (:temperature => t -> t - 4) => "Feels like", color = ydims()) begin
     visual(Lines)
 end
 
-figure(dual)
+figure(feels)
 #-
 #
 # Giving `y2` its own entry in `scales` or `coord` draws `y2` against a right-hand vertical axis with its own scale and label:
 #
 #-
-dual_axis = @plot data(chip_a) * mapping(; x = :V, y = :I => "I", y2 = (:I => x -> 100x) => "100 × I", color = ydims(), linestyle = :Site) begin
+two_axes = @plot data(oslo) * mapping(; x = :month, y = :temperature => "Temperature", y2 = :rainfall => "Rainfall", color = ydims()) begin
     visual(Lines)
-    scales(y = (; label = "I (mA)"), y2 = (; scale = log10, label = "100 × I (log)"))
+    scales(y = (; label = "Temperature (°C)"), y2 = (; label = "Rainfall (mm)"))
 end
 
-figure(dual_axis)
+figure(two_axes)
 #-
 #
 # ## Curve fitting and aggregation
 #
-# Inside `@plot`, `fit(model, start)` fits `model(x; params...)` to the points of each group by nonlinear least squares (`LevenbergMarquardt`) and draws the fitted curve. Assigning the fit line to a variable lets later lines read the fitted parameters, each of which is a `Measurement` with a value and standard uncertainty (`±`):
+# Inside `@plot`, `fit(model, start)` fits `model(x; params...)` to the points of each group by nonlinear least squares (`LevenbergMarquardt`) and draws the fitted curve. Assigning the fit to a variable lets later lines read the fitted parameters, each of which is a `Measurement` with a value and standard uncertainty (`±`). Here a cup of tea and a cup of coffee cool down in a room at 20 °C:
 #
 #-
 using Statistics: mean, std
 using Measurements: value, uncertainty
 
-quadratic(x; a, b) = a * x^2 + b
+cups = [(minute = t, temperature = round(20 + drop * exp(-rate * t) + 0.6 * sin(3t + drop); digits = 1), cup = cup)
+        for (cup, drop, rate) in (("tea", 70.0, 0.08), ("coffee", 65.0, 0.05)) for t in 0:2:40]
 
-fitted = @plot data(rows) * mapping(:V, :I; color = :Chip) begin
+cooling(t; T0, k) = 20 + T0 * exp(-k * t)
+
+fitted = @plot data(cups) * mapping(:minute => "Minute", :temperature => "Temperature (°C)"; color = :cup) begin
     visual(Scatter)
-    f = fit(quadratic, (a = 0.5, b = 0.0))
+    f = fit(cooling, (T0 = 60.0, k = 0.1))
     f * visual(Lines)
-    legend(color = "$(:Chip): a = $(round(value(f.a); digits = 2)) ± $(round(uncertainty(f.a); digits = 2))")
+    legend(color = "$(:cup): k = $(round(value(f.k); digits = 3)) ± $(round(uncertainty(f.k); digits = 3)) per minute")
 end
 
 figure(fitted)
 #-
 #
-# Similarly, `aggregate(mean, std)` groups points that share `x` and categorical roles, applies each function to the `y` values, and exposes the results by function name, such as `ag.mean`. Multiplying the aggregate by a visual draws all its values at each x, here the mean and its error bar:
+# Similarly, `aggregate(mean, std)` groups points that share `x` and categorical roles, applies each function to the `y` values, and exposes the results by function name, such as `ag.mean`. Multiplying the aggregate by a visual draws all its values at each x, here the mean temperature of four years and its standard deviation:
 #
 #-
-summary_plot = @plot data(rows) * mapping(:V, :I; color = :Chip) begin
+years = [(row..., year = y, temperature = row.temperature + 1.5 * sin(3y + row.month)) for row in weather for y in 2021:2024]
+
+summary_plot = @plot data(years) * mapping(:month, :temperature; color = :city) begin
     ag = aggregate(mean, std)
-    mapping(ag.V, ag.mean; color = ag.Chip) * visual(ScatterLines)
+    mapping(ag.month, ag.mean; color = ag.city) * visual(ScatterLines)
     ag * visual(Errorbars)
 end
 
 figure(summary_plot)
 #-
-#
-# The limits and scale in `scales(x = ..., y = ...)` filter points and transform `y` before `fit`, `aggregate`, `linear()`, `smooth()`, `density()`, `histogram()`, or `expectation()` run. By contrast, `coord(x = ..., y = ...)` changes only how the axes display the finished plot.
 #
 # ## Graphic marks
 #
@@ -185,24 +177,21 @@ badge = T(1.5, 2.0) * (
 figure(badge)
 #-
 #
-# Using `anchor`, `above`, and `beside`, you can construct custom composite diagrams with automatic relative positioning and rotate them to any angle:
+# Using `anchor`, `above`, and `beside`, you can build a diagram whose parts are placed relative to each other, and then move the whole of it. Here a bar 10 °C tall, with its label above it, stands below the curves as a scale bar:
 #
 #-
-bar = anchor(RectMark(w = 0.4, h = 2.0), :bottom)
-labeled_bar = above(TextMark("25"; fontsize = 12), bar; spacing = 0.1)
+bar = anchor(RectMark(w = 0.15, h = 10.0), :bottom)
+scale_bar = above(TextMark("10 °C"; fontsize = 12), bar; spacing = 0.5)
 
-## Rotate the anchored diagram by 37 degrees and translate onto a line
-tilted_component = T(1.5, 2.0) * R(deg2rad(37.0)) * labeled_bar
-
-scatter_layer = data(rows) * mapping(:V, :I) * visual(Scatter)
-figure(scatter_layer + tilted_component)
+scatter_layer = data(weather) * mapping(:month, :temperature; color = :city) * visual(Scatter)
+figure(scatter_layer + T(6.5, -3.0) * scale_bar)
 #-
 #
 # You can also add a mark directly onto any plot with `plt + badge`, or map a function `(x, y, ...) -> mark` over the rows of a layer with `visual(f)`:
 #
 #-
-glyphs = data(rows) * mapping(:V, :I; color = :Chip) *
-    visual((v, i) -> T(v, i) * (CircleMark(r = 0.08) + Segment((-0.12, 0.0), (0.12, 0.0))))
+glyphs = data(weather) * mapping(:month, :temperature, :wind; color = :city) *
+    visual((month, temperature, wind) -> T(month, temperature) * R(wind) * ArrowMark((0, 0), (24px, 0)))
 
 figure(glyphs)
 #-
@@ -239,9 +228,9 @@ figure(marked)
 # Any two plots (or graphic marks) combine side by side with `a | b` (`hcat`), top to bottom with `a / b` (`vcat`), or in a grid with `[a b; c d]`:
 #
 #-
-left_panel  = data(rows) * mapping(:V, :I; color = :Chip) * visual(Scatter)
-right_panel = data(rows) * mapping(:V, :I; color = :Chip, linestyle = :Site) * visual(Lines)
-bottom_bar  = data(rows) * mapping(:Chip, :I; color = :Chip) * expectation() * visual(BarPlot)
+left_panel  = data(weather) * mapping(:month, :temperature; color = :city) * visual(Lines)
+right_panel = data(weather) * mapping(:month, :rainfall; color = :city) * visual(Lines)
+bottom_bar  = data(weather) * mapping(:city, :rainfall => "Mean rainfall (mm)"; color = :city) * expectation() * visual(BarPlot)
 
 dashboard = (left_panel | right_panel) / bottom_bar
 figure(dashboard)
@@ -252,12 +241,12 @@ figure(dashboard)
 # Every plot in `Grafico` compiles to a declarative `Makie.SpecApi.GridLayout` through `spec(plot)` (or `spec(declaration, input)`). When you pass a `Makie.Observable` to `figure`, Makie diff-updates the existing axes and plots in place whenever the observable changes:
 #
 #-
-live_rows = Observable(rows[1:14])
-live_plot = data(live_rows) * mapping(:V, :I; color = :Chip, linestyle = :Site) * visual(ScatterLines)
+live_rows = Observable(weather[1:12])
+live_plot = data(live_rows) * mapping(:month, :temperature; color = :city) * visual(ScatterLines)
 fig = figure(live_plot)
 
 ## Updating the observable updates `fig` in place:
-live_rows[] = rows
+live_rows[] = weather
 fig
 #-
 #
@@ -280,19 +269,19 @@ end
 # scale, the legend, the theme and the other settings.
 #
 #-
-plot = @plot data(rows) * mapping(:V, :I) begin
+plot = @plot data(weather) * mapping(:month, :temperature) begin
     visual(Scatter)
 end
 plot = Grafico.set_visual(plot, 1, :color, :red)
-plot = Grafico.add_line(plot, T(0.5, 2) * TextMark("peak"))
+plot = Grafico.add_line(plot, T(7, 25) * TextMark("summer"))
 plot = Grafico.set_legend(plot, :position, :top)
 print(repr(plot))
 #-
 #
 # A table of data or a function prints as the code that gave it in the `@plot` block, such as
-# `data(rows)` or `:I => (v -> 1000v)`, even when `rows` is a variable inside a function. One made
+# `data(weather)` or `:temperature => (t -> 1.8t + 32)`, even when `weather` is a variable inside a function. One made
 # outside a `@plot` block has no code, and prints as a comment that says what it is, such as
-# `data(#= table with columns V, I, Chip =#)`. Also, `Grafico.graphic(fig)` gives the `Observable` of the plot drawn by a figure:
+# `data(#= table with columns month, temperature, city =#)`. Also, `Grafico.graphic(fig)` gives the `Observable` of the plot drawn by a figure:
 # setting it to an edited plot draws the new plot in the same figure, and the editor panel of the
 # WgpuMakie viewer works this way. For a mark, `Grafico.mark_handles(mark)` lists the points that an
 # editor drags and `Grafico.move_mark(mark, handle, x, y)` moves one of them.
@@ -303,14 +292,14 @@ print(repr(plot))
 # combines the layers of two charts in one chart;
 # `T(0, 0) * a + T(0.55, 0.55) * U(0.4) * b` places a smaller independent chart
 # over the first. A chart written in place needs parentheses, as in
-# `T(0.55, 0.55) * (data(rows) * mapping(:x, :y))`. Coordinates describe the chart's outer rectangle in its parent
+# `T(0.55, 0.55) * (data(weather) * mapping(:month, :temperature))`. Coordinates describe the chart's outer rectangle in its parent
 # frame: `(0, 0)` is the lower left and `(1, 1)` the upper right.
 #
 # Placement can be an ordinary Observable:
 #
 #-
 t = collect(0.0:0.02:10.0)
-signal = data((; t, I = sin.(4t) .* exp.(-t ./ 4))) * mapping(:t, :I) * visual(Lines)
+signal = data((; t, y = sin.(4t) .* exp.(-t ./ 4))) * mapping(:t, :y) * visual(Lines)
 
 window = Observable((0.0, 10.0))
 placement = Observable(T(0, 0) * U(1))
@@ -348,14 +337,14 @@ animation(fig, story, "inset.gif") #hide
 # `coord(x=(limits=window,))` update the axes without rerunning analyses.
 #
 #-
-readings = Observable((t=[0.0,1.0,2.0], I=[1.0,2.0,1.5]))
+readings = Observable((t=[0.0,1.0,2.0], y=[1.0,2.0,1.5]))
 colour = Observable(:navy)
 window = Observable((0.0,2.0))
-curve = data(readings) * mapping(:t,:I) * visual(Lines; color=colour)
+curve = data(readings) * mapping(:t,:y) * visual(Lines; color=colour)
 curve = curve + coord(x=(limits=window,))
 comparison = Observable{Any}(curve)
 fig = figure([curve comparison; nothing curve])
-readings[] = (t=[0.0,1.0,2.0], I=[2.0,4.0,3.0])
+readings[] = (t=[0.0,1.0,2.0], y=[2.0,4.0,3.0])
 colour[] = :crimson
 window[] = (0.5,1.5)
 fig
@@ -466,10 +455,10 @@ animation(fig, playback, "child.gif") #hide
 #
 #-
 time = collect(0.0:0.25:10.0)
-current = sin.(time) .+ 0.3 .* cos.(3 .* time)
-readings = data((; time, current))
-signal = readings * mapping(:time, :current) * visual(Lines)
-distribution = readings * mapping(:current) * Grafico.histogram(direction = :x)
+level = sin.(time) .+ 0.3 .* cos.(3 .* time)
+tide = data((; time, level))
+signal = tide * mapping(:time, :level) * visual(Lines)
+distribution = tide * mapping(:level) * Grafico.histogram(direction = :x)
 view = Observable{Any}(nothing)
 fig = figure([view signal])
 
@@ -488,7 +477,7 @@ animation(fig, playback, "histogram.gif") #hide
 # Ordinary array views retain which readings supply a new plot. For example:
 #
 #-
-pairs = data((now = @view(current[1:end-1]), later = @view(current[2:end]))) *
+pairs = data((now = @view(level[1:end-1]), later = @view(level[2:end]))) *
     mapping(:now, :later) * visual(Scatter)
 lag_view = Observable{Any}(nothing)
 fig = figure([signal lag_view])
@@ -514,8 +503,11 @@ animation(fig, playback, "lag.gif"; fps = 5) #hide
 # `save` writes several plots as the named states of one SVG file, which needs no Julia to open:
 #
 #-
-save("readings.svg", :points => iv_plot, :fitted => fitted)
-svg = read("readings.svg", String)
+plain = @plot data(cups) * mapping(:minute, :temperature; color = :cup) begin
+    visual(Scatter)
+end
+save("cooling.svg", :points => plain, :fitted => fitted)
+svg = read("cooling.svg", String)
 for part in split(svg, "data-state=")[2:end]
     names = unique(m[1] for m in eachmatch(r"data-name=\"([^\"]*)\"", part))
     println(match(r"\"([^\"]*)\"", part)[1], ": ", join(names, ", "))
