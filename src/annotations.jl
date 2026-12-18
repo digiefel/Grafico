@@ -30,9 +30,8 @@ function _format_fit_value(val, digits::Int)::String
 end
 
 function _format_fit_result(res; digits::Int=3, title=nothing)::String
-    groups = getfield(res, :groups)
-    roles = getfield(res, :named)
-    group_cols = Symbol[column(v) for (_, v) in roles]
+    groups = group_values(res)
+    group_cols = getfield(res, :keys)
     group_set = Set{Symbol}(group_cols)
     multi = length(groups) > 1
     lines = String[]
@@ -40,7 +39,7 @@ function _format_fit_result(res; digits::Int=3, title=nothing)::String
     for g in groups
         param_parts = String[]
         for k in keys(g)
-            (k === :curve || k in group_set) && continue
+            k in group_set && continue
             push!(param_parts, "$k = $(_format_fit_value(g[k], digits))")
         end
         body = multi ? join(param_parts, ", ") : join(param_parts, "\n")
@@ -70,7 +69,7 @@ Supported `kind` values:
 - `:rect`: Rectangle region spanning `(xmin, xmax)` by `(ymin, ymax)`.
 - `:hline`: Horizontal reference line at `y`.
 - `:vline`: Vertical reference line at `x`.
-- `:fit_label`: Formatted parameter box computed from a [`fit`](@ref) `Result` passed as `content`.
+- `:fit_label`: Box of the values of each group of a [`Result`](@ref) passed as `content`, such as the parameters of a [`fit`](@ref).
 """
 function annotate(
     kind::Symbol,

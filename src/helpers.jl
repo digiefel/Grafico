@@ -215,7 +215,7 @@ Base.nameof(c::Coded) = c.code isa Symbol ? c.code : nameof(c.f)
 _coded(value, code) = value isa Function && !(value isa Coded) && startswith(String(nameof(value)), '#') ? Coded(value, code) : value
 
 # The expressions of a `@plot` block with each anonymous function, and each variable used as one,
-# kept with its code: the first argument of `fit` or `aggregate` and each side of `=>`, such as
+# kept with its code: the first argument of `fit` and each side of `=>`, such as
 # `curve` in `:y => curve => "fit"`. `names` are the named lines of the block, whose names are results.
 function keep_function_code(@nospecialize(e), names=Symbol[])
     keep(@nospecialize(x)) = x isa Symbol && x ∉ names ? :($_coded($x, $(QuoteNode(x)))) : keep_function_code(x, names)
@@ -227,7 +227,7 @@ function keep_function_code(@nospecialize(e), names=Symbol[])
         Meta.isexpr(code.args[2], :block, 1) && (code.args[2] = only(code.args[2].args))
         return :($_coded($e, $(QuoteNode(code))))
     end
-    if Meta.isexpr(e, :call) && e.args[1] in (:fit, :aggregate) && length(e.args) >= 2
+    if Meta.isexpr(e, :call) && e.args[1] === :fit && length(e.args) >= 2
         return Expr(:call, e.args[1], keep(e.args[2]), Any[keep_function_code(a, names) for a in e.args[3:end]]...)
     elseif Meta.isexpr(e, :call, 3) && e.args[1] === :(=>)
         return Expr(:call, :(=>), keep(e.args[2]), keep(e.args[3]))

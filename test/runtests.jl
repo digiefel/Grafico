@@ -119,10 +119,9 @@ end
 
 @testset "Existing author syntax with reactive data" begin
     rows=Observable((x=[1.,1.,2.,2.],y=[1.,3.,2.,4.]))
-    selected=Observable(:y)
-    declaration=@plot data(rows)*mapping(:x,selected) begin
-        result=aggregate(sum)
-        mapping(result.x,result.sum)*visual(Scatter)
+    declaration=@plot data(rows)*mapping(:x,:y;group=:x) begin
+        result=apply(:y=>sum)
+        result*visual(Scatter)
     end
     fig=figure(declaration)
     @test only(plots_of(fig,Scatter))[1][] ≈ Point2d[(1.,4.),(2.,6.)]
@@ -132,8 +131,8 @@ end
     curve(x;a,b)=a*x+b
     measurements=Observable((x=[1.,2.,3.,4.],y=[3.,5.,7.,9.]))
     fitted=@plot data(measurements)*mapping(:x,:y) begin
-        result=fit(curve,(a=1.,b=1.))
-        result*visual(Lines)
+        result=apply([:x,:y]=>fit(curve,(a=1.,b=1.)))
+        mapping(result.x,result.y)*visual(Lines)
     end
     fig=figure(fitted)
     @test first(only(plots_of(fig,Lines))[1][]) ≈ Point2d(1,3)
@@ -207,7 +206,7 @@ end
 
 @testset "Bars coloured by their own categories have a legend" begin
     rows = [(chip = c, I = v) for c in ("A", "B") for v in (1.0, 2.0)]
-    fig = figure(data(rows) * mapping(:chip, :I; color = :chip) * expectation() * visual(BarPlot))
+    fig = figure(data(rows) * mapping(:chip, :I; color = :chip) * apply(:I => sum) * visual(BarPlot))
     legend = only(filter(block -> block isa Legend, fig.content))
     @test length(only(legend.entrygroups[])[2]) == 2
 end
@@ -249,7 +248,7 @@ end
     graph = data((x = [1., 2.], y = [2., 3.])) *
         mapping(:x => "Time", :y => "Current") * visual(Lines) *
         coord(x = (limits = (0., 4.),)) *
-        plot_theme(Axis = (ylabelvisible = false,))
+        Theme(Axis = (ylabelvisible = false,))
     axis = only(axes_of(figure(graph)))
     @test axis.xlabel[] == "Time"
     @test axis.ylabel[] == "Current"
@@ -296,6 +295,7 @@ include("test_plotmarks.jl")
 
 
 include("test_annotations.jl")
+include("test_apply.jl")
 
 @testset "A plot takes its items from data(items) and displays as its figure" begin
     items = (plant = ["basil", "mint"], data = (day = [[0, 7], [0, 7]], height = [[2.0, 5.5], [3.0, 7.0]]))

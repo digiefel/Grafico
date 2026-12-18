@@ -61,7 +61,7 @@ function _inset_box_plotspecs(insets::AbstractVector{InsetSpec})::Vector{Makie.P
     return specs
 end
 
-function _append_inset_axes!(cells::Vector{Pair{Tuple{Int,Int},Any}}, pos::Tuple{Int,Int},
+function _append_inset_axes!(cells::Vector, pos::Tuple{Int,Int},
         base_plots::Vector{Makie.PlotSpec}, insets::AbstractVector{InsetSpec})
     for ins in insets
         ins.visible || continue
@@ -188,12 +188,14 @@ function spec(
     options...,
 )
     settings = !isempty(args) && first(args) isa Scales ? first(args) : scales()
+    ## A layer with an `apply`, such as `mapping(:x) * apply(:x => mean) * visual(VLines)`, draws its result.
+    specification isa Union{Layer, Layers} && (specification = resolve(specification, nothing, (;)))
     ae = compute_axes_grid(drawable(specification), settings;
         axis=_kwdict(axis, :axis), facet=_kwdict(facet, :facet))
     total_slots = sum(length(ase.processedlayers) for ase in ae; init=0)
     plot_slots = Vector{Union{Nothing,Makie.Plot}}(nothing, total_slots)
     slot_offset = 0
-    cells = Pair{Tuple{Int,Int},Any}[]
+    cells = Pair{Any,Any}[]
     first_pos = nothing
     first_base_plots = Makie.PlotSpec[]
     for (idx, ase) in enumerate(ae)
@@ -226,6 +228,21 @@ function spec(
     if first_pos !== nothing && !isempty(insets)
         _append_inset_axes!(cells, first_pos, first_base_plots, insets)
     end
+    xaxislinks, yaxislinks = Vector{Makie.BlockSpec}[], Vector{Makie.BlockSpec}[]
+    ## The label of each column, row or panel of facets, as `col = :site` gives them.
+    if !isempty(ae)
+        axisspecs = Matrix{Union{Nothing,Pair{Tuple{Int,Int},Makie.BlockSpec}}}(nothing, size(ae))
+        for (position, cell) in cells
+            position isa Tuple{Int,Int} && cell isa Makie.BlockSpec && cell.type === :Axis && (axisspecs[position...] = position => cell)
+        end
+        labels = Pair[]
+        grid_settings = facet_grid!(labels, axisspecs, first(ae).categoricalscales; facet)
+        wrap_settings = facet_wrap!(labels, axisspecs, first(ae).categoricalscales; facet)
+        append!(cells, labels)
+        for settings in (grid_settings, wrap_settings)
+            settings === nothing || link_axes!(xaxislinks, yaxislinks, axisspecs; settings.linkxaxes, settings.linkyaxes)
+        end
+    end
     if get(legend, :show, true)
         sections = legend_sections(ae, texts, get(legend, :merge, nothing), groups)
         if !isempty(sections)
@@ -236,10 +253,10 @@ function spec(
             if position === :inside
                 push!(cells, (1, 1) => leg_spec)
             elseif position === :top
-                cells = [(r + 1, c) => s for ((r, c), s) in cells]
+                cells = [(first(p) + 1, Base.tail(p)...) => s for (p, s) in cells]
                 push!(cells, (1, 1) => leg_spec)
             elseif position === :left
-                cells = [(r, c + 1) => s for ((r, c), s) in cells]
+                cells = [(p[1], p[2] + 1, p[3:end]...) => s for (p, s) in cells]
                 push!(cells, (1, 1) => leg_spec)
             elseif position === :bottom
                 push!(cells, (rows + 1, 1) => leg_spec)
@@ -248,7 +265,7 @@ function spec(
             end
         end
     end
-    grid = S.GridLayout(cells)
+    grid = S.GridLayout(cells; xaxislinks, yaxislinks)
     if get(colorbar,:show,true)
         guides = compute_colorbars(ae)
         if !isempty(guides)
@@ -683,7 +700,7 @@ combinations(section, groups) = unique(reduce(vcat, [group_combinations(section,
     for (_, values) in groups if all(aes -> haskey(values, aes), section)]; init=Tuple[]))
 
 # The combinations of the values of `section` in one drawn group. A plot that draws all its groups at
-# once, such as the bars of `BarPlot` after `expectation()`, holds a vector of values, one for each
+# once, such as the bars of `BarPlot`, holds a vector of values, one for each
 # element it draws; the combinations then pair the elements' values in order.
 function group_combinations(section, values)
     any(aes -> values[aes] isa AbstractVector, section) || return [Tuple(values[aes] for aes in section)]
@@ -1042,54 +1059,6 @@ function _apply_figure_theme!(
     return fig
 end
 
-# The function that places a value computed after `scale`, the function of an axis, back on that
-# axis, such as `exp10` for `log10`.
-function unscaled(scale)
-    scale === identity && return identity
-    inverse = Makie.inverse_transform(scale)
-    inverse === nothing && error("The scale's function $scale has no inverse, so the values computed after it cannot be drawn")
-    return inverse
-end
-
-function Base.:*(result::Result, layer::Layer)
-    layer.transformation isa Visual ||
-        error("A result is drawn by multiplying it with the visual of a plot type, such as `visual(Lines)`")
-    plottype = layer.transformation.plottype
-    if !isempty(getfield(result, :scaled))
-        groups = getfield(result, :groups)
-        places = Pair{Symbol,Vector}[]
-        for name in getfield(result, :scaled)
-            computed = [group[name] for group in groups]
-            first(computed) isa Tuple ?
-                append!(places, [Symbol(name, "[", i, "]") => getindex.(computed, i) for i in eachindex(first(computed))]) :
-                push!(places, name => computed)
-        end
-        kinds = aesthetic_mapping(plottype, ntuple(_ -> Continuous(), length(places) + 1)...)
-        any(==(AesZ), values(kinds)) &&
-            error("$(plottype) cannot draw the $(length(places)) values of this aggregate at each x: " *
-                join(first.(places), ", "))
-        positional = Any[nothing; [i == 1 ? name => title(getfield(result, :positional)[2]) : name for (i, (name, _)) in enumerate(places)]]
-        return over_result(result, (; places...), Layer(layer.transformation, nothing, positional, layer.named))
-    end
-    positional = getfield(result, :positional)
-    shown = keys(aesthetic_mapping(plottype, ntuple(_ -> Continuous(), length(positional))...))
-    roles = [(role, value, column(value)) for (role, value) in getfield(result, :named) if role in shown]
-    drawn = column.(positional)
-    columns = Dict{Symbol,Vector{Any}}(name => Any[] for name in [drawn; [c for (_, _, c) in roles]])
-    for group in getfield(result, :groups)
-        values = group.curve
-        for (name, value) in zip(drawn, values)
-            append!(columns[name], value)
-        end
-        for (_, _, c) in unique(r -> r[3], roles)
-            append!(columns[c], fill(group[c], length(first(values))))
-        end
-    end
-    table = NamedTuple{Tuple(keys(columns))}(Tuple(identity.(values(columns))))
-    mapped = mapping(positional...; (role => value for (role, value, _) in roles)...)
-    return data(table) * mapped * layer
-end
-
 # A line of a plot as a layer of the header: its positions replace the header's, its named roles add
 # to the header's or replace them, and a role set to `nothing` is removed. A line with its own data,
 # such as a fit's result, keeps its own mapping.
@@ -1103,13 +1072,8 @@ function inherit(header::Layer, line::Layer)
     return Layer(header.transformation ⨟ line.transformation, header.data, positional, named)
 end
 inherit(header::Layer, line::Layers) = Layers([inherit(header, layer) for layer in line.layers])
-inherit(header::Layer, line::Union{Fit,Aggregate}) = inherit(header, transformation(line))
+inherit(header::Layer, line::Apply) = inherit(header, Layer(; transformation = line))
 inherit(::Layer, line::Result) = drawable(line)
-
-# A fit or an aggregate is a step of a layer, as built-in analyses are: `mapping(...) * fit(...) *
-# visual(Lines)`.
-Base.:*(layer::AbstractAlgebraic, step::Union{Fit,Aggregate}) = layer * transformation(step)
-Base.:*(step::Union{Fit,Aggregate}, layer::AbstractAlgebraic) = transformation(step) * layer
 
 # The steps of a layer's transformation, in the order they apply.
 steps(transformation::ComposedFunction) = [steps(transformation.inner); steps(transformation.outer)]
@@ -1119,17 +1083,18 @@ steps(transformation) = transformation === identity ? Any[] : Any[transformation
 # on item selections to evaluate analyses as cached workspace computations.
 evaluate_analysis(analysis, columns, _) = analysis(columns)
 
-# A layer whose first step is a fit or an aggregate: its result over the layer's points, drawn by the
-# steps after it. `items` are the items whose ids the points' table holds. The result takes the
-# points inside the limits of the x and y scales in `axes`, and the function of the y scale, such as
-# `log10`. A layer with several values of y draws them as one y. Other layers stay as they are.
+# A layer whose first step is an `apply`: its result over the layer's rows, drawn by the steps after
+# it. `items` are the items whose ids the rows' table holds. The result takes the rows inside the
+# limits of the x and y scales in `axes`, and their settings, such as the function `log10` of a
+# logarithmic axis. A layer with several values of y draws them as one y. Other layers stay as they
+# are.
 resolve(::Union{Nothing,Bool}, _, _, _=nothing) = nothing
 function resolve(layer::Layer, items, axes, points=nothing)
     split = split_y_scales(layer, items, axes, points)
     split === nothing || return split
     named = Pair{Symbol,Any}[role => value for (role, value) in pairs(layer.named)]
     found = steps(layer.transformation)
-    computes(step) = step isa Union{Fit,Aggregate}
+    computes(step) = step isa Apply
     if !any(computes, found)
         layer.data isa Columns || return layer
         table, positional, named = one_y(layer.data.columns, layer.positional, named)
@@ -1137,8 +1102,8 @@ function resolve(layer::Layer, items, axes, points=nothing)
         return Layer(layer.transformation, Columns(table), stacked.positional, stacked.named)
     end
     computes(first(found)) && count(computes, found) == 1 ||
-        error("A fit or an aggregate takes the points of its line before any visual, as in `fit(...) * visual(Lines)`")
-    layer.data isa Columns || error("A fit or an aggregate needs points: a mapping of x and y, such as mapping(:x, :y)")
+        error("An apply takes the rows of its line before any visual, as in `apply(:x => mean) * visual(VLines)`")
+    layer.data isa Columns || error("An apply needs rows: data and a mapping, such as data(rows) * mapping(:x, :y)")
     analysis = Analysis(first(found), layer.positional, named, axes, points)
     result = points === nothing ? analysis(layer.data.columns) :
         evaluate_analysis(analysis, layer.data.columns, items)
@@ -1180,9 +1145,9 @@ end
 with_scale_limits(layer, limits, _) = any(!isnothing, limits) ?
     retransformed(drawable(layer), t -> t ∘ WithinLimits(limits)) : layer
 
-# A fit or an aggregate of a layer's points, with what it needs to compute again: the values the
-# layer maps, the settings of its axes, and the code of its points.
-struct Analysis{S<:Union{Fit,Aggregate},P<:Union{Points,Nothing}}
+# An `apply` over a layer's rows, with what it needs to compute again: the values the layer maps,
+# the settings of its axes, and the code of its points.
+struct Analysis{S<:Apply,P<:Union{Points,Nothing}}
     step::S
     positional::Vector{Any}
     named::Vector{Pair{Symbol,Any}}
@@ -1213,7 +1178,7 @@ end
 # The result of the analysis over the points of `columns`.
 function (analysis::Analysis)(columns)::Result
     table, positional, named = taken(analysis, columns)
-    return Result(analysis.step, table, positional, named; scale=setting(analysis, :y, :scale, identity))
+    return Result(analysis.step, Tables.columntable(table), positional, named; axes=analysis.axes)
 end
 
 # The title of a value of `mapping`: the title after `=>`, as in `:I => "V > 0"` and
@@ -1239,46 +1204,19 @@ function one_y(table, positional::Vector, named::Vector)
 end
 resolve(layers::Layers, items, axes, points=nothing) = foldl(+, (resolve(layer, items, axes, points) for layer in layers.layers))
 
-# A line that reads the values of a result, drawn over its groups: `table` holds the values the
-# line's mapping reads, one row for each group, and the line takes the roles of the result's points,
-# such as `color`, so that it shares their legend entries. A line with `y` and no `x` takes the x of
-# the result's points, as `mapping(y = result.mean)`.
+# A line that reads the columns of a result: `table` holds the columns the line's mapping reads, one
+# row for each row of the result, and the line takes the roles of the result's columns, such as
+# `color`, so that it shares their legend entries. A line with `y` and no `x` takes the x of the
+# result.
 function over_result(result::Result, table, layer)
-    named = getfield(result, :named)
-    groups = getfield(result, :groups)
-    roles = [column(value) => [group[column(value)] for group in groups] for (_, value) in named]
-    x = first(getfield(result, :positional))
-    xs = haskey(table, column(x)) ? [] : [column(x) => [group[column(x)] for group in groups]]
+    x = isempty(getfield(result, :positional)) ? nothing : first(getfield(result, :positional))
     with_x(l) = first(l.positional, 1) == [nothing] ? Layer(l.transformation, l.data, [x; l.positional[2:end]], l.named) : l
-    scale = getfield(result, :scale)
-    is_computed(name) = any(n -> occursin(Regex("^\\(?:?\\Q$n\\E\\)?(\\[.*\\])?\$"), string(name)), getfield(result, :scaled))
-    back = unscaled(scale)
-    placed = Dict{Symbol,Any}()
-    function on_axis(l)
-        bars = any(v -> v isa Visual && v.plottype <: Makie.Errorbars, steps(l.transformation))
-        positions = map(collect(enumerate(l.positional))) do (index, value)
-            (value === nothing || !is_computed(column(value))) && return [value]
-            index == 1 && error("$(column(value)) is computed after the scale of y, so it is drawn on y")
-            name, label = column(value), value isa Pair ? last(value) : string(column(value))
-            if bars && index >= 3
-                center = column(l.positional[2])
-                m = is_computed(center) ? table[center] : scaled.(scale, table[center])
-                low, high = Symbol(name, "#low"), Symbol(name, "#high")
-                placed[low] = back.(m) .- back.(m .- table[name])
-                placed[high] = back.(m .+ table[name]) .- back.(m)
-                return [low => label, high => label]
-            end
-            placed[Symbol(name, "#placed")] = back.(table[name])
-            return [Symbol(name, "#placed") => label]
-        end
-        return Layer(l.transformation, l.data, reduce(vcat, positions; init=Any[]), l.named)
-    end
-    layer = layer isa Layers ? Layers(map(on_axis ∘ with_x, layer.layers)) : on_axis(with_x(layer))
-    return data((; pairs(table)..., roles..., xs..., pairs(placed)...)) * mapping(; named...) * layer
+    layer = layer isa Layers ? Layers(map(with_x, layer.layers)) : with_x(layer)
+    return data(merge(getfield(result, :table), table)) * mapping(; getfield(result, :named)...) * layer
 end
 
-# A result without a visual is drawn with its own.
-drawable(result::Result) = result * visual(getproperty(Makie, getfield(result, :plottype)))
+# A result without a visual draws its rows as points.
+drawable(result::Result) = result * visual(Scatter)
 # A layer with `y` and no `x`, as in `mapping(; y=:gap) * visual(Hist)`, draws its values against
 # the vertical axis: a plot type with a `direction` setting, such as `Hist`, `BarPlot` or `Density`,
 # turns to it unless a `visual` sets `direction` already, and other plot types draw the values

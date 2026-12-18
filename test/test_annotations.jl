@@ -5,9 +5,9 @@ _ann_linear_model(x; a = 1.0, b = 0.0) = a .* x .+ b
 @testset "Annotation kinds, fit_label, insets, and inside legend" begin
     df = (x = [0.0, 1.0, 2.0, 3.0, 4.0], y = [1.1, 2.9, 5.2, 6.8, 9.1], z = [0.2, 0.4, 0.6, 0.8, 1.0])
     p = @plot data(df) * mapping(:x, :y) begin
-        f = fit(_ann_linear_model, (a = 1.5, b = 0.5))
+        f = apply([:x, :y] => fit(_ann_linear_model, (a = 1.5, b = 0.5)))
         visual(Scatter; color = :navy, markersize = 10)
-        f * visual(Lines; color = :crimson, linewidth = 2)
+        mapping(f.x, f.y) * visual(Lines; color = :crimson, linewidth = 2)
         annotate(:fit_label, f; x = 0.05, y = 0.94, space = :relative, title = "Linear Fit")
         annotate(:text, "Note"; x = 2.0, y = 4.0)
         annotate(:arrow, "slope"; x = 0.5, y = 2.0, x2 = 1.5, y2 = 4.2, color = :darkgreen)
@@ -51,9 +51,9 @@ end
     d2 = (x = xs, y = 5.0 .* xs .+ 3.0)
 
     decl = @plot mapping(:x, :y) begin
-        f = fit(_ann_linear_model, (a = 1.0, b = 0.0))
+        f = apply([:x, :y] => fit(_ann_linear_model, (a = 1.0, b = 0.0)))
         visual(Scatter; color = :royalblue)
-        f * visual(Lines; color = :crimson)
+        mapping(f.x, f.y) * visual(Lines; color = :crimson)
         annotate(:fit_label, f; x = 0.06, y = 0.92, space = :relative, digits = 3)
         annotate(:callout, "Focus"; x = 2.0, y = 5.0, tx = 1.2, ty = 7.0)
     end

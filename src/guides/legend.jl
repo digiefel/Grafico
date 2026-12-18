@@ -494,7 +494,7 @@ function legend_elements(T::Type{ScatterLines}, attributes, scale_args::MixedArg
     ]
 end
 
-function legend_elements(T::Type{<:Union{BarPlot, Violin, BoxPlot, Choropleth, Poly, LongPoly, Density, Hist, CrossBar}}, attributes, scale_args::MixedArguments)
+function legend_elements(T::Type{<:Union{BarPlot, Violin, BoxPlot, Choropleth, Poly, Density, Hist, CrossBar}}, attributes, scale_args::MixedArguments)
     return [
         PolyElement(
             color = _get(T, scale_args, attributes, :color),
@@ -535,13 +535,8 @@ function legend_elements(T::Type{<:Union{HLines, VLines, Lines, LineSegments, Er
     ]
 end
 
-function legend_elements(T::Type{<:Union{Makie.Text, Annotation}}, attributes, scale_args::MixedArguments)
-    return [
-        PolyElement(
-            color = _get(T, scale_args, attributes, :color),
-        ),
-    ]
-end
+# Text labels the other marks of a plot, and adds nothing to the legend's sample of an entry.
+legend_elements(::Type{<:Union{Makie.Text, Annotation}}, attributes, scale_args::MixedArguments) = Makie.LegendElement[]
 
 function legend_elements(T::Type{<:Makie.TextLabel}, attributes, scale_args::MixedArguments)
     colorkey = haskey(scale_args, :text_color) && !haskey(scale_args, :background_color) ? :text_color : :background_color

@@ -40,7 +40,7 @@ function _call(io::IO, name, args, kwargs=())
 end
 
 # The keywords of `value` whose fields differ from those of `default`, as the function that makes it
-# takes them, such as `linear(; interval = :prediction)`.
+# takes them, such as `Grafico.histogram(; bins = 10)`.
 _changed(value, default) = [name => getfield(value, name) for name in fieldnames(typeof(value))
     if !isequal(getfield(value, name), getfield(default, name))]
 
@@ -54,16 +54,8 @@ function Base.show(io::IO, v::Visual)
     _call(io, name, args, pairs(v.attributes))
 end
 
-Base.show(io::IO, a::LinearAnalysis) = _call(io, "linear", (), _changed(a, LinearAnalysis()))
-Base.show(io::IO, a::SmoothAnalysis) = _call(io, "smooth", (), _changed(a, SmoothAnalysis()))
-Base.show(io::IO, a::DensityAnalysis) = _call(io, "density", (), _changed(a, DensityAnalysis()))
-Base.show(io::IO, ::ExpectationAnalysis) = print(io, "expectation()")
-Base.show(io::IO, ::FrequencyAnalysis) = print(io, "frequency()")
 Base.show(io::IO, a::HistogramAnalysis{P}) where {P} =
     _call(io, "histogram", P === Plot{plot} ? () : (P,), _changed(a, HistogramAnalysis{P}()))
-Base.show(io::IO, a::ContoursAnalysis) = _call(io, "contours", (), [:levels => a.levels; collect(pairs(a.kwargs))])
-Base.show(io::IO, a::FilledContoursAnalysis) = _call(io, "filled_contours", (),
-    [[k => getfield(a, k) for k in (:bands, :levels) if getfield(a, k) !== nothing]; collect(pairs(a.kwargs))])
 Base.show(io::IO, m::MarkTransformation) = _call(io, "visual", (m.f,))
 
 # The data of a layer: a table prints as the code that gave it in a `@plot` block, such as `rows`,
@@ -79,7 +71,7 @@ function _data_code(io::IO, data)
 end
 
 # A layer as the product of its data, its mapping and the steps of its transformation, such as
-# `data(df) * mapping(:x, :y) * linear() * visual(Lines)`.
+# `data(df) * mapping(:x, :y) * visual(Lines)`.
 function Base.show(io::IO, layer::Layer)
     factors = String[]
     layer.data === nothing || push!(factors, sprint(_data_code, layer.data; context=io))
@@ -146,8 +138,11 @@ Base.show(io::IO, u::_Unnamed) = _unnamed(io, u.what)
 
 Base.show(io::IO, text::LegendText) = _kept(io, text.code)
 Base.show(io::IO, formula::Formula) = _kept(io, formula.code)
-Base.show(io::IO, theme::PlotTheme) =
-    _call(io, "theme", theme.base === nothing ? () : (theme.base,), pairs(theme.settings))
+# A theme with a base, such as Makie's `theme_dark()`, prints as that base merged with its settings.
+function Base.show(io::IO, theme::PlotTheme)
+    theme.base === nothing && return _call(io, "Theme", (), pairs(theme.settings))
+    print(io, "merge("); _call(io, "Theme", (), pairs(theme.settings)); print(io, ", theme_", theme.base, "())")
+end
 Base.show(io::IO, layout::LayoutSpec) = _call(io, "layout", (), pairs(layout.settings))
 
 function Base.show(io::IO, ins::InspectorSpec)

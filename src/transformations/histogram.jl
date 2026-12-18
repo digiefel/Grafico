@@ -2,6 +2,15 @@ using Dictionaries: dictionary
 using Makie: Makie, Automatic, BarPlot, Heatmap, Plot, Stairs, Volume, automatic, plot
 using StatsBase: StatsBase, Histogram, histrange, normalize!, sturges
 
+defaultdatalimits(positional) = map(nested_extrema_finite, Tuple(positional))
+
+_transformation_datalimits(positional, transforms) =
+    defaultdatalimits(ntuple(i -> to_transformed_nested(transforms[i], positional[i]), length(transforms)))
+
+applydatalimits(f::Function, d) = map(f, d)
+applydatalimits(limits::Tuple{Real, Real}, d) = map(_ -> limits, d)
+applydatalimits(limits::Tuple, _) = limits
+
 const categoricalplottypes = [BarPlot, Heatmap, Volume]
 
 function compute_edges(intervals::Tuple, bins, closed)

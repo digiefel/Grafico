@@ -622,7 +622,7 @@ function datetimeticks(f, datetimes::AbstractVector{<:TimeType})
     return datetimeticks(datetimes, map(string ∘ f, datetimes))
 end
 
-# Analyses like Loess, GLM and StatsBase.Histogram need numeric inputs, so temporal
+# Analyses like Loess and StatsBase.Histogram need numeric inputs, so temporal
 # types must be converted to floats before fitting. The results are then converted back
 # to temporal types via `from_unitless_numerical`, because the continuous scale system determines
 # axis tick formatting (e.g., date labels) from the element type of the output arrays.
@@ -756,7 +756,7 @@ function mergelabels(label1, label2)
     elseif _isempty(label2)
         label1
     else
-        nothing # no reasonable label found
+        label1 # the first layer that gives a title names the scale
     end
 end
 

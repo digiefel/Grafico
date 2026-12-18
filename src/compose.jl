@@ -7,8 +7,8 @@ import Makie.SpecApi as S
     coord([f]; x=(;), y=(;), aspect=nothing)
 
 Coordinate settings and point transformation for a plot. `x` and `y` accept `scale`,
-`limits`, and `reversed`. Labels belong in `mapping` or `scales`; appearance belongs in
-`plot_theme`. Can be used inside [`@plot`](@ref), or multiplied with a
+`limits`, and `reversed`. Labels belong in `mapping` or `scales`; appearance belongs in a
+Makie `Theme`, as `plot * Theme(...)`. Can be used inside [`@plot`](@ref), or multiplied with a
 plot, as in `plot * coord(...)`.
 Observable axis settings update the display without repeating analyses. An Observable point
 transformation updates the plotted coordinates after the analyses.
@@ -28,11 +28,11 @@ function _validate_coord(step)
         if key in (:x, :y)
             for setting in keys(value)
                 setting in (:scale, :limits, :reversed) && continue
-                owner = setting === :label ? "mapping or scales" : "plot_theme"
+                owner = setting === :label ? "mapping or scales" : "a Theme"
                 throw(ArgumentError("coord does not set $key.$setting; use $owner."))
             end
         elseif key ∉ (:points, :aspect)
-            throw(ArgumentError("coord accepts point transforms, x/y coordinates, and aspect; use mapping or scales for labels and plot_theme for appearance."))
+            throw(ArgumentError("coord accepts point transforms, x/y coordinates, and aspect; use mapping or scales for labels and a Theme for appearance."))
         end
     end
     nothing
@@ -62,14 +62,13 @@ function legend(; kwargs...)
     return LegendSpec(texts, (; settings...))
 end
 
-"""
-    plot_theme([base::Symbol]; settings...)
-
-Theme settings for a plot, such as `plot_theme(:dark; Axis=(; xgridvisible=false))`. Can be used
-inside [`@plot`](@ref), or multiplied with a plot, as in `plot * plot_theme(:dark)`.
-"""
-plot_theme(base::Union{Nothing,Symbol}=nothing; kwargs...) = PlotTheme(base, NamedTuple(kwargs))
-const theme = plot_theme
+# A Makie theme multiplies a plot, as `plot * Theme(fontsize = 18)`, and sets its appearance. Makie
+# merges two themes with `merge(a, b)`.
+PlotTheme(theme::Makie.Attributes) = PlotTheme(nothing, theme_settings(theme))
+theme_settings(theme::Makie.Attributes) = (; (Symbol(k) => theme_settings(v) for (k, v) in theme)...)
+theme_settings(value) = Makie.to_value(value)
+Base.:*(plot::Union{Graphic,AbstractAlgebraic,Result}, theme::Makie.Attributes) = Graphic(plot) * PlotTheme(theme)
+Base.:*(theme::Makie.Attributes, plot::Union{Graphic,AbstractAlgebraic,Result}) = PlotTheme(theme) * Graphic(plot)
 
 const PlotModifier = Union{Scales, CoordSpec, LegendSpec, PlotTheme, InspectorSpec, AnnotationSpec, InsetSpec, LayoutSpec, ColorbarSpec}
 const PlotSpecObject = Union{AbstractAlgebraic, Result, Graphic}
