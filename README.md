@@ -2,7 +2,7 @@
 
 # Grafico.jl
 
-`Grafico` builds plots on top of `Makie` and `Makie.SpecApi`. You describe what to draw with *layers*, pieces of a plot that pair data, column mappings, analyses, and Makie plot types. A plot that has its data displays as a `Makie.Figure`, in the REPL, in a notebook and in this README.
+`Grafico` builds plots on top of `Makie` and `Makie.SpecApi`. You describe what to draw with *layers*, pieces of a plot that pair data, column mappings, analyses, and Makie plot types. A plot that has its data displays as a `Makie.Figure`, in the REPL, in a notebook and in this README. The [gallery](examples/gallery/README.md) shows common plots, each written as one Grafico plot.
 
 ## Layers
 
@@ -27,14 +27,14 @@ plt
 ````
 ![](docs/readme/README-2.png)
 
-Adding two layers with `+` draws both on the same axes. Multiplying a plot by *settings*, plot-wide rules for scales, coordinates, the legend, and the theme, applies them to the whole plot. The order of the settings does not matter:
+Adding two layers with `+` draws both on the same axes. Multiplying a plot by *settings*, plot-wide rules for scales, coordinates and the legend, applies them to the whole plot, and multiplying it by a Makie `Theme` sets its appearance. The order of the settings does not matter:
 
 ````julia
 styled = plt *
     scales(color = (; palette = [:seagreen, :darkorange, :purple])) *
     coord(y = (; limits = (-10, 30))) *
     legend(position = :bottom) *
-    plot_theme(:light; Axis = (; xgridvisible = false))
+    Theme(Axis = (; xgridvisible = false))
 ````
 ![](docs/readme/README-4.png)
 
@@ -175,9 +175,9 @@ two_axes
 ````
 ![](docs/readme/README-16.png)
 
-## Curve fitting and aggregation
+## Computing on groups of rows
 
-Inside `@plot`, `fit(model, start)` fits `model(x; params...)` to the points of each group by nonlinear least squares (`LevenbergMarquardt`) and draws the fitted curve. Assigning the fit to a variable lets later lines read the fitted parameters, each of which is a `Measurement` with a value and standard uncertainty (`±`). Here a cup of tea and a cup of coffee cool down in a room at 20 °C:
+`apply(source => f)` runs the function `f` once for each group of rows, on whole columns, and gives a new table, a *result*. The groups are the rows with equal values in the roles of categories, such as `color = :cup`. `fit(curve, starts)` makes such a function of two columns: it fits `curve(x; parameters...)` to the x and y of a group by nonlinear least squares (`LevenbergMarquardt`), and returns the fitted curve as the columns `x` and `y`, with each parameter as a `Measurement`, a value with its standard uncertainty (`±`). Assigning the result to a name lets later lines read its columns, such as `f.k`. Here a cup of tea and a cup of coffee cool down in a room at 20 °C:
 
 ````julia
 using Statistics: mean, std
@@ -190,8 +190,8 @@ cooling(t; T0, k) = 20 + T0 * exp(-k * t)
 
 fitted = @plot data(cups) * mapping(:minute => "Minute", :temperature => "Temperature (°C)"; color = :cup) begin
     visual(Scatter)
-    f = fit(cooling, (T0 = 60.0, k = 0.1))
-    f * visual(Lines)
+    f = apply([:minute, :temperature] => fit(cooling, (T0 = 60.0, k = 0.1)))
+    mapping(f.x, f.y) * visual(Lines)
     legend(color = "$(:cup): k = $(round(value(f.k); digits = 3)) ± $(round(uncertainty(f.k); digits = 3)) per minute")
 end
 
@@ -199,15 +199,17 @@ fitted
 ````
 ![](docs/readme/README-18.png)
 
-Similarly, `aggregate(mean, std)` groups points that share `x` and categorical roles, applies each function to the `y` values, and exposes the results by function name, such as `ag.mean`. Multiplying the aggregate by a visual draws all its values at each x, here the mean temperature of four years and its standard deviation:
+A function that returns a single value gives one row for each group, and a named tuple gives a column for each of its names. Numbers do not form groups, so `group = :month` adds the month to the groups: `spread` runs on the four temperatures of each city and month. The result keeps the roles of its columns, so `s * visual(ScatterLines)` draws `month` on x and `temperature` on y, coloured by city:
 
 ````julia
 years = [(row..., year = y, temperature = row.temperature + 1.5 * sin(3y + row.month)) for row in weather for y in 2021:2024]
 
-summary_plot = @plot data(years) * mapping(:month, :temperature; color = :city) begin
-    ag = aggregate(mean, std)
-    mapping(ag.month, ag.mean; color = ag.city) * visual(ScatterLines)
-    ag * visual(Errorbars)
+spread(t) = (; temperature = mean(t), sd = std(t))
+
+summary_plot = @plot data(years) * mapping(:month, :temperature; color = :city, group = :month) begin
+    s = apply(:temperature => spread)
+    s * visual(ScatterLines)
+    mapping(s.month, s.temperature, s.sd) * visual(Errorbars)
 end
 
 summary_plot
@@ -294,7 +296,7 @@ Any two plots (or graphic marks) combine side by side with `a | b` (`hcat`), top
 ````julia
 left_panel  = data(weather) * mapping(:month, :temperature; color = :city) * visual(Lines)
 right_panel = data(weather) * mapping(:month, :rainfall; color = :city) * visual(Lines)
-bottom_bar  = data(weather) * mapping(:city, :rainfall => "Mean rainfall (mm)"; color = :city) * expectation() * visual(BarPlot)
+bottom_bar  = data(weather) * mapping(:city, :rainfall => "Mean rainfall (mm)"; color = :city) * apply(:rainfall => mean) * visual(BarPlot)
 
 (left_panel | right_panel) / bottom_bar
 ````
@@ -330,7 +332,7 @@ end
 
 A plot is a value of type `Graphic`, and `repr(plot)` prints `@plot` code that makes it again. The
 editing functions each give a new plot with one part changed: a line, given by its place among the
-lines of the block or, for a named line such as `f = fit(...)`, by its name `:f`, a mapping, a
+lines of the block or, for a named line such as `f = apply(...)`, by its name `:f`, a mapping, a
 scale, the legend, the theme and the other settings.
 
 ````julia
@@ -614,8 +616,7 @@ Grafico started from [AlgebraOfGraphics.jl](https://github.com/MakieOrg/AlgebraO
 Pietro Vertechi and Julius Krumbiegel. The algebra of layers comes from it: `data`, `mapping` and
 `visual` are the pieces of a layer, `*` combines pieces into a layer, and `+` draws several layers
 in one plot. Grafico also holds a modified copy of the source code of AlgebraOfGraphics 0.13.2: the
-layers and their processing in `src/algebra`, the analyses in `src/transformations` (such as
-`histogram`, `density`, `linear` and `smooth`), the scales, the legend and the colorbar, facets,
+layers and their processing in `src/algebra`, the histogram analysis in `src/transformations`, the scales, the legend and the colorbar, facets,
 pages, and `draw`. AlgebraOfGraphics is published under the MIT license, and its copyright notice
 is in [LICENSE.AlgebraOfGraphics](LICENSE.AlgebraOfGraphics).
 

@@ -1,191 +1,344 @@
+<!-- Written by docs/make_readme.jl from docs/gallery.jl: edit that file, not this one. -->
+
 # Gallery
 
-Plots that people make every day, and some awkward ones, each written as one Grafico plot.
+Plots that people make every day, and some awkward ones, each written as one Grafico plot. Every
+example below runs, and the picture under it is what it draws.
 
-The examples use five tables. `trees` has the columns `species`, `site`, `diameter`, `height` and
-`healthy`. `weather` has `city`, `month`, `temperature` and `rainfall`. `cups` has `cup`, `minute`
-and `temperature`. `readings` has `station`, `time` and `value`, in the order they were measured.
-`survey` has `country` and `answer`.
+The examples use five tables, made here from formulas so that the page runs without files. Each
+table is a vector of named tuples, one for each row; any Tables.jl table works the same way.
 
-## 1. Points coloured by a category
+`trees` holds 60 trees of three species at two sites, with the diameter of each trunk in
+centimetres and the height of the tree in metres:
 
-```julia
+````julia
+using Grafico, CairoMakie
+using Statistics: mean, std
+using Measurements: value
+
+noise(i) = sin(12.9898i) * 43758.5453 % 1          # a fixed number between -1 and 1 for each i
+
+function tree(i, species, a, b, site)
+    diameter = round(10 + 45abs(noise(7i)); digits = 1)
+    return (; species, site, diameter, height = round(a * diameter^b * (1 + 0.08noise(i)); digits = 1))
+end
+
+trees = [tree(100s + 10k + j, species, a, b, site)
+         for (s, (species, a, b)) in enumerate((("oak", 2.0, 0.55), ("pine", 1.2, 0.8), ("birch", 3.0, 0.4)))
+         for (k, site) in enumerate(("north", "south")) for j in 1:10]
+
+trees[1:3]
+````
+
+````
+3-element Vector{@NamedTuple{species::String, site::String, diameter::Float64, height::Float64}}:
+ (species = "oak", site = "north", diameter = 14.1, height = 9.0)
+ (species = "oak", site = "north", diameter = 37.3, height = 13.5)
+ (species = "oak", site = "north", diameter = 54.3, height = 16.6)
+````
+
+`weather` holds the mean temperature and rainfall of each month in three cities, over four years:
+
+````julia
+weather = [(city = city, year = year, month = m,
+            temperature = round(base + swing * sin(2π * (m - 4) / 12) + 1.5noise(m + 13year); digits = 1),
+            rainfall = round(max(0, rain * (1.2 + cos(2π * (m - 1) / 12)) + 7noise(m + 7year)); digits = 1))
+           for (city, base, swing, rain) in (("Oslo", 6.0, 9.0, 60.0), ("Rome", 16.0, 8.0, 50.0), ("Lima", 19.0, 3.0, 8.0))
+           for year in 2021:2024 for m in 1:12]
+
+weather[1:3]
+````
+
+````
+3-element Vector{@NamedTuple{city::String, year::Int64, month::Int64, temperature::Float64, rainfall::Float64}}:
+ (city = "Oslo", year = 2021, month = 1, temperature = -4.4, rainfall = 134.6)
+ (city = "Oslo", year = 2021, month = 2, temperature = -2.6, rainfall = 122.9)
+ (city = "Oslo", year = 2021, month = 3, temperature = 1.4, rainfall = 101.5)
+````
+
+`readings` holds a reading of each of two stations every ten minutes, in the order they were
+taken:
+
+````julia
+readings = [(station = station, time = t, value = round(level + sin(t / 30) + 0.6noise(t + offset); digits = 2))
+            for (station, level, offset) in (("upstream", 2.0, 0), ("downstream", 3.5, 1000)) for t in 0:10:600]
+
+readings[1:3]
+````
+
+````
+3-element Vector{@NamedTuple{station::String, time::Int64, value::Float64}}:
+ (station = "upstream", time = 0, value = 2.0)
+ (station = "upstream", time = 10, value = 2.31)
+ (station = "upstream", time = 20, value = 3.07)
+````
+
+`survey` holds the answer of each person asked, in two countries:
+
+````julia
+answers = ("yes", "no", "maybe")
+survey = [(country = country, answer = answers[1 + floor(Int, 3abs(noise(i + offset))) % 3])
+          for (country, offset) in (("Norway", 0), ("Peru", 500)) for i in 1:120]
+
+survey[1:3]
+````
+
+````
+3-element Vector{@NamedTuple{country::String, answer::String}}:
+ (country = "Norway", answer = "maybe")
+ (country = "Norway", answer = "yes")
+ (country = "Norway", answer = "no")
+````
+
+## Points coloured by a category
+
+````julia
 data(trees) * mapping(:diameter, :height; color = :species) * visual(Scatter)
-```
+````
+![](images/README-10.png)
 
-## 2. A smooth per group and one over all groups
+## A value computed for each row
 
-```julia
-@plot data(trees) * mapping(:diameter, :height; color = :species) begin
+`[:height, :diameter] => f` passes two columns to `f`, one row at a time, and `=> :slenderness`
+names the value. The name is also the axis title.
+
+````julia
+data(trees) * mapping(:diameter, [:height, :diameter] => ((h, d) -> 100h / d) => :slenderness; color = :species) *
     visual(Scatter)
-    smooth()                                  # one per species
-    mapping(color = nothing) * smooth()       # one over all trees
-end
-```
+````
+![](images/README-12.png)
 
-## 3. A histogram as a density, per group
+## Facets
 
-```julia
-data(trees) * mapping(:height; color = :species) * histogram(normalization = :pdf)
-```
+`col` places the trees of each site in a column of panels of their own, and `row` would place them
+in rows. `wrap` fills a grid with one panel for each value, row after row.
 
-## 4. Proportions within each group (ggplot2's `after_stat(prop)`)
+````julia
+data(trees) * mapping(:diameter, :height; color = :species, col = :site) * visual(Scatter)
+````
+![](images/README-14.png)
 
-The share of each answer within each country, as bars.
+## Box plots with the points on top
 
-```julia
-share(answer) = (; answer = unique(answer), share = [count(==(a), answer) / length(answer) for a in unique(answer)])
-
-@plot data(survey) * mapping(:answer; color = :country, dodge = :country) begin
-    s = apply(share)
-    mapping(s.answer, s.share) * visual(BarPlot)
-end
-```
-
-## 5. Bars with their value written on top
-
-```julia
-@plot data(survey) * mapping(:answer; color = :country, dodge = :country) begin
-    c = apply(answer -> (; answer = unique(answer), n = [count(==(a), answer) for a in unique(answer)]))
-    mapping(c.answer, c.n) * visual(BarPlot)
-    mapping(c.answer, c.n; text = c.n => string) * visual(Text; align = (:center, :bottom))
-end
-```
-
-## 6. Box plots with the points on top
-
-```julia
+````julia
 @plot data(trees) * mapping(:species, :height) begin
     visual(BoxPlot)
     visual(Scatter; alpha = 0.5)
 end
-```
+````
+![](images/README-16.png)
 
-## 7. Facets
+## A histogram of each group, as a density
 
-```julia
-data(trees) * mapping(:diameter, :height; color = :species, layout = :site) * visual(Scatter)
-```
+Makie's plot types draw the data, with their own settings: here `Hist` with 12 bins, each scaled
+so that the area of each histogram is 1.
 
-## 8. A power law fitted on log axes
+````julia
+data(trees) * mapping(:height; color = :species) * visual(Hist; bins = 12, normalization = :pdf, alpha = 0.6)
+````
+![](images/README-18.png)
 
-```julia
+## Bars coloured by their height
+
+A plot type such as `Hist` makes elements of its own, its bars, from the rows it takes. `scaled(:y)`
+reads the `y` of each bar, the count of trees in it, so each bar takes the colour of its count.
+
+````julia
+data(trees) * mapping(:height; color = scaled(:y)) * visual(Hist; bins = 12)
+````
+![](images/README-20.png)
+
+## The mean of each group as a line
+
+`apply(:diameter => mean)` runs `mean` once for each group of rows, here each species, on the
+whole column `diameter` of the group. Its result, `c`, is a new table with one row for each species,
+and it keeps the roles of its columns: `diameter` is still the x of the plot, and `species` its
+colour. Inside `@plot`, `c = mean(:diameter)` writes the same.
+
+````julia
+@plot data(trees) * mapping(:diameter; color = :species) begin
+    visual(Density; alpha = 0.4)
+    c = mean(:diameter)
+    c * visual(VLines; linestyle = :dash)
+end
+````
+![](images/README-22.png)
+
+## A smooth curve for each group and one for all trees
+
+`mapping(color = nothing)` removes the colour, so the second curve takes all trees as one group.
+
+````julia
 @plot data(trees) * mapping(:diameter, :height; color = :species) begin
+    visual(Scatter; alpha = 0.5)
+    visual(Smooth)
+    mapping(color = nothing) * visual(Smooth; color = :black, linestyle = :dash)
+end
+````
+![](images/README-24.png)
+
+## The share of each answer within each country
+
+A function given to `apply` can return a named tuple of columns: here the answers and the share of
+each, as a table of three rows for each country.
+
+````julia
+shares(answer) = (; answer = collect(answers), share = [count(==(a), answer) / length(answer) for a in answers])
+
+@plot data(survey) * mapping(:answer; color = :country, dodge = :country) begin
+    s = apply(:answer => shares)
+    mapping(s.answer, s.share) * visual(BarPlot)
+end
+````
+![](images/README-26.png)
+
+## Bars with their count written on top
+
+````julia
+tally(answer) = (; answer = collect(answers), count = [count(==(a), answer) for a in answers])
+
+@plot data(survey) * mapping(:answer; color = :answer, col = :country) begin
+    c = apply(:answer => tally)
+    mapping(c.answer, c.count) * visual(BarPlot)
+    mapping(c.answer, c.count; text = c.count => string) * visual(Makie.Text; align = (:center, :bottom))
+end
+````
+![](images/README-28.png)
+
+## The mean and spread of each month, as points and error bars
+
+Numbers do not split rows into groups, so `group = :month` adds the month to the groups: `spread`
+then runs once for each city and month, on the temperatures of its four years.
+
+````julia
+spread(t) = (; temperature = mean(t), sd = std(t))
+
+@plot data(weather) * mapping(:month, :temperature; color = :city, group = :month) begin
+    s = apply(:temperature => spread)
+    s * visual(Scatter)
+    mapping(s.month, s.temperature, s.sd) * visual(Errorbars)
+end
+````
+![](images/README-30.png)
+
+## A mean on a logarithmic axis
+
+`scaled(:y)` reads the y of each row as the axis places it, here its logarithm. The mean of the
+logarithms, placed back on the axis, is the geometric mean of the heights.
+
+````julia
+@plot data(trees) * mapping(:species, :height; color = :species) begin
+    visual(Scatter; alpha = 0.4)
+    g = apply(scaled(:y) => mean)
+    g * visual(Scatter; marker = :hline, markersize = 40)
+    coord(y = (; scale = log10))
+end
+````
+![](images/README-32.png)
+
+## A curve fitted to each group
+
+`fit(curve, starts)` makes a function of x and y that fits `curve`, a function of x with its
+parameters as keywords, by least squares. It returns the curve, as the columns `x` and `y`, and
+each parameter, with its uncertainty. The legend reads the parameter `b` of each species.
+
+````julia
+power(d; a, b) = a * d^b
+
+fitted = @plot data(trees) * mapping(:diameter, :height; color = :species) begin
     visual(Scatter)
-    f = fit((d; a, b) -> a * d^b, (a = 1.0, b = 0.5))
-    f * visual(Lines)
-    coord(x = (; scale = log10), y = (; scale = log10))
+    f = apply([:diameter, :height] => fit(power, (a = 1.0, b = 0.5)))
+    mapping(f.x, f.y) * visual(Lines)
+    legend(color = "$(:species): b = $(round(value(f.b); digits = 2))")
 end
-```
+````
+![](images/README-34.png)
 
-## 9. Points coloured by their group's fitted value
+`results(plot)` gives the tables that the lines of a plot computed, by name:
 
-```julia
-@plot data(trees) * mapping(:diameter, :height; color = :species) begin
-    f = fit((d; a, b) -> a * d^b, (a = 1.0, b = 0.5))
-    mapping(color = f.b) * visual(Scatter)
+````julia
+results(fitted).f
+````
+
+````
+Result with 300 rows
+ species  x      y      a            b            
+ ───────  ─────  ─────  ───────────  ─────────────
+ oak      14.1   8.456  1.94 ± 0.28  0.557 ± 0.039
+ oak      14.51  8.591  1.94 ± 0.28  0.557 ± 0.039
+ oak      14.91  8.724  1.94 ± 0.28  0.557 ± 0.039
+ oak      15.32  8.855  1.94 ± 0.28  0.557 ± 0.039
+ oak      15.72  8.985  1.94 ± 0.28  0.557 ± 0.039
+ oak      16.13  9.114  1.94 ± 0.28  0.557 ± 0.039
+ ⋮ 294 more rows
+````
+
+## Points coloured by their group's fitted value
+
+A line can read a value of a result together with the columns of the rows: each tree takes the
+exponent `b` of its species.
+
+````julia
+@plot data(trees) * mapping(:diameter, :height; marker = :species) begin
+    f = apply([:diameter, :height] => fit(power, (a = 1.0, b = 0.5)))
+    mapping(color = f.b => value => "exponent b") * visual(Scatter; markersize = 10)
 end
-```
+````
+![](images/README-38.png)
 
-## 10. Mean and standard deviation per category, as points and error bars
+## A statistic that depends on the order of the rows
 
-```julia
-@plot data(trees) * mapping(:species, :height; color = :site, dodge = :site) begin
-    ag = aggregate(mean, std)
-    mapping(ag.species, ag.mean; color = ag.site, dodge = ag.site) * visual(Scatter)
-    ag * visual(Errorbars)
-end
-```
+A function that returns a vector returns one value for each row of the group: here the mean of
+the last five readings of each station. The result keeps the other columns of the rows, such as
+`time`.
 
-## 11. A rose chart: bars in polar coordinates
-
-```julia
-data(weather) * mapping(:month, :rainfall; color = :city, stack = :city) * visual(BarPlot) *
-    coord(polar)
-```
-
-## 12. A statistic grouped differently from the colours
-
-The mean height at each site over all species, drawn on the trees coloured by species.
-
-```julia
-@plot data(trees) * mapping(:diameter, :height; color = :species) begin
-    visual(Scatter)
-    m = mapping(color = nothing, group = :site) * apply((d, h) -> (; mean = mean(h)))
-    mapping(m.mean; linestyle = m.site) * visual(HLines)
-end
-```
-
-## 13. A statistic of a statistic
-
-Fit each species at each site, then average the exponent over the sites: the second line groups the
-fits by species alone.
-
-```julia
-@plot data(trees) * mapping(:diameter, :height; color = :species, marker = :site) begin
-    f = fit((d; a, b) -> a * d^b, (a = 1.0, b = 0.5))
-    g = mapping(f.species, f.b; color = f.species) * apply((s, b) -> (; b = mean(b)))
-    mapping(g.species, g.b) * visual(BarPlot)
-end
-```
-
-## 14. Edges and fills derived after the scale
-
-Edges darker than their fill, and unhealthy trees drawn hollow.
-
-```julia
-darker(c) = RGBAf(0.6c.r, 0.6c.g, 0.6c.b, c.alpha)
-
-data(trees) * mapping(:diameter, :height; color = :species,
-        strokecolor = scaled(r -> darker.(r.color)),
-        color = scaled(r -> ifelse.(r.data.healthy, r.color, RGBAf(0, 0, 0, 0)))) *
-    visual(Scatter; strokewidth = 1.5)
-```
-
-## 15. A statistic that depends on the order of the rows
-
-A rolling mean of each station's readings, in the order they were measured.
-
-```julia
-rolling(t, v) = (; time = t[5:end], mean = [mean(v[i-4:i]) for i in 5:length(v)])
+````julia
+rolling(v) = [mean(v[max(1, i - 4):i]) for i in eachindex(v)]
 
 @plot data(readings) * mapping(:time, :value; color = :station) begin
-    visual(Scatter; markersize = 4)
-    r = apply(rolling)
+    visual(Scatter; markersize = 4, alpha = 0.5)
+    r = apply(:value => rolling)
     r * visual(Lines)
 end
-```
+````
+![](images/README-40.png)
 
-## 16. Data and residuals in two panels
+## The largest value of each group, labelled
 
-The fit on top and each point's distance from its curve below, with the same x axis.
+````julia
+peak(m, t) = (; month = m[argmax(t)], temperature = maximum(t))
 
-```julia
-cooling(t; T0, k) = 20 + T0 * exp(-k * t)
+oslo_rome = filter(row -> row.year == 2024 && row.city != "Lima", weather)
 
-@plot data(cups) * mapping(:minute, :temperature; color = :cup) begin
-    visual(Scatter)
-    f = fit(cooling, (T0 = 60.0, k = 0.1))
-    f * visual(Lines)
-    r = apply((t, T) -> (; minute = t, residual = T .- f.curve(t)))
-    mapping(r.minute, r.residual) * visual(Scatter) * layout(row = 2)
-end
-```
-
-## 17. The largest value of each group labelled with its name
-
-```julia
-@plot data(weather) * mapping(:month, :temperature; color = :city) begin
+@plot data(oslo_rome) * mapping(:month, :temperature; color = :city) begin
     visual(Lines)
-    p = apply((m, t) -> (; month = m[argmax(t)], temperature = maximum(t)))
-    mapping(p.month, p.temperature; text = p.city) * visual(Text; align = (:left, :bottom))
+    p = apply([:month, :temperature] => peak)
+    p * visual(Scatter)
+    mapping(p.month, p.temperature; text = p.city) * visual(Makie.Text; align = (:left, :bottom))
 end
-```
+````
+![](images/README-42.png)
 
-## 18. Highlighting the three largest points of each group
+## Edges darker than their fill
 
-```julia
-data(trees) * mapping(:diameter, :height; color = :species,
-        markersize = scaled(r -> [rank > length(r.y) - 3 ? 14 : 6 for rank in invperm(sortperm(r.y))])) *
-    visual(Scatter)
-```
+`pixels(:color)` reads the colour of each point as it is drawn, after the colour scale has turned
+the species into a colour, and `darker` makes the edge from it.
+
+````julia
+darker(c) = RGBAf(0.6c.r, 0.6c.g, 0.6c.b, c.alpha)
+
+data(trees) * mapping(:diameter, :height; color = :species, strokecolor = pixels(:color => darker)) *
+    visual(Scatter; markersize = 12, strokewidth = 2)
+````
+![](images/README-44.png)
+
+## A theme
+
+Multiplying a plot by a Makie `Theme` sets its appearance.
+
+````julia
+data(trees) * mapping(:diameter, :height; color = :species) * visual(Scatter) *
+    Theme(fontsize = 18, Axis = (; xgridvisible = false, ygridvisible = false))
+````
+![](images/README-46.png)
+
