@@ -20,7 +20,7 @@ frames_of(fig) = filter(block -> block isa Grafico._GraficoPlotFrame, fig.conten
         transformation(p -> (calls[] += 1; p)) * visual(Lines)
     window = Observable((0., 1.))
     placement = Observable(T(0, 0) * U(1))
-    detail = graph + coord(x = (limits = window,))
+    detail = graph * coord(x = (limits = window,))
     fig = figure(T(0, 0) * graph + placement * detail; figure_kw = (size = (700, 450),))
     frames = frames_of(fig)
     native_axes = only.(frame_axes.(frames))
@@ -74,7 +74,7 @@ end
     placement = Observable(T(.1, .1) * U(.8))
     calls = Ref(0)
     graph = data(rows) * mapping(:x, :y) * transformation(p -> (calls[] += 1; p)) *
-        visual(Lines) + coord(x = (limits = window,))
+        visual(Lines) * coord(x = (limits = window,))
     listeners = length(Makie.Observables.listeners(placement))
     fig = figure(placement * graph)
     frame = only(frames_of(fig))

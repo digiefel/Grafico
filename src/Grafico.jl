@@ -7,7 +7,7 @@ using Makie: Lines, Scatter, boundingbox
 using PrecompileTools: @compile_workload, @setup_workload
 
 export @plot, @invisible, @manipulate, manipulate, figure, spec, ydims, fit, aggregate
-export coord, legend, plot_theme, ComposedFigure
+export Graphic, coord, legend, plot_theme, ComposedFigure
 export annotate, inset, layout, colorbar
 export inspector
 public mark_handles

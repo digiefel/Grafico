@@ -2,7 +2,7 @@
 
 # Grafico.jl
 
-`Grafico` builds plots on top of `Makie` and `Makie.SpecApi`. You describe what to draw with *layers*, pieces of a plot that pair data, column mappings, analyses, and Makie plot types, and `figure` turns your description into a `Makie.Figure`.
+`Grafico` builds plots on top of `Makie` and `Makie.SpecApi`. You describe what to draw with *layers*, pieces of a plot that pair data, column mappings, analyses, and Makie plot types. A plot that has its data displays as a `Makie.Figure`, in the REPL, in a notebook and in this README.
 
 ## Layers
 
@@ -23,20 +23,18 @@ weather = [
 plt = data(weather) * mapping(:month => "Month", :temperature => "Temperature (°C)"; color = :city) *
       (visual(Scatter; markersize = 8) + visual(Lines))
 
-figure(plt)
+plt
 ````
 ![](docs/readme/README-2.png)
 
-Adding two layers with `+` draws both on the same axes. You can also add *settings*, plot-wide rules for scales, coordinates, the legend, and the theme, directly with `+` or `*`:
+Adding two layers with `+` draws both on the same axes. Multiplying a plot by *settings*, plot-wide rules for scales, coordinates, the legend, and the theme, applies them to the whole plot. The order of the settings does not matter:
 
 ````julia
-styled = plt +
-    scales(color = (; palette = [:seagreen, :darkorange, :purple])) +
-    coord(y = (; limits = (-10, 30))) +
-    legend(position = :bottom) +
+styled = plt *
+    scales(color = (; palette = [:seagreen, :darkorange, :purple])) *
+    coord(y = (; limits = (-10, 30))) *
+    legend(position = :bottom) *
     plot_theme(:light; Axis = (; xgridvisible = false))
-
-figure(styled)
 ````
 ![](docs/readme/README-4.png)
 
@@ -118,11 +116,11 @@ climate = @plot data(weather) * mapping(:month, :temperature; color = :city, mar
     legend(color = "$(:city)")
 end
 
-figure(climate)
+climate
 ````
 ![](docs/readme/README-8.png)
 
-When you omit `data(...)`, `@plot` produces a *declaration*, a plot template that takes its input collection when you call `figure(declaration, items)`. Inside `mapping`, a dotted symbol such as `:data.day` reads the field `day` of `:data` from each item, while a plain symbol such as `:plant` reads a per-item value and repeats it across the points of `:data.day`:
+When you omit `data(...)`, `@plot` produces a *declaration*, a plot template that takes its items when you multiply it by `data(items)`. Inside `mapping`, a dotted symbol such as `:data.day` reads the field `day` of `:data` from each item, while a plain symbol such as `:plant` reads a per-item value and repeats it across the points of `:data.day`:
 
 ````julia
 items = (
@@ -138,7 +136,7 @@ growth = @plot mapping(:data.day => "Day", :data.height => "Height (cm)"; color 
     visual(Lines)
 end
 
-figure(growth, items)
+data(items) * growth
 ````
 ![](docs/readme/README-10.png)
 
@@ -146,7 +144,7 @@ An expression such as `maximum(:data.height)` computes one summary number for ea
 
 ````julia
 tallest = @plot mapping(:plant, maximum(:data.height) => "Final height (cm)") * visual(BarPlot)
-figure(tallest, items)
+data(items) * tallest
 ````
 ![](docs/readme/README-12.png)
 
@@ -161,7 +159,7 @@ feels = @plot data(oslo) * mapping(; x = :month, y = :temperature => "Air", y2 =
     visual(Lines)
 end
 
-figure(feels)
+feels
 ````
 ![](docs/readme/README-14.png)
 
@@ -173,7 +171,7 @@ two_axes = @plot data(oslo) * mapping(; x = :month, y = :temperature => "Tempera
     scales(y = (; label = "Temperature (°C)"), y2 = (; label = "Rainfall (mm)"))
 end
 
-figure(two_axes)
+two_axes
 ````
 ![](docs/readme/README-16.png)
 
@@ -197,7 +195,7 @@ fitted = @plot data(cups) * mapping(:minute => "Minute", :temperature => "Temper
     legend(color = "$(:cup): k = $(round(value(f.k); digits = 3)) ± $(round(uncertainty(f.k); digits = 3)) per minute")
 end
 
-figure(fitted)
+fitted
 ````
 ![](docs/readme/README-18.png)
 
@@ -212,7 +210,7 @@ summary_plot = @plot data(years) * mapping(:month, :temperature; color = :city) 
     ag * visual(Errorbars)
 end
 
-figure(summary_plot)
+summary_plot
 ````
 ![](docs/readme/README-20.png)
 
@@ -236,7 +234,7 @@ badge = T(1.5, 2.0) * (
     T(0.0, 0.55) * Style(color = :black) * TextMark("target"; fontsize = 14)
 )
 
-figure(badge)
+badge
 ````
 ![](docs/readme/README-22.png)
 
@@ -247,7 +245,7 @@ bar = anchor(RectMark(w = 0.15, h = 10.0), :bottom)
 scale_bar = above(TextMark("10 °C"; fontsize = 12), bar; spacing = 0.5)
 
 scatter_layer = data(weather) * mapping(:month, :temperature; color = :city) * visual(Scatter)
-figure(scatter_layer + T(6.5, -3.0) * scale_bar)
+scatter_layer + T(6.5, -3.0) * scale_bar
 ````
 ![](docs/readme/README-24.png)
 
@@ -257,7 +255,7 @@ You can also add a mark directly onto any plot with `plt + badge`, or map a func
 glyphs = data(weather) * mapping(:month, :temperature, :wind; color = :city) *
     visual((month, temperature, wind) -> T(month, temperature) * R(wind) * ArrowMark((0, 0), (24px, 0)))
 
-figure(glyphs)
+glyphs
 ````
 ![](docs/readme/README-26.png)
 
@@ -281,7 +279,7 @@ marked = @plot data(df) * mapping(:time, :signal) begin
     VSpanMark(0rel, 1)                                   # from the left edge of the panel to x = 1
 end
 
-figure(marked)
+marked
 ````
 ![](docs/readme/README-28.png)
 
@@ -298,8 +296,7 @@ left_panel  = data(weather) * mapping(:month, :temperature; color = :city) * vis
 right_panel = data(weather) * mapping(:month, :rainfall; color = :city) * visual(Lines)
 bottom_bar  = data(weather) * mapping(:city, :rainfall => "Mean rainfall (mm)"; color = :city) * expectation() * visual(BarPlot)
 
-dashboard = (left_panel | right_panel) / bottom_bar
-figure(dashboard)
+(left_panel | right_panel) / bottom_bar
 ````
 ![](docs/readme/README-30.png)
 
@@ -324,7 +321,7 @@ For quick interactive exploration, `@manipulate` builds a `Makie.Figure` with sl
 @manipulate for power in 1.0:0.1:3.0, show_scatter in (true, false), palette in [:viridis, :plasma]
     curve_rows = [(x = x, y = c * x^power, group = c) for c in (1.0, 2.0, 3.0) for x in 0.0:0.2:3.0]
     shown = show_scatter ? visual(Lines) + visual(Scatter) : visual(Lines)
-    data(curve_rows) * mapping(:x, :y; color = :group) * shown + scales(color = (; colormap = palette))
+    data(curve_rows) * mapping(:x, :y; color = :group) * shown * scales(color = (; colormap = palette))
 end
 ````
 ![](docs/readme/README-34.png)
@@ -379,7 +376,7 @@ signal = data((; t, y = sin.(4t) .* exp.(-t ./ 4))) * mapping(:t, :y) * visual(L
 
 window = Observable((0.0, 10.0))
 placement = Observable(T(0, 0) * U(1))
-detail = signal + coord(x = (limits = window,))
+detail = signal * coord(x = (limits = window,))
 fig = figure(signal + placement * detail)
 
 story = Grafico.plan(sequence(
@@ -417,7 +414,7 @@ readings = Observable((t=[0.0,1.0,2.0], y=[1.0,2.0,1.5]))
 colour = Observable(:navy)
 window = Observable((0.0,2.0))
 curve = data(readings) * mapping(:t,:y) * visual(Lines; color=colour)
-curve = curve + coord(x=(limits=window,))
+curve = curve * coord(x=(limits=window,))
 comparison = Observable{Any}(curve)
 fig = figure([curve comparison; nothing curve])
 readings[] = (t=[0.0,1.0,2.0], y=[2.0,4.0,3.0])

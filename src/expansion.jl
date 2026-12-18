@@ -301,8 +301,10 @@ end
 # column of a table of the items.
 
 # Whether `data(value)` is a collection of items whose paths can be unnested, rather than an
-# ordinary table. Packages such as DataBrowserPlots specialize this for `ItemTable`.
-is_item_source(_) = false
+# ordinary table: any value that is not a table, such as a named tuple whose `data` holds a named
+# tuple of columns. Packages such as DataBrowserPlots specialize this for `ItemTable`.
+is_item_source(value) = !Tables.istable(value)
+is_item_source(::Union{Nothing,Columns,Pregrouped}) = false
 
 """
     sample_columns(input) -> Union{Nothing,NamedTuple}

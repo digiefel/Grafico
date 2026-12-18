@@ -59,7 +59,7 @@ end
     annotate(kind::Symbol, content=nothing; visible=true, kwargs...) -> AnnotationSpec
     annotate(text::AbstractString; visible=true, kwargs...) -> AnnotationSpec
 
-Create a plot annotation specification inside [`@plot`](@ref) or attached with `+`.
+Create a plot annotation specification inside [`@plot`](@ref) or multiplied with a plot, as in `plot * annotate(...)`.
 
 Supported `kind` values:
 - `:text`: Text label at `(x, y)` in `:data` or `:relative` coordinates.
