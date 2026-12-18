@@ -337,9 +337,12 @@ end
 # table for each group of rows, put together. `axes` holds the settings of the x and y scales.
 function Result(step::Apply, columns::NamedTuple, positional::Vector, named::Vector; axes = (;), form = Tables.columntable)::Result
     roles = grouping(named, columns)
+    ## A group is the rows with equal values of the roles, each read as the role reads it: with
+    ## `group = :diameter => bin`, the rows of one bin. The key column holds that value.
     keyed = unique(Symbol[column(v) for (_, v) in roles])
+    readers = [roles[findfirst(((_, v),) -> column(v) === k, roles)][2] for k in keyed]
     count = isempty(columns) ? 0 : length(first(columns))
-    keys_of(row) = NamedTuple{Tuple(keyed)}(Tuple(columns[k][row] for k in keyed))
+    keys_of(row) = NamedTuple{Tuple(keyed)}(Tuple(category(v, columns[k][row]) for (k, v) in zip(keyed, readers)))
     groups = unique(keys_of.(1:count))
     tables = [group_table(step, columns, [row for row in 1:count if keys_of(row) == key], key, positional, named, axes, form)
               for key in groups]
@@ -364,3 +367,4 @@ layer_of(result::Result) = data(getfield(result, :table)) *
 
 Base.:*(result::Result, layer::AbstractAlgebraic) = layer_of(result) * layer
 Base.:*(layer::AbstractAlgebraic, result::Result) = layer * layer_of(result)
+Base.:*(result::Result, step::Apply) = layer_of(result) * step
