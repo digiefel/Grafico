@@ -1,30 +1,17 @@
-# Gallery of plots that a design must handle
+# Gallery
 
-Each case below is a plot that people make in practice, chosen from the classic plotnine and ggplot2
-examples or because it is awkward for a grammar of graphics. Each one shows the code written the way
-it should read in Grafico, and then what Grafico does with it today. A design of Grafico's algebra
-passes when every case can be written in one plot, without leaving Grafico to compute something by
-hand.
+Plots that people make every day, and some awkward ones, each written as one Grafico plot.
 
-The proposed code uses four ideas still under discussion. `apply(f)` runs a function `f` once per
-group of a line's rows and collects what it returns into a table. A result drawn alone, as in
-`f * visual(Lines)`, uses its own mapping. `mapping(color = f.k)` gives each data row the value of
-the result row of its group. `scaled(f)` computes a role from the other roles' values after their
-scales, given as vectors, one call for each group. Everything else, such as `group`, `color = nothing` and `layout`, exists in
-Grafico today.
-
-The examples use made-up data with these columns: `trees` has `species`, `site`, `diameter`,
-`height` and `healthy`; `weather` has `city`, `month`, `temperature` and `rainfall`; `cups` has
-`cup`, `minute` and `temperature`; `readings` has `station`, `time` and `value`, in the order they
-were measured; and `survey` has `country` and `answer`.
+The examples use five tables. `trees` has the columns `species`, `site`, `diameter`, `height` and
+`healthy`. `weather` has `city`, `month`, `temperature` and `rainfall`. `cups` has `cup`, `minute`
+and `temperature`. `readings` has `station`, `time` and `value`, in the order they were measured.
+`survey` has `country` and `answer`.
 
 ## 1. Points coloured by a category
 
 ```julia
 data(trees) * mapping(:diameter, :height; color = :species) * visual(Scatter)
 ```
-
-Works today.
 
 ## 2. A smooth per group and one over all groups
 
@@ -36,16 +23,11 @@ Works today.
 end
 ```
 
-Works today. Setting a role to `nothing` in a line removes it from the line's groups.
-
 ## 3. A histogram as a density, per group
 
 ```julia
 data(trees) * mapping(:height; color = :species) * histogram(normalization = :pdf)
 ```
-
-Works today. In ggplot2 this needs `y = after_stat(density)`; here the normalization is an option
-of the analysis.
 
 ## 4. Proportions within each group (ggplot2's `after_stat(prop)`)
 
@@ -60,9 +42,6 @@ share(answer) = (; answer = unique(answer), share = [count(==(a), answer) / leng
 end
 ```
 
-Today `frequency()` gives counts only, and there is no way to divide by the group's total inside the
-plot.
-
 ## 5. Bars with their value written on top
 
 ```julia
@@ -73,9 +52,6 @@ plot.
 end
 ```
 
-Today the bars work through `frequency()`, but the counts cannot be read by a second line, so the
-labels need the counts computed outside the plot.
-
 ## 6. Box plots with the points on top
 
 ```julia
@@ -85,18 +61,11 @@ labels need the counts computed outside the plot.
 end
 ```
 
-Works today, without jitter. Jitter is a change of position after the scale, so it belongs with
-case 14.
-
 ## 7. Facets
 
 ```julia
 data(trees) * mapping(:diameter, :height; color = :species, layout = :site) * visual(Scatter)
 ```
-
-Fails today: Grafico rejects `layout` as a mapping of `Scatter` ("contains mapped attribute
-`layout` which is not part of the aesthetic mapping"). AlgebraOfGraphics supports it, so this is a
-regression in Grafico's copy.
 
 ## 8. A power law fitted on log axes
 
@@ -109,8 +78,6 @@ regression in Grafico's copy.
 end
 ```
 
-Works today: the fit runs in the space of the axes, so the lines are straight.
-
 ## 9. Points coloured by their group's fitted value
 
 ```julia
@@ -119,9 +86,6 @@ Works today: the fit runs in the space of the axes, so the lines are straight.
     mapping(color = f.b) * visual(Scatter)
 end
 ```
-
-Fails today ("type NamedTuple has no field `diameter`"): a line that names a result reads all its
-values from the result, so it cannot draw the data's rows with one value taken from the result.
 
 ## 10. Mean and standard deviation per category, as points and error bars
 
@@ -133,18 +97,12 @@ values from the result, so it cannot draw the data's rows with one value taken f
 end
 ```
 
-Needs checking against today's Grafico: the README draws errorbars this way with numeric x, and
-`dodge` on a result's points has not been tried.
-
 ## 11. A rose chart: bars in polar coordinates
 
 ```julia
 data(weather) * mapping(:month, :rainfall; color = :city, stack = :city) * visual(BarPlot) *
     coord(polar)
 ```
-
-Fails today: `coord(f)` moves points, so it cannot bend a bar, and Grafico has no access to
-Makie's `PolarAxis`.
 
 ## 12. A statistic grouped differently from the colours
 
@@ -157,9 +115,6 @@ The mean height at each site over all species, drawn on the trees coloured by sp
     mapping(m.mean; linestyle = m.site) * visual(HLines)
 end
 ```
-
-Today the regrouping works with `aggregate`, but `aggregate` also splits by x, so an overall mean
-per site needs the means computed outside the plot.
 
 ## 13. A statistic of a statistic
 
@@ -174,8 +129,6 @@ fits by species alone.
 end
 ```
 
-Fails today with the same error as case 9: a result can be drawn, but no analysis can run on it.
-
 ## 14. Edges and fills derived after the scale
 
 Edges darker than their fill, and unhealthy trees drawn hollow.
@@ -188,9 +141,6 @@ data(trees) * mapping(:diameter, :height; color = :species,
         color = scaled(r -> ifelse.(r.data.healthy, r.color, RGBAf(0, 0, 0, 0)))) *
     visual(Scatter; strokewidth = 1.5)
 ```
-
-Today `strokecolor = :species` gives the edges the same colours as the fills, and there is no
-way to compute one role from another's colour.
 
 ## 15. A statistic that depends on the order of the rows
 
@@ -205,8 +155,6 @@ rolling(t, v) = (; time = t[5:end], mean = [mean(v[i-4:i]) for i in 5:length(v)]
     r * visual(Lines)
 end
 ```
-
-Today no analysis sees the rows in their order, so the rolling mean is computed outside the plot.
 
 ## 16. Data and residuals in two panels
 
@@ -224,9 +172,6 @@ cooling(t; T0, k) = 20 + T0 * exp(-k * t)
 end
 ```
 
-Today a plot is one panel; the residuals need a second plot built from numbers computed outside.
-How a line reaches its own group's fitted curve, written above as `f.curve`, is still open.
-
 ## 17. The largest value of each group labelled with its name
 
 ```julia
@@ -237,8 +182,6 @@ How a line reaches its own group's fitted curve, written above as `f.curve`, is 
 end
 ```
 
-Today this needs the maxima computed outside the plot.
-
 ## 18. Highlighting the three largest points of each group
 
 ```julia
@@ -246,6 +189,3 @@ data(trees) * mapping(:diameter, :height; color = :species,
         markersize = scaled(r -> [rank > length(r.y) - 3 ? 14 : 6 for rank in invperm(sortperm(r.y))])) *
     visual(Scatter)
 ```
-
-This needs a role computed from the whole group's values after the scale, not row by row. Today
-it is not possible.
