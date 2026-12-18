@@ -54,8 +54,6 @@ function Base.show(io::IO, v::Visual)
     _call(io, name, args, pairs(v.attributes))
 end
 
-Base.show(io::IO, a::HistogramAnalysis{P}) where {P} =
-    _call(io, "histogram", P === Plot{plot} ? () : (P,), _changed(a, HistogramAnalysis{P}()))
 Base.show(io::IO, m::MarkTransformation) = _call(io, "visual", (m.f,))
 
 # The data of a layer: a table prints as the code that gave it in a `@plot` block, such as `rows`,

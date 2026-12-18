@@ -114,3 +114,29 @@ end
     @test "north" in labels && "south" in labels
     @test all(axis -> axis.xlabelsize[] == 21, _axes(fig))
 end
+
+@testset "In @plot, operators on columns compute a value for each row" begin
+    rows = (count = [2, 3], total = [4, 12], answer = ["yes", "no"])
+    plot = @plot data(rows) * mapping(:answer, :count / :total) begin
+        visual(BarPlot)
+    end
+    fig = figure(plot)
+    @test last.(only(_plots(fig, BarPlot))[1][]) == [0.5, 0.25]
+    @test only(_axes(fig)).ylabel[] == "count / total"
+end
+
+@testset "apply(f) passes the group as the kind of table given to data" begin
+    tallest(rows) = argmax(row -> row.height, rows)
+    result = results(@plot data(_trees) * mapping(:diameter, :height; color = :species) begin
+        t = apply(tallest)
+        t * visual(Scatter)
+    end)[:t]
+    @test length(result.height) == 2
+    kinds = unique(row.species for row in _trees)
+    share(rows) = [(species = s, share = count(r -> r.species == s, rows) / length(rows)) for s in kinds]
+    shares = results(@plot data(_trees) * mapping(:species) begin
+        s = apply(share)
+        s * mapping(:share) * visual(BarPlot)
+    end)[:s]
+    @test sum(shares.share) ≈ 1
+end

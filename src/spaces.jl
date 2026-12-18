@@ -10,6 +10,7 @@ function plottype_of(layer::Layer)
 end
 
 # The layer that Grafico processes for `layer`: the `text` role gives each row its value as text,
+# the `weights` role gives each row its value as it is, for plot types that weigh rows, such as `Hist`,
 # a role that reads the elements of the plot type draws those elements, and a role in `pixels`
 # waits for the other roles to be drawn.
 function prepared(layer::Layer)
@@ -17,6 +18,10 @@ function prepared(layer::Layer)
     if haskey(named, :text) && !(named[:text] isa Pixels)
         named = copy(named)
         named[:text] = as_text(named[:text])
+    end
+    if haskey(named, :weights)
+        named = copy(named)
+        named[:weights] = as_given(named[:weights], identity)
     end
     layer = Layer(layer.transformation, layer.data, layer.positional, named)
     any(v -> v isa Scaled, values(named)) && return elements_layer(layer)
@@ -29,10 +34,13 @@ end
 prepared(layer) = layer
 
 # The text of a value: each row's value as a string, drawn as it is, without a scale.
-as_text(value::Pair) = last(value) isa Union{AbstractString,Symbol} ? as_text(first(value)) :
-    last(value) isa Pair ? first(value) => (x -> verbatim(string(first(last(value))(x)))) :
-    first(value) => (x -> verbatim(string(last(value)(x))))
-as_text(value) = value => (x -> verbatim(string(x)))
+as_text(value) = as_given(value, string)
+
+# A value that reaches the plot type as `g` of each row's value, without a scale.
+as_given(value::Pair, g) = last(value) isa Union{AbstractString,Symbol} ? as_given(first(value), g) :
+    last(value) isa Pair ? first(value) => (x -> verbatim(g(first(last(value))(x)))) :
+    first(value) => (x -> verbatim(g(last(value)(x))))
+as_given(value, g) = value => (x -> verbatim(g(x)))
 
 # The aesthetic that a `pixels` role reads and the function of its drawn value.
 pixel_source(source::Pair) = (first(source), last(source))

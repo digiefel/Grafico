@@ -40,16 +40,6 @@ weather = [(city = city, year = year, month = m,
 weather[1:3]
 #-
 #
-# `readings` holds a reading of each of two stations every ten minutes, in the order they were
-# taken:
-#
-#-
-readings = [(station = station, time = t, value = round(level + sin(t / 30) + 0.6noise(t + offset); digits = 2))
-            for (station, level, offset) in (("upstream", 2.0, 0), ("downstream", 3.5, 1000)) for t in 0:10:600]
-
-readings[1:3]
-#-
-#
 # `survey` holds the answer of each person asked, in two countries:
 #
 #-
@@ -141,27 +131,28 @@ end
 #
 # ## The share of each answer within each country
 #
-# A function given to `apply` can return a named tuple of columns: here the answers and the share of
-# each, as a table of three rows for each country.
+# `apply(share)` gives `share` the rows of each country, and `share` returns rows of its own: one
+# for each answer, with its share. The result keeps `answer` on x, and `mapping(:share)` adds y.
 #
 #-
-shares(answer) = (; answer = collect(answers), share = [count(==(a), answer) / length(answer) for a in answers])
+share(rows) = [(answer = a, share = count(r -> r.answer == a, rows) / length(rows)) for a in answers]
 
 @plot data(survey) * mapping(:answer; color = :country, dodge = :country) begin
-    s = apply(:answer => shares)
-    mapping(s.answer, s.share) * visual(BarPlot)
+    s = apply(share)
+    s * mapping(:share) * visual(BarPlot)
 end
 #-
 #
 # ## Bars with their count written on top
 #
+# `length` counts the rows of each group. The result `c` keeps the answer as x, so each line that
+# draws it adds only y, and the text.
+#
 #-
-tally(answer) = (; answer = collect(answers), count = [count(==(a), answer) for a in answers])
-
 @plot data(survey) * mapping(:answer; color = :answer, col = :country) begin
-    c = apply(:answer => tally)
-    mapping(c.answer, c.count) * visual(BarPlot)
-    mapping(c.answer, c.count; text = c.count => string) * visual(Makie.Text; align = (:center, :bottom))
+    c = apply(:answer => length => :count)
+    c * mapping(:count) * visual(BarPlot)
+    c * mapping(:count; text = :count) * visual(Makie.Text; align = (:center, :bottom))
 end
 #-
 #
@@ -229,34 +220,33 @@ results(fitted).f
 end
 #-
 #
-# ## A statistic that depends on the order of the rows
+# ## A running total for each group
 #
-# A function that returns a vector returns one value for each row of the group: here the mean of
-# the last five readings of each station. The result keeps the other columns of the rows, such as
-# `time`.
+# `cumsum` returns a vector, one value for each row of the group: here the rainfall of each city
+# since January. The result keeps the other columns of the rows, such as `month`.
 #
 #-
-rolling(v) = [mean(v[max(1, i - 4):i]) for i in eachindex(v)]
-
-@plot data(readings) * mapping(:time, :value; color = :station) begin
-    visual(Scatter; markersize = 4, alpha = 0.5)
-    r = apply(:value => rolling)
-    r * visual(Lines)
+@plot data(filter(row -> row.year == 2024, weather)) * mapping(:month, :rainfall; color = :city) begin
+    r = apply(:rainfall => cumsum)
+    r * visual(ScatterLines)
 end
 #-
 #
 # ## The largest value of each group, labelled
 #
+# `apply(f)` passes the rows of each group, and `argmax` picks the hottest row. A row gives a table
+# of one row, which keeps the roles of its columns, so the labels only add `text`.
+#
 #-
-peak(m, t) = (; month = m[argmax(t)], temperature = maximum(t))
+hottest(rows) = argmax(row -> row.temperature, rows)
 
 oslo_rome = filter(row -> row.year == 2024 && row.city != "Lima", weather)
 
 @plot data(oslo_rome) * mapping(:month, :temperature; color = :city) begin
     visual(Lines)
-    p = apply([:month, :temperature] => peak)
+    p = apply(hottest)
     p * visual(Scatter)
-    mapping(p.month, p.temperature; text = p.city) * visual(Makie.Text; align = (:left, :bottom))
+    p * mapping(text = :city) * visual(Makie.Text; align = (:left, :bottom))
 end
 #-
 #

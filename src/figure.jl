@@ -1104,7 +1104,7 @@ function resolve(layer::Layer, items, axes, points=nothing)
     computes(first(found)) && count(computes, found) == 1 ||
         error("An apply takes the rows of its line before any visual, as in `apply(:x => mean) * visual(VLines)`")
     layer.data isa Columns || error("An apply needs rows: data and a mapping, such as data(rows) * mapping(:x, :y)")
-    analysis = Analysis(first(found), layer.positional, named, axes, points)
+    analysis = Analysis(first(found), layer.positional, named, axes, points, layer.data.form)
     result = points === nothing ? analysis(layer.data.columns) :
         evaluate_analysis(analysis, layer.data.columns, items)
     after = found[2:end]
@@ -1153,6 +1153,7 @@ struct Analysis{S<:Apply,P<:Union{Points,Nothing}}
     named::Vector{Pair{Symbol,Any}}
     axes::Any
     points::P
+    form::Any
 end
 
 setting(analysis::Analysis, r, key, default) = get(get(analysis.axes, r, (;)), key, default)
@@ -1178,7 +1179,7 @@ end
 # The result of the analysis over the points of `columns`.
 function (analysis::Analysis)(columns)::Result
     table, positional, named = taken(analysis, columns)
-    return Result(analysis.step, Tables.columntable(table), positional, named; axes=analysis.axes)
+    return Result(analysis.step, Tables.columntable(table), positional, named; axes=analysis.axes, form=analysis.form)
 end
 
 # The title of a value of `mapping`: the title after `=>`, as in `:I => "V > 0"` and

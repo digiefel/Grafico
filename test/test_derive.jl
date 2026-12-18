@@ -1,12 +1,12 @@
 @testset "Observations arrive before their histogram weight is counted" begin
-    for closed in (:left, :right)
+    let
         time = collect(0.:4.)
         current = [0., .2, .5, .8, 1.]
         weights = [1., 2., 3., 4., 5.]
         rows = data((; time, current, weights))
         source = rows * mapping(:time, :current) * visual(Lines)
         destination = rows * mapping(:current; weights = :weights) *
-            Grafico.histogram(; bins = [-.1, .25, .5, .75, 1.1], closed, direction = :x)
+            visual(Hist; bins = [-.1, .25, .5, .75, 1.1], direction = :x)
         view = Observable{Any}(nothing)
         fig = figure([view source])
         source_axis = only(axes_of(fig))

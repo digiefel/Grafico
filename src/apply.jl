@@ -231,12 +231,16 @@ are the rows with equal values in the roles of categories, such as `color = :spe
 
 The source is a column, such as `:diameter`, several columns, such as `[:diameter, :height]`, which
 `f` takes as separate arguments, or the value of an aesthetic in its scale, such as `scaled(:y)`.
-`apply(f)` passes the group's whole table. What `f` returns decides the table:
+`apply(f)` passes the group's rows as the kind of table given to `data`: for a vector of named
+tuples, the vector of the group's rows, so `apply(rows -> argmax(row -> row.height, rows))` gives the
+tallest tree of each group. What `f` returns decides the table:
 
   - a single value, such as the number of `mean`, gives one row for each group;
   - a vector gives one value for each row of the group, and the table keeps the group's other
     columns;
-  - a named tuple gives its own columns, and a single value in it repeats on each row.
+  - a named tuple gives its own columns, and a single value in it repeats on each row; a row of the
+    group is such a named tuple, and gives a table of one row;
+  - a vector of rows, such as `[(answer = a, share = 0.5) for a in answers]`, gives those rows.
 
 `name` names the column of a single value or of a vector. Without it, the column takes the name of
 the source, as `apply(:diameter => mean)` gives the column `diameter`. The table also has the
@@ -279,8 +283,9 @@ end
 
 # The arguments of `f` for the rows `rows` of `columns`, the function that places a value back in
 # data space, and the name its column takes without a name.
-function arguments(source, columns, rows, positional, named, axes)
-    source === nothing && return ((; (name => columns[name][rows] for name in keys(columns))...),), identity, nothing
+function arguments(source, columns, rows, positional, named, axes, form = Tables.columntable)
+    ## The whole group, as the kind of table that was given.
+    source === nothing && return (form((; (name => columns[name][rows] for name in keys(columns))...)),), identity, nothing
     source isa Symbol && return (columns[source][rows],), identity, source
     source isa AbstractVector && return Tuple(columns[s][rows] for s in source), identity, nothing
     source isa Tuple && return Tuple(columns[s][rows] for s in source), identity, nothing
@@ -291,15 +296,22 @@ function arguments(source, columns, rows, positional, named, axes)
     error("apply takes a column, such as :x, several columns, such as [:x, :y], or scaled(:y); not $source")
 end
 
+# The columns of a value of `f` that is a table of its own: a named tuple of columns, a single row,
+# or a vector of rows. Any other value gives `nothing`.
+own_columns(value::NamedTuple) = value
+own_columns(value::AbstractVector{<:NamedTuple}) = Tables.columntable(value)
+own_columns(_) = nothing
+
 # The table of one group: the values the computations of `step` give for the rows `rows` of
 # `columns`, with the group's `key` columns.
-function group_table(step::Apply, columns, rows::Vector{Int}, key::NamedTuple, positional, named, axes)::NamedTuple
+function group_table(step::Apply, columns, rows::Vector{Int}, key::NamedTuple, positional, named, axes, form)::NamedTuple
     per_row = false
     computed = map(step.computations) do computation
         source, f, name = parts(computation)
-        args, back, default = arguments(source, columns, rows, positional, named, axes)
+        args, back, default = arguments(source, columns, rows, positional, named, axes, form)
         value = f(args...)
-        value isa NamedTuple && return value
+        table = own_columns(value)
+        table === nothing || return table
         per_row |= value isa AbstractVector
         target = something(name, default, Some(nothing))
         target === nothing && error("Name the value of $(sprint(code_of_computation, computation)), as `=> :name`: its source has several columns")
@@ -323,13 +335,13 @@ end
 
 # The result of `step` over `columns`, a table whose columns `positional` and `named` map: one
 # table for each group of rows, put together. `axes` holds the settings of the x and y scales.
-function Result(step::Apply, columns::NamedTuple, positional::Vector, named::Vector; axes = (;))::Result
+function Result(step::Apply, columns::NamedTuple, positional::Vector, named::Vector; axes = (;), form = Tables.columntable)::Result
     roles = grouping(named, columns)
     keyed = unique(Symbol[column(v) for (_, v) in roles])
     count = isempty(columns) ? 0 : length(first(columns))
     keys_of(row) = NamedTuple{Tuple(keyed)}(Tuple(columns[k][row] for k in keyed))
     groups = unique(keys_of.(1:count))
-    tables = [group_table(step, columns, [row for row in 1:count if keys_of(row) == key], key, positional, named, axes)
+    tables = [group_table(step, columns, [row for row in 1:count if keys_of(row) == key], key, positional, named, axes, form)
               for key in groups]
     names = unique(reduce(vcat, [collect(keys(t)) for t in tables]; init = Symbol[]))
     all(t -> Set(keys(t)) == Set(names), tables) || error("apply: each group gives the same columns")

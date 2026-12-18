@@ -245,6 +245,7 @@ macro plot(header, block)
     Meta.isexpr(block, :block) || error("@plot takes a header and a `begin ... end` block of layers")
     assigned=Symbol[first(line.args) for line in block.args if Meta.isexpr(line,:(=))]
     header, block = keep_function_code(header, assigned), keep_function_code(block, assigned)
+    header, block = column_formulas(header), column_formulas(block)
     (header,block),wrap_data=bind_plot_inputs((header,block),assigned)
     header_roles_y = y_roles(header)
     raw_lines = filter(line -> !(line isa LineNumberNode), block.args)
@@ -278,6 +279,41 @@ macro plot(header, block)
     return esc(wrap_data(:(let; $plot end)))
 end
 
+# A mapped value that computes with columns through operators, such as `:count / :total`, as the
+# function of several columns it writes: `[:count, :total] => ((count, total) -> count / total) =>
+# "count / total"`. Paths, such as `:data.V`, and other values stay as they are.
+function column_formula(value)
+    Meta.isexpr(value, :call) && value.args[1] isa Symbol && Base.isoperator(value.args[1]) &&
+        value.args[1] !== :(=>) || return value
+    found = Symbol[]
+    gather(e) = e isa QuoteNode && e.value isa Symbol ? (e.value in found || push!(found, e.value)) :
+        Meta.isexpr(e, :.) ? nothing : e isa Expr ? foreach(gather, e.args) : nothing
+    gather(value)
+    isempty(found) && return value
+    bare = Symbol[]
+    gather_bare(e) = e isa Symbol ? push!(bare, e) : e isa Expr ? foreach(gather_bare, e.args) : nothing
+    gather_bare(value)
+    arguments = [name in bare ? gensym(name) : name for name in found]
+    replaced(e, by) = e isa QuoteNode && e.value in found ? by[findfirst(==(e.value), found)] :
+        Meta.isexpr(e, :.) ? e : e isa Expr ? Expr(e.head, map(a -> replaced(a, by), e.args)...) : e
+    return :($(Expr(:vect, QuoteNode.(found)...)) => (($(arguments...),) -> $(replaced(value, arguments))) =>
+        $(string(replaced(value, found))))
+end
+
+# The mapped values of each `mapping(...)` in `expression`, with `column_formula` applied.
+function column_formulas(expression)
+    expression isa Expr || return expression
+    if Meta.isexpr(expression, :call) && expression.args[1] === :mapping
+        mapped(value) = Meta.isexpr(value, :call) && value.args[1] === :(=>) ?
+            Expr(:call, :(=>), mapped(value.args[2]), value.args[3:end]...) :
+            Meta.isexpr(value, :vect) ? Expr(:vect, map(mapped, value.args)...) : column_formula(value)
+        argument(a) = Meta.isexpr(a, :kw) ? Expr(:kw, a.args[1], mapped(a.args[2])) :
+            Meta.isexpr(a, :parameters) ? Expr(:parameters, map(argument, a.args)...) : mapped(a)
+        return Expr(:call, :mapping, map(argument, expression.args[2:end])...)
+    end
+    return Expr(expression.head, map(column_formulas, expression.args)...)
+end
+
 # A named line that calls a function on columns, such as `c = mean(:diameter)`, as the `apply` it
 # writes: `c = apply(:diameter => mean)`. A function of several columns, such as `peak(:month,
 # :temperature)`, takes them as `apply([:month, :temperature] => peak)`.
@@ -306,7 +342,7 @@ macro invisible(line)
 end
 
 macro plot(declaration)
-    (declaration,),wrap_data=bind_plot_inputs((keep_function_code(declaration),))
+    (declaration,),wrap_data=bind_plot_inputs((column_formulas(keep_function_code(declaration)),))
     line = :($PlotLine($InputLine($(map_mapped(path_value, positions_named(declaration))), nothing, ()), Symbol[], true))
     return esc(wrap_data(:($Graphic($PlotLine[$line]))))
 end

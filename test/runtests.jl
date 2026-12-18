@@ -255,22 +255,13 @@ end
     @test axis.ylabelvisible[] == false
 end
 
-@testset "Histogram closure reaches the actual statistic" begin
-    rows = (current = [0., 1., 2., 3.],)
-    edges = [0., 1., 2., 3.]
-    for closed in (:left, :right)
-        expected = Grafico.StatsBase.fit(Grafico.StatsBase.Histogram, rows.current, edges; closed)
-        graph = data(rows) * mapping(:current) *
-            Grafico.histogram(bins = edges, datalimits = (0., 3.), closed = closed)
-        hist = only(plots_of(figure(graph), BarPlot))
-        @test last.(hist[1][]) == expected.weights
-        weighted = data((current = rows.current, weight = [1., 2., 4., 8.])) *
-            mapping(:current; weights = :weight) *
-            Grafico.histogram(bins = edges, datalimits = (0., 3.), closed = closed)
-        weighted_expected = Grafico.StatsBase.fit(Grafico.StatsBase.Histogram, rows.current,
-            Grafico.StatsBase.weights([1., 2., 4., 8.]), edges; closed)
-        @test last.(only(plots_of(figure(weighted), BarPlot))[1][]) == weighted_expected.weights
-    end
+@testset "The weights role reaches visual(Hist)" begin
+    rows = (current = [0., 1., 2., 3.], weight = [1., 2., 4., 8.])
+    edges = [0., 1., 2., 3.5]
+    plain = data(rows) * mapping(:current) * visual(Hist; bins = edges)
+    @test last.(only(plots_of(figure(plain), Hist)).points[])[1:3] == [1, 1, 2]
+    weighted = data(rows) * mapping(:current; weights = :weight) * visual(Hist; bins = edges)
+    @test last.(only(plots_of(figure(weighted), Hist)).points[])[1:3] == [1, 2, 12]
 end
 
 include("test_motion.jl")

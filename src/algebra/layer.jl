@@ -53,7 +53,7 @@ In a [`@plot`](@ref) block, the layer keeps the code of the table, such as `rows
 spec = data(...) * mapping(...)
 ```
 """
-data(df; code=nothing) = _hasobs(df) ? _lift_call(data, df) : is_item_source(df) ? Layer(data = df) : Layer(data = Columns(columns(df), code))
+data(df; code=nothing) = _hasobs(df) ? _lift_call(data, df) : is_item_source(df) ? Layer(data = df) : Layer(data = Columns(columns(df), code, group_form(df)))
 data(c::Columns) = Layer(data = c)
 data(p::Pregrouped) = Layer(data = p)
 

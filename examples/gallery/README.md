@@ -56,23 +56,6 @@ weather[1:3]
  (city = "Oslo", year = 2021, month = 3, temperature = 1.4, rainfall = 101.5)
 ````
 
-`readings` holds a reading of each of two stations every ten minutes, in the order they were
-taken:
-
-````julia
-readings = [(station = station, time = t, value = round(level + sin(t / 30) + 0.6noise(t + offset); digits = 2))
-            for (station, level, offset) in (("upstream", 2.0, 0), ("downstream", 3.5, 1000)) for t in 0:10:600]
-
-readings[1:3]
-````
-
-````
-3-element Vector{@NamedTuple{station::String, time::Int64, value::Float64}}:
- (station = "upstream", time = 0, value = 2.0)
- (station = "upstream", time = 10, value = 2.31)
- (station = "upstream", time = 20, value = 3.07)
-````
-
 `survey` holds the answer of each person asked, in two countries:
 
 ````julia
@@ -95,7 +78,7 @@ survey[1:3]
 ````julia
 data(trees) * mapping(:diameter, :height; color = :species) * visual(Scatter)
 ````
-![](images/README-10.png)
+![](images/README-8.png)
 
 ## A value computed for each row
 
@@ -106,7 +89,7 @@ names the value. The name is also the axis title.
 data(trees) * mapping(:diameter, [:height, :diameter] => ((h, d) -> 100h / d) => :slenderness; color = :species) *
     visual(Scatter)
 ````
-![](images/README-12.png)
+![](images/README-10.png)
 
 ## Facets
 
@@ -116,7 +99,7 @@ in rows. `wrap` fills a grid with one panel for each value, row after row.
 ````julia
 data(trees) * mapping(:diameter, :height; color = :species, col = :site) * visual(Scatter)
 ````
-![](images/README-14.png)
+![](images/README-12.png)
 
 ## Box plots with the points on top
 
@@ -126,7 +109,7 @@ data(trees) * mapping(:diameter, :height; color = :species, col = :site) * visua
     visual(Scatter; alpha = 0.5)
 end
 ````
-![](images/README-16.png)
+![](images/README-14.png)
 
 ## A histogram of each group, as a density
 
@@ -136,7 +119,7 @@ so that the area of each histogram is 1.
 ````julia
 data(trees) * mapping(:height; color = :species) * visual(Hist; bins = 12, normalization = :pdf, alpha = 0.6)
 ````
-![](images/README-18.png)
+![](images/README-16.png)
 
 ## Bars coloured by their height
 
@@ -146,7 +129,7 @@ reads the `y` of each bar, the count of trees in it, so each bar takes the colou
 ````julia
 data(trees) * mapping(:height; color = scaled(:y)) * visual(Hist; bins = 12)
 ````
-![](images/README-20.png)
+![](images/README-18.png)
 
 ## The mean of each group as a line
 
@@ -162,7 +145,7 @@ colour. Inside `@plot`, `c = mean(:diameter)` writes the same.
     c * visual(VLines; linestyle = :dash)
 end
 ````
-![](images/README-22.png)
+![](images/README-20.png)
 
 ## A smooth curve for each group and one for all trees
 
@@ -175,35 +158,36 @@ end
     mapping(color = nothing) * visual(Smooth; color = :black, linestyle = :dash)
 end
 ````
-![](images/README-24.png)
+![](images/README-22.png)
 
 ## The share of each answer within each country
 
-A function given to `apply` can return a named tuple of columns: here the answers and the share of
-each, as a table of three rows for each country.
+`apply(share)` gives `share` the rows of each country, and `share` returns rows of its own: one
+for each answer, with its share. The result keeps `answer` on x, and `mapping(:share)` adds y.
 
 ````julia
-shares(answer) = (; answer = collect(answers), share = [count(==(a), answer) / length(answer) for a in answers])
+share(rows) = [(answer = a, share = count(r -> r.answer == a, rows) / length(rows)) for a in answers]
 
 @plot data(survey) * mapping(:answer; color = :country, dodge = :country) begin
-    s = apply(:answer => shares)
-    mapping(s.answer, s.share) * visual(BarPlot)
+    s = apply(share)
+    s * mapping(:share) * visual(BarPlot)
 end
 ````
-![](images/README-26.png)
+![](images/README-24.png)
 
 ## Bars with their count written on top
 
-````julia
-tally(answer) = (; answer = collect(answers), count = [count(==(a), answer) for a in answers])
+`length` counts the rows of each group. The result `c` keeps the answer as x, so each line that
+draws it adds only y, and the text.
 
+````julia
 @plot data(survey) * mapping(:answer; color = :answer, col = :country) begin
-    c = apply(:answer => tally)
-    mapping(c.answer, c.count) * visual(BarPlot)
-    mapping(c.answer, c.count; text = c.count => string) * visual(Makie.Text; align = (:center, :bottom))
+    c = apply(:answer => length => :count)
+    c * mapping(:count) * visual(BarPlot)
+    c * mapping(:count; text = :count) * visual(Makie.Text; align = (:center, :bottom))
 end
 ````
-![](images/README-28.png)
+![](images/README-26.png)
 
 ## The mean and spread of each month, as points and error bars
 
@@ -219,7 +203,7 @@ spread(t) = (; temperature = mean(t), sd = std(t))
     mapping(s.month, s.temperature, s.sd) * visual(Errorbars)
 end
 ````
-![](images/README-30.png)
+![](images/README-28.png)
 
 ## A mean on a logarithmic axis
 
@@ -234,7 +218,7 @@ logarithms, placed back on the axis, is the geometric mean of the heights.
     coord(y = (; scale = log10))
 end
 ````
-![](images/README-32.png)
+![](images/README-30.png)
 
 ## A curve fitted to each group
 
@@ -252,7 +236,7 @@ fitted = @plot data(trees) * mapping(:diameter, :height; color = :species) begin
     legend(color = "$(:species): b = $(round(value(f.b); digits = 2))")
 end
 ````
-![](images/README-34.png)
+![](images/README-32.png)
 
 `results(plot)` gives the tables that the lines of a plot computed, by name:
 
@@ -284,40 +268,39 @@ exponent `b` of its species.
     mapping(color = f.b => value => "exponent b") * visual(Scatter; markersize = 10)
 end
 ````
-![](images/README-38.png)
+![](images/README-36.png)
 
-## A statistic that depends on the order of the rows
+## A running total for each group
 
-A function that returns a vector returns one value for each row of the group: here the mean of
-the last five readings of each station. The result keeps the other columns of the rows, such as
-`time`.
+`cumsum` returns a vector, one value for each row of the group: here the rainfall of each city
+since January. The result keeps the other columns of the rows, such as `month`.
 
 ````julia
-rolling(v) = [mean(v[max(1, i - 4):i]) for i in eachindex(v)]
-
-@plot data(readings) * mapping(:time, :value; color = :station) begin
-    visual(Scatter; markersize = 4, alpha = 0.5)
-    r = apply(:value => rolling)
-    r * visual(Lines)
+@plot data(filter(row -> row.year == 2024, weather)) * mapping(:month, :rainfall; color = :city) begin
+    r = apply(:rainfall => cumsum)
+    r * visual(ScatterLines)
 end
 ````
-![](images/README-40.png)
+![](images/README-38.png)
 
 ## The largest value of each group, labelled
 
+`apply(f)` passes the rows of each group, and `argmax` picks the hottest row. A row gives a table
+of one row, which keeps the roles of its columns, so the labels only add `text`.
+
 ````julia
-peak(m, t) = (; month = m[argmax(t)], temperature = maximum(t))
+hottest(rows) = argmax(row -> row.temperature, rows)
 
 oslo_rome = filter(row -> row.year == 2024 && row.city != "Lima", weather)
 
 @plot data(oslo_rome) * mapping(:month, :temperature; color = :city) begin
     visual(Lines)
-    p = apply([:month, :temperature] => peak)
+    p = apply(hottest)
     p * visual(Scatter)
-    mapping(p.month, p.temperature; text = p.city) * visual(Makie.Text; align = (:left, :bottom))
+    p * mapping(text = :city) * visual(Makie.Text; align = (:left, :bottom))
 end
 ````
-![](images/README-42.png)
+![](images/README-40.png)
 
 ## Edges darker than their fill
 
@@ -330,7 +313,7 @@ darker(c) = RGBAf(0.6c.r, 0.6c.g, 0.6c.b, c.alpha)
 data(trees) * mapping(:diameter, :height; color = :species, strokecolor = pixels(:color => darker)) *
     visual(Scatter; markersize = 12, strokewidth = 2)
 ````
-![](images/README-44.png)
+![](images/README-42.png)
 
 ## A theme
 
@@ -340,5 +323,5 @@ Multiplying a plot by a Makie `Theme` sets its appearance.
 data(trees) * mapping(:diameter, :height; color = :species) * visual(Scatter) *
     Theme(fontsize = 18, Axis = (; xgridvisible = false, ygridvisible = false))
 ````
-![](images/README-46.png)
+![](images/README-44.png)
 

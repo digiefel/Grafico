@@ -457,7 +457,7 @@ time = collect(0.0:0.25:10.0)
 level = sin.(time) .+ 0.3 .* cos.(3 .* time)
 tide = data((; time, level))
 signal = tide * mapping(:time, :level) * visual(Lines)
-distribution = tide * mapping(:level) * Grafico.histogram(direction = :x)
+distribution = tide * mapping(:level) * visual(Hist; direction = :x)
 view = Observable{Any}(nothing)
 fig = figure([view signal])
 
@@ -469,8 +469,8 @@ animation(fig, playback, "histogram.gif") #hide
 # The plan captures the observations at the clip's logical start. Temporary copies
 # leave the displayed signal and disappear when they arrive.
 # The histogram includes each observation only after arrival. Its bin edges and
-# axis limits stay fixed during the explanation. Counts and weights use Grafico's
-# ordinary histogram calculation. For a large dataset, the default explains the
+# axis limits stay fixed during the explanation. Counts and weights are those of
+# Makie's `Hist`. For a large dataset, the default explains the
 # first four observations individually before accelerating the rest.
 #
 # Ordinary array views retain which readings supply a new plot. For example:
@@ -529,7 +529,7 @@ end
 # Pietro Vertechi and Julius Krumbiegel. The algebra of layers comes from it: `data`, `mapping` and
 # `visual` are the pieces of a layer, `*` combines pieces into a layer, and `+` draws several layers
 # in one plot. Grafico also holds a modified copy of the source code of AlgebraOfGraphics 0.13.2: the
-# layers and their processing in `src/algebra`, the histogram analysis in `src/transformations`, the scales, the legend and the colorbar, facets,
+# layers and their processing in `src/algebra`, the scales, the legend and the colorbar, facets,
 # pages, and `draw`. AlgebraOfGraphics is published under the MIT license, and its copyright notice
 # is in [LICENSE.AlgebraOfGraphics](LICENSE.AlgebraOfGraphics).
 #
