@@ -251,12 +251,12 @@ results(fitted).f
 Result with 300 rows
  species  x      y      a            b            
  ───────  ─────  ─────  ───────────  ─────────────
- birch    11.2   7.911  2.92 ± 0.27  0.413 ± 0.026
- birch    11.64  8.037  2.92 ± 0.27  0.413 ± 0.026
- birch    12.07  8.161  2.92 ± 0.27  0.413 ± 0.026
- birch    12.51  8.282  2.92 ± 0.27  0.413 ± 0.026
- birch    12.95  8.4    2.92 ± 0.27  0.413 ± 0.026
- birch    13.39  8.516  2.92 ± 0.27  0.413 ± 0.026
+ oak      14.1   8.456  1.94 ± 0.28  0.557 ± 0.039
+ oak      14.51  8.591  1.94 ± 0.28  0.557 ± 0.039
+ oak      14.91  8.724  1.94 ± 0.28  0.557 ± 0.039
+ oak      15.32  8.855  1.94 ± 0.28  0.557 ± 0.039
+ oak      15.72  8.985  1.94 ± 0.28  0.557 ± 0.039
+ oak      16.13  9.114  1.94 ± 0.28  0.557 ± 0.039
  ⋮ 294 more rows
 ````
 
@@ -277,12 +277,14 @@ end
 
 `group = bin(:diameter)` splits the trees of each species by `bin`, an ordinary function of each
 row's diameter, here the middle of its bin of 10 cm. `mean(:height)` then gives the mean height of
-each species in each bin, and the result's diameter is the middle of the bin.
+each species in each bin, and the result's diameter is the middle of the bin. A result keeps the
+order of the rows it came from, and `Lines` joins points in that order, so the trees are sorted by
+diameter first.
 
 ````julia
 bin(d) = 10 * floor(d / 10) + 5
 
-@plot data(trees) * mapping(:diameter, :height; color = :species) begin
+@plot data(sort(trees; by = tree -> tree.diameter)) * mapping(:diameter, :height; color = :species) begin
     visual(Scatter; alpha = 0.4)
     m = mean(:height) * mapping(group = bin(:diameter))
     m * visual(ScatterLines)

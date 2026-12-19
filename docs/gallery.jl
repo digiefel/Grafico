@@ -227,12 +227,14 @@ end
 #
 # `group = bin(:diameter)` splits the trees of each species by `bin`, an ordinary function of each
 # row's diameter, here the middle of its bin of 10 cm. `mean(:height)` then gives the mean height of
-# each species in each bin, and the result's diameter is the middle of the bin.
+# each species in each bin, and the result's diameter is the middle of the bin. A result keeps the
+# order of the rows it came from, and `Lines` joins points in that order, so the trees are sorted by
+# diameter first.
 #
 #-
 bin(d) = 10 * floor(d / 10) + 5
 
-@plot data(trees) * mapping(:diameter, :height; color = :species) begin
+@plot data(sort(trees; by = tree -> tree.diameter)) * mapping(:diameter, :height; color = :species) begin
     visual(Scatter; alpha = 0.4)
     m = mean(:height) * mapping(group = bin(:diameter))
     m * visual(ScatterLines)
