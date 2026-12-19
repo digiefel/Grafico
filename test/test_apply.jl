@@ -153,3 +153,10 @@ end
     @test only(_axes(fig)).ylabel[] == "size"
     @test last.(only(_plots(fig, Scatter))[1][]) == [3, 5]
 end
+
+@testset "A drawn line that calls a function on columns computes, as a named one does" begin
+    fig = figure(@plot data(_trees) * mapping(:diameter; color = :species) begin
+        mean(:diameter) * visual(VLines)
+    end)
+    @test sum(p -> length(p[1][]), _plots(fig, VLines)) == 2
+end

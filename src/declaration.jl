@@ -254,10 +254,14 @@ macro plot(header, block)
     lines = filter(line -> !(line isa LineNumberNode), block.args)
     invisible = [Meta.isexpr(line, :macrocall) && line.args[1] === Symbol("@invisible") for line in lines]
     lines = [hidden ? last(line.args) : line for (line, hidden) in zip(lines, invisible)]
-    lines = [Meta.isexpr(line, :(=)) ? Expr(:(=), line.args[1], apply_sugar(line.args[2])) : line for line in lines]
+    setting_names = (:scales, :legend, :Theme, :coord, :inspector, :annotate, :inset, :layout, :colorbar)
+    is_setting(line) = Meta.isexpr(line, :call) && line.args[1] in setting_names
+    ## A line that calls a function on columns computes, named or not: `mean(:height) * visual(Lines)`.
+    lines = [Meta.isexpr(line, :(=)) ? Expr(:(=), line.args[1], apply_sugar(line.args[2])) :
+             is_setting(line) ? line : apply_sugar(line) for line in lines]
     statements = filter(line -> Meta.isexpr(line, :(=)), lines)
     names = Symbol[first(statement.args) for statement in statements]
-    settings = filter(line -> Meta.isexpr(line, :call) && line.args[1] in (:scales, :legend, :Theme, :coord, :inspector, :annotate, :inset, :layout, :colorbar), lines)
+    settings = filter(is_setting, lines)
     header_value = gensym("header")
     ## Each line, named or drawn, adds to the header, or reads the result of a named line.
     steps = [:($(QuoteNode(name)) => $(input_line(value, names, ()))) for (name, value) in (statement.args for statement in statements)]

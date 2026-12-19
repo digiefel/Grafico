@@ -133,17 +133,16 @@ data(trees) * mapping(:height; color = scaled(:y)) * visual(Hist; bins = 12)
 
 ## The mean of each group as a line
 
-The colour makes a group of each species, so `c = mean(:diameter)` computes the mean diameter of
-each species, with `mean` from Julia's `Statistics`. Inside `@plot`, a line that calls a function on
-columns is short for `apply`: `c = mean(:diameter)` is `c = apply(:diameter => mean)`, which also
-works outside `@plot`. `c` is a table with one row for each species. `c * visual(VLines)` draws it with the
-mapping of the plot: the mean diameter on x, in the colour of its species.
+The colour makes a group of each species, so `mean(:diameter)` computes the mean diameter of each
+species, with `mean` from Julia's `Statistics`. The result is a table with one row for each
+species, and `* visual(VLines)` draws it with the mapping of the plot: the mean diameter on x, in
+the colour of its species. Inside `@plot`, a call on columns such as `mean(:diameter)` is short for
+`apply(:diameter => mean)`, which also works outside `@plot`.
 
 ````julia
 @plot data(trees) * mapping(:diameter; color = :species) begin
     visual(Density; alpha = 0.4)
-    c = mean(:diameter)
-    c * visual(VLines; linestyle = :dash)
+    mean(:diameter) * visual(VLines; linestyle = :dash)
 end
 ````
 ![](images/README-20.png)
@@ -316,8 +315,7 @@ bin(d) = 10 * floor(d / 10) + 5
 
 @plot data(sort(trees; by = tree -> tree.diameter)) * mapping(:diameter, :height; color = :species) begin
     visual(Scatter; alpha = 0.4)
-    m = mean(:height) * mapping(group = bin(:diameter))
-    m * visual(ScatterLines)
+    mean(:height) * mapping(group = bin(:diameter)) * visual(ScatterLines)
 end
 ````
 ![](images/README-40.png)
