@@ -426,7 +426,7 @@ Result with 3 rows
 
 `binned(:diameter, 0:10:60)` puts each diameter into its bin of 10 cm, from 0 to 60 cm, and a bin of
 numbers sits at its middle on the axis, next to the trees it holds. The binned diameter splits the
-trees of each species into groups, so `spread` gets the heights of one species in one bin, and
+trees of each species into groups, so `height_spread` gets the heights of one species in one bin, and
 returns their mean and their standard deviation: a point and an error bar for each bin.
 
 ````julia
