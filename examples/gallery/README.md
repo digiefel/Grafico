@@ -294,20 +294,20 @@ shares
 
 ## Bars with their count written on top
 
-`apply(:answer => length => :count)` counts the rows of each group, and `=> :count` names the
-value. The colour makes a group of each answer, and the columns of panels split each answer by
-country. The bars and the text read the count by its name.
+Inside `mapping`, a call without a dot gets the whole column of each group: `length(:answer)`
+counts the rows of each group, and `=> :count` names the value. The colour makes a group of each
+answer, and the columns of panels split each answer by country. The text line reads the count by
+its name.
 
 ````julia
 @plot data(survey) * mapping(
-    binned(:answer);
+    binned(:answer),
+    length(:answer) => :count;
     color = binned(:answer),
     col = :country,
 ) begin
-    c = apply(:answer => length => :count)
-    c * mapping(:count) * visual(BarPlot)
-    c * mapping(:count; text = :count) *
-    visual(Makie.Text; align = (:center, :bottom))
+    visual(BarPlot)
+    mapping(text = :count) * visual(Makie.Text; align = (:center, :bottom))
 end
 
 # Without @plot:
@@ -459,7 +459,7 @@ species repeats on each of its rows, and the line runs across the whole species 
 ````julia
 @plot data(trees) * mapping(:diameter, :height; color = binned(:species)) begin
     visual(Scatter; alpha = 0.5)
-    apply(:height => mean; rows = true) * visual(Lines)
+    mapping(y = mean(:height)) * visual(Lines)
 end
 
 # Without @plot:

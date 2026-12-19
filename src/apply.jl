@@ -202,13 +202,13 @@ splits the rows: the result draws as a layer with them, as `c * visual(VLines)`.
 
 With `rows = true`, a single value repeats on each row of its group whenever the layer maps a
 column that varies within the group, such as the diameter on x: the mean height of each species then
-draws at the diameter of each of its trees. Inside `@plot`, `mapping(y = bin.(:height))`, with a
-dot, computes a value for each row instead.
+draws at the diameter of each of its trees. Inside `@plot`, `mapping(y = mean(:height))` writes
+this `apply`, and `mapping(y = bin.(:height))`, with a dot, computes a value for each row.
 """
 struct Apply
     computations::Vector{Any}
     ## Whether a single value repeats on each row of its group when the layer maps a column that
-    ## varies within the group, such as the diameter on x.
+    ## varies within the group, as `mapping(:diameter, mean(:height))` does in `@plot`.
     rows::Bool
 end
 Apply(computations) = Apply(computations, false)

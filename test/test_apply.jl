@@ -114,13 +114,13 @@ end
     @test only(_axes(fig)).ylabel[] == "count / total"
 end
 
-@testset "A dotted call in a mapping computes for each row, and apply with rows = true for each group" begin
+@testset "In a mapping of @plot, a dotted call computes for each row, and a call without the dot for each group" begin
     rows = (x = [1.0, 2.0, 3.0, 4.0], y = [1.0, 3.0, 10.0, 20.0], g = ["a", "a", "b", "b"])
     average(v) = sum(v) / length(v)
     double(v) = 2v
     plot = @plot data(rows) * mapping(:x; color = binned(:g)) begin
         mapping(y = double.(:y)) * visual(Scatter)
-        mapping(y = :y) * apply(:y => average; rows = true) * visual(Lines)
+        mapping(y = average(:y)) * visual(Lines)
     end
     fig = figure(plot)
     @test sort(reduce(vcat, [last.(p[1][]) for p in _plots(fig, Scatter)])) == [2, 6, 20, 40]

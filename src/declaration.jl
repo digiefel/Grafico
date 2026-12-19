@@ -312,12 +312,24 @@ function undotted(value)
 end
 
 # The mapped values of each `mapping(...)` in `expression`. A dotted call on columns, such as
-# `bin.(:diameter)`, computes a value for each row.
+# `bin.(:diameter)`, computes a value for each row. A call without the dot, such as
+# `length(:answer)`, gets the whole columns of each group, as `apply` does.
 function column_formulas(expression)
     expression isa Expr || return expression
     if Meta.isexpr(expression, :call) && expression.args[1] === :mapping
+        computations = Expr[]
+        function per_group(value, title)
+            parts = sugar_parts(value)
+            (parts === nothing || parts[2] in names(@__MODULE__)) && return nothing
+            source, f = parts
+            name = title isa QuoteNode ? title : QuoteNode(Symbol(replace(string(value), ":" => "")))
+            push!(computations, :($source => $f => $name))
+            return title isa QuoteNode ? name : title === nothing ? name : :($name => $title)
+        end
         function mapped(value)
             if Meta.isexpr(value, :call) && value.args[1] === :(=>)
+                found = per_group(value.args[2], length(value.args) == 3 ? value.args[3] : nothing)
+                found === nothing || return found
                 plain = undotted(value.args[2])
                 if plain !== nothing
                     formula = column_formula(plain)
@@ -327,13 +339,28 @@ function column_formulas(expression)
             end
             Meta.isexpr(value, :vect) && return Expr(:vect, map(mapped, value.args)...)
             plain = undotted(value)
-            return plain === nothing ? value : column_formula(plain)
+            plain === nothing || return column_formula(plain)
+            found = per_group(value, nothing)
+            return found === nothing ? value : found
         end
         argument(a) = Meta.isexpr(a, :kw) ? Expr(:kw, a.args[1], mapped(a.args[2])) :
             Meta.isexpr(a, :parameters) ? Expr(:parameters, map(argument, a.args)...) : mapped(a)
-        return Expr(:call, :mapping, map(argument, expression.args[2:end])...)
+        rewritten = Expr(:call, :mapping, map(argument, expression.args[2:end])...)
+        isempty(computations) && return rewritten
+        return :($rewritten * $(GlobalRef(@__MODULE__, :apply))($(computations...); rows = true))
     end
     return Expr(expression.head, map(column_formulas, expression.args)...)
+end
+
+# The source and the function of a call on columns in a mapping, such as `(:diameter, :mean)` for
+# `mean(:diameter)`, or `nothing` for any other value.
+function sugar_parts(value)
+    Meta.isexpr(value, :call) && length(value.args) >= 2 || return nothing
+    f, arguments = value.args[1], value.args[2:end]
+    f in (:apply, :mapping, :data, :visual, :scaled, :pixels, :*, :(=>)) && return nothing
+    is_column(a) = a isa QuoteNode && a.value isa Symbol || Meta.isexpr(a, :call) && a.args[1] === :scaled
+    all(is_column, arguments) || return nothing
+    return (length(arguments) == 1 ? only(arguments) : Expr(:vect, arguments...)), f
 end
 
 # The plot with its lines over their own data, after their computations, as it is drawn; a plot
