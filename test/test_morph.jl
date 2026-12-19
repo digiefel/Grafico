@@ -109,6 +109,32 @@ end
     @test pieces[2]≈Rect2f(3,0,1,1.5)
 end
 
+@testset "Turned text and legends move between two charts" begin
+    rows(y) = (x = [1., 2.], y = y, label = ["a", "b"], kind = ["p", "q"])
+    chart(y, angle) = data(rows(y)) * mapping(:x, :y; text = :label, color = :kind) * visual(Makie.Text; rotation = angle)
+    view = Observable{Any}(chart([1., 2.], 0))
+    fig = figure(view)
+    plan = Grafico.plan(to(view => chart([3., 4.], π / 2); duration = 2, ease = identity))
+    Grafico.seek!(plan, 1)
+    ## Halfway, each text plot is turned by half the angle, and no plot fades out.
+    texts = visible_plots(only(filter(block -> block isa Axis, fig.content)), Makie.Text)
+    @test all(text -> text.rotation[] ≈ Makie.qrotation(Vec3f(0, 0, 1), π / 4), texts)
+    @test all(text -> text.alpha[] == 1, texts)
+    @test length(filter(block -> block isa Legend, fig.content)) == 1
+end
+
+@testset "A morph keeps the theme of the figure" begin
+    quiet = Theme(Axis = (; xgridvisible = false))
+    line(slope) = data((x = [1., 2.], y = [1., 2.] .* slope)) * mapping(:x, :y) * visual(Lines) * quiet
+    view = Observable{Any}(line(1))
+    fig = figure(view)
+    plan = Grafico.plan(sequence(to(view => line(2); duration = 1), to(view => line(1); duration = 1)))
+    for time in (0.5, 1.0, 1.01, 1.5)
+        Grafico.seek!(plan, time)
+        @test !only(filter(block -> block isa Axis, fig.content)).xgridvisible[]
+    end
+end
+
 @testset "Continuous coordinates from integer measurements" begin
     source = data((x=[1,2,3], y=[1,3,2])) * mapping(:x,:y) * visual(Lines)
     target = data((x=[1,2,3], y=[2,4,3])) * mapping(:x,:y) * visual(Lines)
