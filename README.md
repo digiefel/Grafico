@@ -12,16 +12,30 @@ A layer starts with `data(rows)`, where `rows` is any table or vector of named t
 using Grafico, CairoMakie
 
 weather = [
-    (month = m, temperature = round(base + swing * sin(2π * (m - 4) / 12); digits = 1),
-     rainfall = round(max(0, rain * (1.2 + cos(2π * (m - 1) / 12)) + 7 * sin(2m)); digits = 1),
-     wind = 2π * m / 12 + offset, city = city)
-    for (city, base, swing, rain, offset) in (("Oslo", 6.0, 9.0, 60.0, 0.0), ("Rome", 16.0, 8.0, 50.0, 1.0),
-                                              ("Lima", 19.0, 3.0, 8.0, 2.0))
-    for m in 1:12
+    (
+        month = m,
+        temperature = round(base + swing * sin(2π * (m - 4) / 12); digits = 1),
+        rainfall = round(
+            max(0, rain * (1.2 + cos(2π * (m - 1) / 12)) + 7 * sin(2m));
+            digits = 1,
+        ),
+        wind = 2π * m / 12 + offset,
+        city = city,
+    ) for (city, base, swing, rain, offset) in (
+        ("Oslo", 6.0, 9.0, 60.0, 0.0),
+        ("Rome", 16.0, 8.0, 50.0, 1.0),
+        ("Lima", 19.0, 3.0, 8.0, 2.0),
+    ) for m = 1:12
 ]
 
-plt = data(weather) * mapping(:month => "Month", :temperature => "Temperature (°C)"; color = binned(:city)) *
-      (visual(Scatter; markersize = 8) + visual(Lines))
+plt =
+    data(weather) *
+    mapping(
+        :month => "Month",
+        :temperature => "Temperature (°C)";
+        color = binned(:city),
+    ) *
+    (visual(Scatter; markersize = 8) + visual(Lines))
 
 plt
 ````
@@ -30,7 +44,8 @@ plt
 Adding two layers with `+` draws both on the same axes. Multiplying a plot by *settings*, plot-wide rules for scales, coordinates and the legend, applies them to the whole plot, and multiplying it by a Makie `Theme` sets its appearance. The order of the settings does not matter:
 
 ````julia
-styled = plt *
+styled =
+    plt *
     scales(color = (; palette = [:seagreen, :darkorange, :purple])) *
     coord(y = (; limits = (-10, 30))) *
     legend(position = :bottom) *
@@ -80,17 +95,29 @@ With the arguments x, lower, upper:
 `@plot` writes a multi-layer plot block where each line inherits the header's data and mappings. A line that cannot show one of the header's roles leaves that role out; for example, `visual(Lines)` ignores `markersize` when the header maps it. Prefixing a line with `@invisible` keeps the line in the declaration without drawing it:
 
 ````julia
-climate = @plot data(weather) * mapping(:month, :temperature; color = binned(:city), markersize = :rainfall) begin
+climate = @plot data(weather) * mapping(
+    :month,
+    :temperature;
+    color = binned(:city),
+    markersize = :rainfall,
+) begin
     visual(Scatter)
     visual(Lines)
     @invisible mapping(binned(:month), :rainfall) * visual(BarPlot)
     legend(color = "$(:city)")
 end
 
-# Without @plot, the same plot is a sum of lines over the header. The hidden line is left out, and
-# the legend text, which reads each entry's city, has no equivalent:
-# data(weather) * mapping(:month, :temperature; color = binned(:city), markersize = :rainfall) *
-#     (visual(Scatter) + visual(Lines))
+# Without @plot, the same plot is a sum of lines over the header. The hidden
+# line is left out, and the legend text, which reads each entry's city, has no
+# equivalent:
+# data(weather) *
+# mapping(
+#     :month,
+#     :temperature;
+#     color = binned(:city),
+#     markersize = :rainfall,
+# ) *
+# (visual(Scatter) + visual(Lines))
 
 climate
 ````
@@ -103,11 +130,19 @@ items = (
     plant = ["basil", "mint", "thyme"],
     data = (
         day = [[0, 7, 14, 21], [0, 7, 14, 21], [0, 7, 14, 21]],
-        height = [[2.0, 5.5, 11.0, 16.5], [3.0, 7.0, 10.5, 12.0], [1.5, 2.5, 4.0, 5.5]],
+        height = [
+            [2.0, 5.5, 11.0, 16.5],
+            [3.0, 7.0, 10.5, 12.0],
+            [1.5, 2.5, 4.0, 5.5],
+        ],
     ),
 )
 
-growth = @plot mapping(:data.day => "Day", :data.height => "Height (cm)"; color = binned(:plant)) begin
+growth = @plot mapping(
+    :data.day => "Day",
+    :data.height => "Height (cm)";
+    color = binned(:plant),
+) begin
     visual(Scatter)
     visual(Lines)
 end
@@ -119,7 +154,10 @@ data(items) * growth
 An expression such as `maximum(:data.height)` computes one summary number for each item:
 
 ````julia
-tallest = @plot mapping(binned(:plant), maximum(:data.height) => "Final height (cm)") * visual(BarPlot)
+tallest = @plot mapping(
+    binned(:plant),
+    maximum(:data.height) => "Final height (cm)",
+) * visual(BarPlot)
 data(items) * tallest
 ````
 ![](docs/readme/README-12.png)
@@ -131,7 +169,12 @@ A mapping can place several series on the vertical axis with `y`, `y2`, `y3`, an
 ````julia
 oslo = filter(row -> row.city == "Oslo", weather)
 
-feels = @plot data(oslo) * mapping(; x = :month, y = :temperature => "Air", y2 = (:temperature => t -> t - 4) => "Feels like", color = ydims()) begin
+feels = @plot data(oslo) * mapping(;
+    x = :month,
+    y = :temperature => "Air",
+    y2 = (:temperature => t -> t - 4) => "Feels like",
+    color = ydims(),
+) begin
     visual(Lines)
 end
 
@@ -142,9 +185,17 @@ feels
 Giving `y2` its own entry in `scales` or `coord` draws `y2` against a right-hand vertical axis with its own scale and label:
 
 ````julia
-two_axes = @plot data(oslo) * mapping(; x = :month, y = :temperature => "Temperature", y2 = :rainfall => "Rainfall", color = ydims()) begin
+two_axes = @plot data(oslo) * mapping(;
+    x = :month,
+    y = :temperature => "Temperature",
+    y2 = :rainfall => "Rainfall",
+    color = ydims(),
+) begin
     visual(Lines)
-    scales(y = (; label = "Temperature (°C)"), y2 = (; label = "Rainfall (mm)"))
+    scales(
+        y = (; label = "Temperature (°C)"),
+        y2 = (; label = "Rainfall (mm)"),
+    )
 end
 
 two_axes
@@ -160,10 +211,23 @@ Here a cup of tea and a cup of coffee cool down in a room at 20 °C. `m` holds t
 ````julia
 using Statistics: mean, std
 
-cups = [(minute = t, temperature = round(20 + drop * exp(-rate * t) + 0.6 * sin(3t + drop); digits = 1), cup = cup)
-        for (cup, drop, rate) in (("tea", 70.0, 0.08), ("coffee", 65.0, 0.05)) for t in 0:2:40]
+cups = [
+    (
+        minute = t,
+        temperature = round(
+            20 + drop * exp(-rate * t) + 0.6 * sin(3t + drop);
+            digits = 1,
+        ),
+        cup = cup,
+    ) for (cup, drop, rate) in (("tea", 70.0, 0.08), ("coffee", 65.0, 0.05))
+    for t = 0:2:40
+]
 
-cooled = @plot data(cups) * mapping(:minute => "Minute", :temperature => "Temperature (°C)"; color = binned(:cup)) begin
+cooled = @plot data(cups) * mapping(
+    :minute => "Minute",
+    :temperature => "Temperature (°C)";
+    color = binned(:cup),
+) begin
     visual(Scatter)
     m = mean(:temperature)
     mapping(y = m.temperature) * visual(HLines)
@@ -177,20 +241,28 @@ cooled
 What the function returns decides the shape of the result: a single value gives one row for each group, and a named tuple gives one column for each of its names. Here `spread` returns the mean and the standard deviation of a group's temperatures. The colour makes a group of each city, and `group = :month` splits each city by month, so `spread` gets the four temperatures of one city in one month. `s` keeps the mapping of the plot for the columns it has, so `s * visual(ScatterLines)` draws the month on x and the mean temperature on y, in the colour of its city:
 
 ````julia
-years = [(row..., year = y, temperature = row.temperature + 1.5 * sin(3y + row.month)) for row in weather for y in 2021:2024]
+years = [
+    (
+        row...,
+        year = y,
+        temperature = row.temperature + 1.5 * sin(3y + row.month),
+    ) for row in weather for y = 2021:2024
+]
 
 spread(t) = (; temperature = mean(t), sd = std(t))
 
-summary_plot = @plot data(years) * mapping(:month, :temperature; color = binned(:city), group = :month) begin
+summary_plot = @plot data(years) *
+      mapping(:month, :temperature; color = binned(:city), group = :month) begin
     s = spread(:temperature)
     s * visual(ScatterLines)
     mapping(s.month, s.temperature, s.sd) * visual(Errorbars)
 end
 
 # Without @plot:
-# data(years) * mapping(:month, :temperature; color = binned(:city), group = :month) *
-#     apply(:temperature => spread) *
-#     (visual(ScatterLines) + mapping(:sd) * visual(Errorbars))
+# data(years) *
+# mapping(:month, :temperature; color = binned(:city), group = :month) *
+# apply(:temperature => spread) *
+# (visual(ScatterLines) + mapping(:sd) * visual(Errorbars))
 
 summary_plot
 ````
@@ -201,11 +273,27 @@ summary_plot
 A visual that fixes all its arguments, such as `visual(Lines, [0, 1], [0, 0])`, draws a *shape*: lines, points, text, a polygon or arrows around the origin. `T(dx, dy)` moves a shape, `U(sx, sy)` scales it and `R(θ)` turns it counter-clockwise, each multiplied on its left, and `+` puts shapes together (an algebra inspired by `Vizagrams.jl`). Grafico also has three *marks*, structs that draw shapes: `CircleMark(x, y, r)`, `RectMark(x, y, w, h)` and `SectorMark(x, y, r, from, to)`. `visual(CircleMark; r = 0.35)` fixes the fields of a mark as it fixes the arguments of a plot type, and a setting that is no field, such as `color`, goes to the shapes of the mark:
 
 ````julia
-badge = T(1.5, 2.0) * (
-    visual(CircleMark; r = 0.35, color = (:crimson, 0.25), strokecolor = :crimson, strokewidth = 2) +
-    R(π / 4) * U(0.4) * visual(RectMark; w = 1.0, h = 0.3, color = :royalblue) +
-    visual(Makie.Text, 0.0, 0.55; text = "target", fontsize = 14)
-)
+badge =
+    T(1.5, 2.0) * (
+        visual(
+            CircleMark;
+            r = 0.35,
+            color = (:crimson, 0.25),
+            strokecolor = :crimson,
+            strokewidth = 2,
+        ) +
+        R(π / 4) *
+        U(0.4) *
+        visual(RectMark; w = 1.0, h = 0.3, color = :royalblue) +
+        visual(
+            Makie.Text,
+            0.0,
+            0.4;
+            text = "target",
+            fontsize = 14,
+            align = (:center, :bottom),
+        )
+    )
 
 badge
 ````
@@ -215,9 +303,16 @@ badge
 
 ````julia
 bar = anchor(visual(RectMark; w = 0.15, h = 10.0), :bottom)
-scale_bar = above(visual(Makie.Text, 0, 0; text = "10 °C", fontsize = 12), bar; spacing = 0.5)
+scale_bar = above(
+    visual(Makie.Text, 0, 0; text = "10 °C", fontsize = 12),
+    bar;
+    spacing = 0.5,
+)
 
-scatter_layer = data(weather) * mapping(:month, :temperature; color = binned(:city)) * visual(Scatter)
+scatter_layer =
+    data(weather) *
+    mapping(:month, :temperature; color = binned(:city)) *
+    visual(Scatter)
 scatter_layer + T(6.5, -3.0) * scale_bar
 ````
 ![](docs/readme/README-24.png)
@@ -230,7 +325,10 @@ struct Wind
 end
 Grafico.visual(w::Wind) = R(w.angle) * visual(Arrows2D, 0, 0, pixels(24), 0)
 
-glyphs = data(weather) * mapping(:month, :temperature; angle = :wind, color = binned(:city)) * visual(Wind)
+glyphs =
+    data(weather) *
+    mapping(:month, :temperature; angle = :wind, color = binned(:city)) *
+    visual(Wind)
 
 glyphs
 ````
@@ -242,10 +340,17 @@ A number in a shape is a value on the axis. Three functions give other units: `p
 
 ````julia
 time = collect(0.0:0.25:6.0)
-df = (; time, signal = 1.6 .* exp.(-(time .- 4.2) .^ 2) .+ 0.2, angle = 0.25 .* time)
+df = (;
+    time,
+    signal = 1.6 .* exp.(-(time .- 4.2) .^ 2) .+ 0.2,
+    angle = 0.25 .* time,
+)
 
-scalebar = visual(Lines, [0, 1], [0, 0]; linewidth = 3) +
-    T(0.5, 0) * T(0, pixels(4)) * visual(Makie.Text, 0, 0; text = "1 s", align = (:center, :bottom))
+scalebar =
+    visual(Lines, [0, 1], [0, 0]; linewidth = 3) +
+    T(0.5, 0) *
+    T(0, pixels(4)) *
+    visual(Makie.Text, 0, 0; text = "1 s", align = (:center, :bottom))
 
 struct Tick
     angle::Float64
@@ -254,10 +359,14 @@ Grafico.visual(t::Tick) = R(t.angle) * visual(Lines, [0, pixels(14)], [0, 0])
 
 marked = @plot data(df) * mapping(:time, :signal) begin
     visual(Lines)
-    T(4.2, 1.6) * visual(Makie.Text, 0, 0; text = "peak")   # at a point of the data
-    T(relative(0.75), relative(0.06)) * scalebar             # in the corner of the panel, 1 s long
-    mapping(angle = :angle) * visual(Tick)                  # 14 pixels long, once for each row
-    visual(VSpan, 3, 5; color = (:gray50, 0.2))             # from x = 3 to 5, over the whole height
+    # at a point of the data
+    T(4.2, 1.6) * visual(Makie.Text, 0, 0; text = "peak")
+    # in the corner of the panel, 1 s long
+    T(relative(0.75), relative(0.06)) * scalebar
+    # 14 pixels long, once for each row
+    mapping(angle = :angle) * visual(Tick)
+    # from x = 3 to 5, over the whole height
+    visual(VSpan, 3, 5; color = (:gray50, 0.2))
 end
 
 marked
@@ -272,9 +381,23 @@ Grafico computes the points of a shape with units again whenever the limits or t
 Any two plots (or shapes) combine side by side with `a | b` (`hcat`), top to bottom with `a / b` (`vcat`), or in a grid with `[a b; c d]`:
 
 ````julia
-left_panel  = data(weather) * mapping(:month, :temperature; color = binned(:city)) * visual(Lines)
-right_panel = data(weather) * mapping(:month, :rainfall; color = binned(:city)) * visual(Lines)
-bottom_bar  = data(weather) * mapping(binned(:city), :rainfall => "Mean rainfall (mm)"; color = binned(:city)) * apply(:rainfall => mean) * visual(BarPlot)
+left_panel =
+    data(weather) *
+    mapping(:month, :temperature; color = binned(:city)) *
+    visual(Lines)
+right_panel =
+    data(weather) *
+    mapping(:month, :rainfall; color = binned(:city)) *
+    visual(Lines)
+bottom_bar =
+    data(weather) *
+    mapping(
+        binned(:city),
+        :rainfall => "Mean rainfall (mm)";
+        color = binned(:city),
+    ) *
+    apply(:rainfall => mean) *
+    visual(BarPlot)
 
 (left_panel | right_panel) / bottom_bar
 ````
@@ -286,7 +409,10 @@ Every plot in `Grafico` compiles to a declarative `Makie.SpecApi.GridLayout` thr
 
 ````julia
 live_rows = Observable(weather[1:12])
-live_plot = data(live_rows) * mapping(:month, :temperature; color = binned(:city)) * visual(ScatterLines)
+live_plot =
+    data(live_rows) *
+    mapping(:month, :temperature; color = binned(:city)) *
+    visual(ScatterLines)
 fig = figure(live_plot)
 
 # Updating the observable updates `fig` in place:
@@ -298,10 +424,19 @@ fig
 For quick interactive exploration, `@manipulate` builds a `Makie.Figure` with sliders for numeric ranges, toggles for booleans, and drop-down menus for other collections, and updates the plot in place as you move the controls:
 
 ````julia
-@manipulate for power in 1.0:0.1:3.0, show_scatter in (true, false), palette in [:viridis, :plasma]
-    curve_rows = [(x = x, y = c * x^power, group = c) for c in (1.0, 2.0, 3.0) for x in 0.0:0.2:3.0]
+@manipulate for power = 1.0:0.1:3.0,
+    show_scatter in (true, false),
+    palette in [:viridis, :plasma]
+
+    curve_rows = [
+        (x = x, y = c * x^power, group = c) for c in (1.0, 2.0, 3.0) for
+        x = 0.0:0.2:3.0
+    ]
     shown = show_scatter ? visual(Lines) + visual(Scatter) : visual(Lines)
-    data(curve_rows) * mapping(:x, :y; color = binned(:group)) * shown * scales(color = (; colormap = palette))
+    data(curve_rows) *
+    mapping(:x, :y; color = binned(:group)) *
+    shown *
+    scales(color = (; colormap = palette))
 end
 ````
 ![](docs/readme/README-34.png)
@@ -318,7 +453,8 @@ plot = @plot data(weather) * mapping(:month, :temperature) begin
     visual(Scatter)
 end
 plot = Grafico.set_visual(plot, 1, :color, :red)
-plot = Grafico.add_line(plot, T(7, 25) * visual(Makie.Text, 0, 0; text = "summer"))
+plot =
+    Grafico.add_line(plot, T(7, 25) * visual(Makie.Text, 0, 0; text = "summer"))
 plot = Grafico.set_legend(plot, :position, :top)
 print(repr(plot))
 ````
@@ -352,17 +488,20 @@ Placement can be an ordinary Observable:
 
 ````julia
 t = collect(0.0:0.02:10.0)
-signal = data((; t, y = sin.(4t) .* exp.(-t ./ 4))) * mapping(:t, :y) * visual(Lines)
+signal =
+    data((; t, y = sin.(4t) .* exp.(-t ./ 4))) * mapping(:t, :y) * visual(Lines)
 
 window = Observable((0.0, 10.0))
 placement = Observable(T(0, 0) * U(1))
 detail = signal * coord(x = (limits = window,))
 fig = figure(signal + placement * detail)
 
-story = Grafico.plan(sequence(
-    to(window => (2.0, 3.0)),
-    to(placement => T(0.55, 0.55) * U(0.4); duration = 1.4),
-))
+story = Grafico.plan(
+    sequence(
+        to(window => (2.0, 3.0)),
+        to(placement => T(0.55, 0.55) * U(0.4); duration = 1.4),
+    ),
+)
 ````
 
 ![The detail zooms in and then shrinks into an inset](docs/readme/inset.gif)
@@ -390,16 +529,16 @@ SpecApi compilation. Coordinate settings such as
 `coord(x=(limits=window,))` update the axes without rerunning analyses.
 
 ````julia
-readings = Observable((t=[0.0,1.0,2.0], y=[1.0,2.0,1.5]))
+readings = Observable((t = [0.0, 1.0, 2.0], y = [1.0, 2.0, 1.5]))
 colour = Observable(:navy)
-window = Observable((0.0,2.0))
-curve = data(readings) * mapping(:t,:y) * visual(Lines; color=colour)
-curve = curve * coord(x=(limits=window,))
+window = Observable((0.0, 2.0))
+curve = data(readings) * mapping(:t, :y) * visual(Lines; color = colour)
+curve = curve * coord(x = (limits = window,))
 comparison = Observable{Any}(curve)
 fig = figure([curve comparison; nothing curve])
-readings[] = (t=[0.0,1.0,2.0], y=[2.0,4.0,3.0])
+readings[] = (t = [0.0, 1.0, 2.0], y = [2.0, 4.0, 3.0])
 colour[] = :crimson
-window[] = (0.5,1.5)
+window[] = (0.5, 1.5)
 fig
 ````
 ![](docs/readme/README-41.png)
@@ -459,7 +598,9 @@ The returned Makie figure is the target when replacing a complete chart:
 ````julia
 x = range(0, 2π; length = 100)
 first_plot = data((; x, y = sin.(x))) * mapping(:x, :y) * visual(Lines)
-next_plot = data((; x, y = cos.(x))) * mapping(:x, :y) *
+next_plot =
+    data((; x, y = cos.(x))) *
+    mapping(:x, :y) *
     visual(Lines; color = Cycled(4), linewidth = 5)
 fig = figure(first_plot)
 playback = Grafico.plan(to(fig => next_plot; duration = 2))
@@ -535,8 +676,10 @@ first four observations individually before accelerating the rest.
 Ordinary array views retain which readings supply a new plot. For example:
 
 ````julia
-pairs = data((now = @view(level[1:end-1]), later = @view(level[2:end]))) *
-    mapping(:now, :later) * visual(Scatter)
+pairs =
+    data((now = @view(level[1:(end-1)]), later = @view(level[2:end]))) *
+    mapping(:now, :later) *
+    visual(Scatter)
 lag_view = Observable{Any}(nothing)
 fig = figure([signal lag_view])
 playback = Grafico.plan(to(lag_view => pairs; from = signal, duration = 16))
@@ -561,7 +704,11 @@ the same observations. Other statistics need an observation-membership rule.
 `save` writes several plots as the named states of one SVG file, which needs no Julia to open:
 
 ````julia
-plain = @plot data(cups) * mapping(:minute, :temperature; color = binned(:cup)) begin
+plain = @plot data(cups) * mapping(
+    :minute,
+    :temperature;
+    color = binned(:cup),
+) begin
     visual(Scatter)
 end
 save("cooling.svg", :points => plain, :mean => cooled)
