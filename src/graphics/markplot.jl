@@ -1,3 +1,4 @@
+using Dictionaries: Dictionaries
 # Marks: a struct whose fields are fixed in `visual` or filled from the mapping, drawn by a method
 # of `visual` that returns shapes.
 
@@ -15,9 +16,6 @@ Makie.convert_arguments(::Type{<:MarkPlot}, positions::AbstractVector...) = (col
 Makie.convert_arguments(::Type{<:MarkPlot}, rows::AbstractVector{Tuple{}}) = (rows,)
 
 _rows(fields::NamedTuple) = maximum((length(v) for v in values(fields) if v isa AbstractVector); init = 1)
-
-# Named fields that go through a scale, as the same attributes do for a plot type.
-const _SCALED_FIELDS = (:color, :markersize, :linewidth, :linestyle, :marker)
 
 struct MarkVisual
     mark::Type
@@ -49,7 +47,7 @@ visual(mark::Type; fields...) = transformation(MarkVisual(mark, NamedTuple(field
 # A role that no scale changes reaches the mark as it is: a categorical one, which splits the rows
 # into groups as any categorical role does, then gives its value to each row of its group.
 function (m::MarkVisual)(input::ProcessedLayer)
-    unscaled(key) = !(key in _SCALED_FIELDS) && hardcoded_mapping(key) === nothing
+    unscaled(key) = mark_channel(m.mark, key) === nothing && hardcoded_mapping(key) === nothing
     named = map(pairs(input.named)) do (key, groups)
         unscaled(key) ? map(group -> Verbatim[verbatim(v) for v in group], groups) : groups
     end
@@ -71,9 +69,36 @@ function _group_sizes(input::ProcessedLayer)
     return map(length, first(columns))
 end
 
+# The settings of a mark that are no field and go through a scale, as the attributes of the same name
+# do for a plot type.
 plot_attribute_channels(::Type{<:MarkPlot}) =
     Pair{Any,Any}[:color => ColorChannel, :markersize => SizeChannel, :linewidth => LineWidthChannel,
                   :linestyle => LineStyleChannel, :marker => MarkerChannel]
+
+"""
+    mark_channel(Mark, name) -> Union{Type,Nothing}
+
+The channel through whose scale the column mapped to `name` goes, for the mark type `Mark`: the
+channel type of the field `name`, such as `ColorChannel` for `color::ColorChannel`, or `nothing`
+for a field of any other type, whose column arrives as it is. A setting that is no field goes
+through the scale of the Makie attribute of the same name, such as `color`.
+"""
+mark_channel(M::Type, name::Symbol) = name in fieldnames(M) ? _field_channel(fieldtype(M, name)) :
+    get(Dict(plot_attribute_channels(MarkPlot)), name, nothing)
+_field_channel(::Type) = nothing
+_field_channel(C::Type{<:ValueChannel}) = C
+_field_channel(::Type{<:AbstractVector{C}}) where {C<:ValueChannel} = C
+
+# The channels of a mark come from the types of the fields of its struct.
+function channel_mapping(P::Type{<:MarkPlot}, attributes, scitypes::Vector{ScientificType})::ChannelMapping
+    M = attributes[:mark]
+    mapping = channel_mapping(P, scitypes...)
+    for name in fieldnames(M)
+        channel = mark_channel(M, name)
+        channel === nothing || name in (:x, :y, :z) || Dictionaries.set!(mapping, name, channel)
+    end
+    return mapping
+end
 
 # The fields of the mark join `fields`, the attribute of the recipe that holds them, so that the
 # plots that draw the mark do not take them as their own attributes.
@@ -181,9 +206,9 @@ and `mapping(:lon, :lat; r = :size) * visual(CircleMark)` draws one for each row
 the x axis, or in [`pixels`](@ref).
 """
 struct CircleMark
-    x::Any
-    y::Any
-    r::Any
+    x::XChannel
+    y::YChannel
+    r::DeltaXChannel
 end
 visual(c::CircleMark) = visual(Poly, _arc(c.x, c.y, c.r, 0, 2π)[1:end-1])
 
@@ -193,10 +218,10 @@ visual(c::CircleMark) = visual(Poly, _arc(c.x, c.y, c.r, 0, 2π)[1:end-1])
 A rectangle `w` wide and `h` high, centred on `(x, y)`: `visual(RectMark; w = 2, h = 1)`.
 """
 struct RectMark
-    x::Any
-    y::Any
-    w::Any
-    h::Any
+    x::XChannel
+    y::YChannel
+    w::DeltaXChannel
+    h::DeltaYChannel
 end
 visual(r::RectMark) = visual(Poly, [(r.x - r.w / 2, r.y - r.h / 2), (r.x + r.w / 2, r.y - r.h / 2),
                                     (r.x + r.w / 2, r.y + r.h / 2), (r.x - r.w / 2, r.y + r.h / 2)])
@@ -209,11 +234,11 @@ radians counter-clockwise from the x axis, as a slice of a pie chart or of a ros
 `visual(SectorMark; r = 1, from = 0, to = π / 3)`.
 """
 struct SectorMark
-    x::Any
-    y::Any
-    r::Any
-    from::Any
-    to::Any
+    x::XChannel
+    y::YChannel
+    r::DeltaXChannel
+    from::Float64
+    to::Float64
 end
 visual(s::SectorMark) = visual(Poly, [(s.x, s.y); _arc(s.x, s.y, s.r, s.from, s.to)])
 

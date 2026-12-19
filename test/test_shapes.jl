@@ -85,3 +85,32 @@ end
     moved = Grafico.move_mark(label, :place, 0.9, 0.9; unit = :relative)
     @test moved.attributes.align == (:right, :top)
 end
+
+@testset "A number of a channel computes as the number it holds" begin
+    @test Grafico.XChannel(1) + 2 == 3.0
+    @test 2 * Grafico.DeltaXChannel(1.5) == 3.0
+    @test cos(Grafico.XChannel(0)) == 1.0
+    @test Grafico.XChannel(1) + Grafico.pixels(3) == Grafico._measure(1) + Grafico.pixels(3)
+    @test Grafico.channel_value(Grafico.ColorChannel(:red)) == Makie.RGBAf(1, 0, 0, 1)
+end
+
+struct Badge
+    size::Grafico.SizeChannel
+    tint::Grafico.ColorChannel
+    label::String
+end
+Grafico.visual(b::Badge) = visual(CircleMark; r = Grafico.pixels(b.size), color = b.tint) + visual(Makie.Text, 0, 0; text = b.label)
+
+@testset "The type of a field of a mark says which scale its column goes through" begin
+    @test Grafico.mark_channel(Badge, :size) === Grafico.SizeChannel
+    @test Grafico.mark_channel(Badge, :tint) === Grafico.ColorChannel
+    @test Grafico.mark_channel(Badge, :label) === nothing
+    @test Grafico.mark_channel(Badge, :color) === Grafico.ColorChannel
+    rows = (x = [1.0, 2.0], y = [1.0, 2.0], v = [1.0, 10.0], c = ["a", "b"], name = ["p", "q"])
+    fig = figure(data(rows) * mapping(:x, :y; size = :v, tint = binned(:c), label = :name) * visual(Badge))
+    @test sort([only(t.text[]) isa AbstractString ? only(t.text[]) : t.text[] for t in plots_of(fig, Makie.Text)]) == ["p", "q"]
+    polys = [only(p.plots) for p in plots_of(fig, Grafico.PlacedMark) if only(p.plots) isa Poly]
+    @test length(unique(p.color[] for p in polys)) == 2
+    widths = [Makie.widths(Makie.data_limits(p))[1] for p in polys]
+    @test widths[1] < widths[2]
+end

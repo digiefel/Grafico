@@ -16,6 +16,7 @@ public graphic, evaluate_code, graphic_input, sample_columns, has_data, set_line
 public set_mapping, set_analysis, set_scale, set_coord, set_legend, set_theme, set_inspector
 public add_inset, set_inset, remove_inset, set_layout, set_colorbar, move_mark
 export AbstractMark, CircleMark, RectMark, SectorMark, T, U, R, relative
+export XChannel, YChannel, ZChannel, DeltaXChannel, DeltaYChannel, ColorChannel, SizeChannel, LineStyleChannel, MarkerChannel
 export boundingbox, anchor, beside, above, atop
 export hideinnerdecorations!, deleteemptyaxes!
 export Motion, MotionPlan, to, along, sequence, together, stagger, retime, hold
@@ -31,6 +32,7 @@ export pregrouped, direct, from_continuous, wrapped, clipped, FacetSize, show_ch
 
 include("dict.jl")
 include("helpers.jl")
+include("units.jl")
 include("scales.jl")
 include("algebra/layer.jl")
 include("entries.jl")

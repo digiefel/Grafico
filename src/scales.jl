@@ -14,36 +14,125 @@ import NaturalSort
 # the colour. Each channel has its own scale, which turns data values into values Makie draws.
 # Every channel type ends in `Channel`; the name without that suffix is the key of its scale in
 # `scales(...)`, for example `Color` for `ColorChannel`.
-abstract type VisualChannel end
+#
+# The channels that a field of a mark can take are also wrappers of a value, so that the type of a
+# field says which scale its mapped column goes through: `r::DeltaXChannel` holds a length on the x
+# axis. A wrapper of a number is a `Real` and a wrapper of a colour a `Colorant`, so the code that
+# draws a mark computes with its fields as with plain values.
 
-struct XChannel <: VisualChannel end
-struct YChannel <: VisualChannel end
-struct ZChannel <: VisualChannel end
-struct DeltaXChannel <: VisualChannel end
-struct DeltaYChannel <: VisualChannel end
-struct DeltaZChannel <: VisualChannel end
-struct WrapChannel <: VisualChannel end
-struct RowChannel <: VisualChannel end
-struct ColChannel <: VisualChannel end
-struct GroupChannel <: VisualChannel end
-struct ColorChannel <: VisualChannel end
-struct MarkerChannel <: VisualChannel end
-struct SizeChannel <: VisualChannel end
-struct DodgeXChannel <: VisualChannel end
-struct DodgeYChannel <: VisualChannel end
-struct StackChannel <: VisualChannel end
-struct LineStyleChannel <: VisualChannel end
-struct LineWidthChannel <: VisualChannel end
+"""
+    NumberChannel <: Real
+
+A number of a channel, such as a position on the x axis (`XChannel`), a length along it
+(`DeltaXChannel`) or a size (`SizeChannel`), as a field of a mark holds it. It computes as the
+number it holds, which can also be a coordinate in [`pixels`](@ref), [`relative`](@ref) to the
+panel or [`scaled`](@ref).
+"""
+abstract type NumberChannel <: Real end
+
+for name in (:XChannel, :YChannel, :ZChannel, :DeltaXChannel, :DeltaYChannel, :SizeChannel)
+    @eval begin
+        struct $name <: NumberChannel
+            value::Union{Float64,Measure}
+            $name(value::Real) = new(Float64(value))
+            $name(value::Measure) = new(value)
+            $name(value::NumberChannel) = new(value.value)
+        end
+        Base.convert(::Type{$name}, value::Union{Real,Measure}) = $name(value)
+        Base.convert(::Type{$name}, value::$name) = value
+    end
+end
+
+"""
+    ColorChannel <: Colorant
+
+A colour of the colour scale, as a field of a mark holds it: `color::ColorChannel`.
+"""
+struct ColorChannel <: Makie.Colorant{Float32,4}
+    value::RGBAf
+    ColorChannel(value) = new(Makie.to_color(value))
+end
+Base.convert(::Type{ColorChannel}, value::ColorChannel) = value
+Base.convert(::Type{ColorChannel}, value) = ColorChannel(value)
+Base.convert(::Type{ColorChannel}, value::Makie.Colorant) = ColorChannel(value)
+Base.convert(::Type{RGBAf}, c::ColorChannel) = c.value
+Makie.to_color(c::ColorChannel) = c.value
+
+"""
+    MarkerChannel, LineStyleChannel
+
+A marker or a line style of their palettes, as a field of a mark holds it.
+"""
+struct MarkerChannel
+    value::Any
+end
+struct LineStyleChannel
+    value::Any
+end
+Base.convert(::Type{C}, value) where {C<:Union{MarkerChannel,LineStyleChannel}} = C(value)
+Base.convert(::Type{C}, value::C) where {C<:Union{MarkerChannel,LineStyleChannel}} = value
+
+# The channels that hold a value.
+const ValueChannel = Union{NumberChannel, ColorChannel, MarkerChannel, LineStyleChannel}
+
+"""
+    channel_value(value)
+
+The value that a channel holds, such as the number of an `XChannel`, or `value` itself for any
+other value. `visual` takes the values of channels that it is given.
+"""
+channel_value(value) = value
+channel_value(c::ValueChannel) = c.value
+channel_value(values::AbstractVector{<:ValueChannel}) = map(channel_value, values)
+channel_value(values::Tuple) = map(channel_value, values)
+
+## A number of a channel computes as the number it holds.
+for op in (:+, :-, :*, :/)
+    @eval begin
+        Base.$op(a::NumberChannel, b::NumberChannel) = $op(a.value, b.value)
+        Base.$op(a::NumberChannel, b::Real) = $op(a.value, b)
+        Base.$op(a::Real, b::NumberChannel) = $op(a, b.value)
+    end
+end
+Base.:-(a::NumberChannel) = -a.value
+for op in (:<, :<=, :isless, :(==))
+    @eval begin
+        Base.$op(a::NumberChannel, b::NumberChannel) = $op(a.value, b.value)
+        Base.$op(a::NumberChannel, b::Real) = $op(a.value, b)
+        Base.$op(a::Real, b::NumberChannel) = $op(a, b.value)
+    end
+end
+(::Type{T})(c::NumberChannel) where {T<:AbstractFloat} = T(c.value)
+Base.float(c::NumberChannel) = float(c.value)
+Base.promote_rule(::Type{<:NumberChannel}, ::Type{T}) where {T<:Real} = promote_type(Float64, T)
+Base.show(io::IO, c::NumberChannel) = (print(io, nameof(typeof(c)), "("); show(io, c.value); print(io, ")"))
+_measure(c::NumberChannel) = _measure(c.value)
+
+struct DeltaZChannel end
+struct WrapChannel end
+struct RowChannel end
+struct ColChannel end
+struct GroupChannel end
+struct DodgeXChannel end
+struct DodgeYChannel end
+struct StackChannel end
+struct LineWidthChannel end
 
 # all these plot specific ones seem kind of unnecessary, but not sure what to do with them yet,
 # maybe channels that completely avoid scales
-struct ViolinSideChannel <: VisualChannel end
-struct ContourColorChannel <: VisualChannel end # this is just so the third contour argument doesn't conflict with other things for now, it's complex to handle in its interplay with `color` and `levels`
-struct PlaceholderChannel <: VisualChannel end # choropleth for example takes as first arg only geometries which avoid scales, but for now we still have to give an channel to 1, so this can serve for that purpose
-struct ABInterceptChannel <: VisualChannel end
-struct ABSlopeChannel <: VisualChannel end
-struct AnnotationOffsetXChannel <: VisualChannel end
-struct AnnotationOffsetYChannel <: VisualChannel end
+struct ViolinSideChannel end
+struct ContourColorChannel end # this is just so the third contour argument doesn't conflict with other things for now, it's complex to handle in its interplay with `color` and `levels`
+struct PlaceholderChannel end # choropleth for example takes as first arg only geometries which avoid scales, but for now we still have to give an channel to 1, so this can serve for that purpose
+struct ABInterceptChannel end
+struct ABSlopeChannel end
+struct AnnotationOffsetXChannel end
+struct AnnotationOffsetYChannel end
+
+const VisualChannel = Union{
+    XChannel, YChannel, ZChannel, DeltaXChannel, DeltaYChannel, DeltaZChannel, WrapChannel, RowChannel,
+    ColChannel, GroupChannel, ColorChannel, MarkerChannel, SizeChannel, DodgeXChannel, DodgeYChannel,
+    StackChannel, LineStyleChannel, LineWidthChannel, ViolinSideChannel, ContourColorChannel,
+    PlaceholderChannel, ABInterceptChannel, ABSlopeChannel, AnnotationOffsetXChannel, AnnotationOffsetYChannel}
 
 """
     scale_key(channel::Type)

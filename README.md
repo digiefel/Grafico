@@ -222,7 +222,7 @@ scatter_layer + T(6.5, -3.0) * scale_bar
 ````
 ![](docs/readme/README-24.png)
 
-A mark of your own is a struct and a method of `Grafico.visual` that returns its shapes. Its fields are fixed in `visual` or mapped from columns, as the arguments of a plot type are, and a mark without the fields `x` and `y` sits at the positions of its row. Here each row draws an arrow turned by the wind:
+A mark of your own is a struct and a method of `Grafico.visual` that returns its shapes. Its fields are fixed in `visual` or mapped from columns, as the arguments of a plot type are, and a mark without the fields `x` and `y` sits at the positions of its row. The type of a field says which scale a mapped column goes through: `size::SizeChannel` takes the size scale, `color::ColorChannel` the colour scale and `r::DeltaXChannel` holds a length on the x axis, while a field of any other type, such as `angle::Float64`, takes the values of its column as they are. Each channel computes as the value it holds. Here each row draws an arrow turned by the wind:
 
 ````julia
 struct Wind
