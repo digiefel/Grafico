@@ -159,7 +159,7 @@ function group_values(result::Result)::Vector{NamedTuple}
 end
 
 """
-    apply(source => f => name, ...)
+    apply(source => f => name, ...; rows = false)
     apply(f)
 
 Run `f` once for each group of rows of a layer, on whole columns, and give a new table. The groups
@@ -183,6 +183,11 @@ tallest tree of each group. What `f` returns decides the table:
 the source, as `apply(:diameter => mean)` gives the column `diameter`. The table also has the
 columns of the group's roles, such as `species`, and keeps their roles, except `group`, which only
 splits the rows: the result draws as a layer with them, as `c * visual(VLines)`.
+
+With `rows = true`, a single value repeats on each row of its group whenever the layer maps a
+column that varies within the group, such as the diameter on x: the mean height of each species then
+draws at the diameter of each of its trees. Inside `@plot`, `mapping(y = mean(:height))` writes
+this `apply`, and `mapping(y = bin.(:height))`, with a dot, computes a value for each row.
 """
 struct Apply
     computations::Vector{Any}
