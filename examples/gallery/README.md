@@ -13,7 +13,7 @@ centimetres and the height of the tree in metres:
 
 ````julia
 using Grafico, CairoMakie
-using Statistics: mean, std
+using Statistics: mean, median, std
 
 noise(i) = sin(12.9898i) * 43758.5453 % 1          # a fixed number between -1 and 1 for each i
 
@@ -286,77 +286,39 @@ end
 ````
 ![](images/README-32.png)
 
-## A curve fitted to each group
+## Points coloured by a value of their group
 
-A fit is a function of two columns, like any other
-computation. Here [CurveFit.jl](https://docs.sciml.ai/CurveFit/stable/) fits the power law
-`power` to the diameters and heights of a group by least squares, starting from a = 1 and
-b = 0.5. `power_fit` returns the fitted curve at 100 diameters, in the columns `diameter` and
-`height`, so `f * visual(Lines)` draws it on the same axes as the trees. It also returns the
-fitted `a` and `b`, and the legend writes the `b` of each species.
+`m` holds the median height of each species, and each tree takes the median of its own species as
+its colour. `"median height"` is the title of the colour bar.
 
 ````julia
-using CurveFit: NonlinearCurveFitProblem, solve
-
-power(p, d) = @. p[1] * d^p[2]                    # p holds a and b
-
-function power_fit(diameter, height)
-    curve = solve(NonlinearCurveFitProblem(power, [1.0, 0.5], diameter, height))
-    a, b = curve.u
-    d = range(extrema(diameter)...; length = 100)
-    return (; diameter = d, height = power(curve.u, d), a, b)
+medians = @plot data(trees) * mapping(:diameter, :height; marker = :species) begin
+    m = median(:height)
+    mapping(color = m.height => "median height") * visual(Scatter; markersize = 10)
 end
 
-fitted = @plot data(trees) * mapping(:diameter, :height; color = :species) begin
-    visual(Scatter)
-    f = power_fit(:diameter, :height)
-    f * visual(Lines)
-    legend(color = "$(:species): b = $(round(f.b; digits = 2))")
-end
-
-# Without @plot, except the legend, which reads the result `f` and has no equivalent:
-# data(trees) * mapping(:diameter, :height; color = :species) *
-#     (visual(Scatter) + apply([:diameter, :height] => power_fit) * visual(Lines))
+# Without @plot, the medians come from the plot `medians`, through `results`:
+# m = results(medians).m
+# h = Dict(zip(m.species, m.height))
+# data(trees) * mapping(:diameter, :height; marker = :species,
+#     color = :species => (s -> h[s]) => "median height") * visual(Scatter; markersize = 10)
 ````
 ![](images/README-34.png)
 
 `results(plot)` gives the tables that the lines of a plot computed, by name:
 
 ````julia
-results(fitted).f
+results(medians).m
 ````
 
 ````
-Result with 300 rows
- species  diameter  height  a      b    
- ───────  ────────  ──────  ─────  ─────
- oak      14.1      8.456   1.937  0.557
- oak      14.51     8.591   1.937  0.557
- oak      14.91     8.724   1.937  0.557
- oak      15.32     8.855   1.937  0.557
- oak      15.72     8.985   1.937  0.557
- oak      16.13     9.114   1.937  0.557
- ⋮ 294 more rows
+Result with 3 rows
+ species  height
+ ───────  ──────
+ oak      14.25 
+ pine     18.65 
+ birch    12.7  
 ````
-
-## Points coloured by their group's fitted value
-
-`f.b` is the fitted exponent of each species, and each tree takes the exponent of its own species
-as its colour. `"exponent b"` is the title of the colour bar.
-
-````julia
-@plot data(trees) * mapping(:diameter, :height; marker = :species) begin
-    f = power_fit(:diameter, :height)
-    mapping(color = f.b => "exponent b") * visual(Scatter; markersize = 10)
-end
-
-# Without @plot, the exponents come from the fit of the plot `fitted` above, through `results`:
-# f = results(fitted).f
-# b = Dict(zip(f.species, f.b))
-# data(trees) * mapping(:diameter, :height; marker = :species,
-#     color = :species => (s -> b[s]) => "exponent b") * visual(Scatter; markersize = 10)
-````
-![](images/README-38.png)
 
 ## The mean of each bin
 
@@ -379,7 +341,7 @@ end
 #     (visual(Scatter; alpha = 0.4) +
 #      mapping(group = :diameter => bin) * apply(:height => mean) * visual(ScatterLines))
 ````
-![](images/README-40.png)
+![](images/README-38.png)
 
 ## A running total for each group
 
@@ -396,7 +358,7 @@ end
 # data(filter(row -> row.year == 2024, weather)) * mapping(:month, :rainfall; color = :city) *
 #     apply(:rainfall => cumsum) * visual(ScatterLines)
 ````
-![](images/README-42.png)
+![](images/README-40.png)
 
 ## The largest value of each group, labelled
 
@@ -422,7 +384,7 @@ end
 #     (visual(Lines) +
 #      apply(hottest) * (visual(Scatter) + mapping(text = :city) * visual(Makie.Text; align = (:left, :bottom))))
 ````
-![](images/README-44.png)
+![](images/README-42.png)
 
 ## Edges darker than their fill
 
@@ -435,7 +397,7 @@ darker(c) = RGBAf(0.6c.r, 0.6c.g, 0.6c.b, c.alpha)
 data(trees) * mapping(:diameter, :height; color = :species, strokecolor = pixels(:color => darker)) *
     visual(Scatter; markersize = 12, strokewidth = 2)
 ````
-![](images/README-46.png)
+![](images/README-44.png)
 
 ## A theme
 
@@ -445,5 +407,5 @@ Multiplying a plot by a Makie `Theme` sets its appearance.
 data(trees) * mapping(:diameter, :height; color = :species) * visual(Scatter) *
     Theme(fontsize = 18, Axis = (; xgridvisible = false, ygridvisible = false))
 ````
-![](images/README-48.png)
+![](images/README-46.png)
 

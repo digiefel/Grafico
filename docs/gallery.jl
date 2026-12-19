@@ -11,7 +11,7 @@
 #
 #-
 using Grafico, CairoMakie
-using Statistics: mean, std
+using Statistics: mean, median, std
 
 noise(i) = sin(12.9898i) * 43758.5453 % 1          # a fixed number between -1 and 1 for each i
 
@@ -239,61 +239,28 @@ end
 ##     coord(y = (; scale = log10))
 #-
 #
-# ## A curve fitted to each group
+# ## Points coloured by a value of their group
 #
-# A fit is a function of two columns, like any other
-# computation. Here [CurveFit.jl](https://docs.sciml.ai/CurveFit/stable/) fits the power law
-# `power` to the diameters and heights of a group by least squares, starting from a = 1 and
-# b = 0.5. `power_fit` returns the fitted curve at 100 diameters, in the columns `diameter` and
-# `height`, so `f * visual(Lines)` draws it on the same axes as the trees. It also returns the
-# fitted `a` and `b`, and the legend writes the `b` of each species.
+# `m` holds the median height of each species, and each tree takes the median of its own species as
+# its colour. `"median height"` is the title of the colour bar.
 #
 #-
-using CurveFit: NonlinearCurveFitProblem, solve
-
-power(p, d) = @. p[1] * d^p[2]                    # p holds a and b
-
-function power_fit(diameter, height)
-    curve = solve(NonlinearCurveFitProblem(power, [1.0, 0.5], diameter, height))
-    a, b = curve.u
-    d = range(extrema(diameter)...; length = 100)
-    return (; diameter = d, height = power(curve.u, d), a, b)
+medians = @plot data(trees) * mapping(:diameter, :height; marker = :species) begin
+    m = median(:height)
+    mapping(color = m.height => "median height") * visual(Scatter; markersize = 10)
 end
 
-fitted = @plot data(trees) * mapping(:diameter, :height; color = :species) begin
-    visual(Scatter)
-    f = power_fit(:diameter, :height)
-    f * visual(Lines)
-    legend(color = "$(:species): b = $(round(f.b; digits = 2))")
-end
-
-## Without @plot, except the legend, which reads the result `f` and has no equivalent:
-## data(trees) * mapping(:diameter, :height; color = :species) *
-##     (visual(Scatter) + apply([:diameter, :height] => power_fit) * visual(Lines))
+## Without @plot, the medians come from the plot `medians`, through `results`:
+## m = results(medians).m
+## h = Dict(zip(m.species, m.height))
+## data(trees) * mapping(:diameter, :height; marker = :species,
+##     color = :species => (s -> h[s]) => "median height") * visual(Scatter; markersize = 10)
 #-
 #
 # `results(plot)` gives the tables that the lines of a plot computed, by name:
 #
 #-
-results(fitted).f
-#-
-#
-# ## Points coloured by their group's fitted value
-#
-# `f.b` is the fitted exponent of each species, and each tree takes the exponent of its own species
-# as its colour. `"exponent b"` is the title of the colour bar.
-#
-#-
-@plot data(trees) * mapping(:diameter, :height; marker = :species) begin
-    f = power_fit(:diameter, :height)
-    mapping(color = f.b => "exponent b") * visual(Scatter; markersize = 10)
-end
-
-## Without @plot, the exponents come from the fit of the plot `fitted` above, through `results`:
-## f = results(fitted).f
-## b = Dict(zip(f.species, f.b))
-## data(trees) * mapping(:diameter, :height; marker = :species,
-##     color = :species => (s -> b[s]) => "exponent b") * visual(Scatter; markersize = 10)
+results(medians).m
 #-
 #
 # ## The mean of each bin

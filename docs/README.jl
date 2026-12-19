@@ -124,32 +124,22 @@ two_axes
 #
 # A line such as `m = mean(:temperature)` computes on groups of rows. The roles that hold categories, such as `color = :cup`, make the groups: here one group for each cup. `mean` runs once for each group, on that group's whole column `temperature`, and `m` becomes a table with one row for each cup, a *result*. Later lines read its columns by name, such as `m.temperature`. Outside `@plot`, the same line is `apply(:temperature => mean)`.
 #
-# A computation can be any Julia function. Here a cup of tea and a cup of coffee cool down in a room at 20 °C, and `cooling_fit` fits the curve `cooling` to the minutes and temperatures of one cup by least squares, with [CurveFit.jl](https://docs.sciml.ai/CurveFit/stable/). It returns the fitted curve in the columns `minute` and `temperature`, so `f * visual(Lines)` draws the curve on the same axes as the points. It also returns the cooling rate `k` and its standard error `k_error`, which the legend writes:
+# Here a cup of tea and a cup of coffee cool down in a room at 20 °C. `m` holds the mean temperature of each cup, which a horizontal line draws and the legend writes:
 #
 #-
 using Statistics: mean, std
-using CurveFit: NonlinearCurveFitProblem, solve
-using StatsAPI: stderror
 
 cups = [(minute = t, temperature = round(20 + drop * exp(-rate * t) + 0.6 * sin(3t + drop); digits = 1), cup = cup)
         for (cup, drop, rate) in (("tea", 70.0, 0.08), ("coffee", 65.0, 0.05)) for t in 0:2:40]
 
-cooling(p, t) = @. 20 + p[1] * exp(-p[2] * t)          # p holds the starting excess T0 and the rate k
-
-function cooling_fit(minute, temperature)
-    curve = solve(NonlinearCurveFitProblem(cooling, [60.0, 0.1], minute, temperature))
-    t = range(extrema(minute)...; length = 100)
-    return (; minute = t, temperature = cooling(curve.u, t), k = curve.u[2], k_error = stderror(curve)[2])
-end
-
-fitted = @plot data(cups) * mapping(:minute => "Minute", :temperature => "Temperature (°C)"; color = :cup) begin
+cooled = @plot data(cups) * mapping(:minute => "Minute", :temperature => "Temperature (°C)"; color = :cup) begin
     visual(Scatter)
-    f = cooling_fit(:minute, :temperature)
-    f * visual(Lines)
-    legend(color = "$(:cup): k = $(round(f.k; digits = 3)) ± $(round(f.k_error; sigdigits = 1)) per minute")
+    m = mean(:temperature)
+    mapping(y = m.temperature) * visual(HLines)
+    legend(color = "$(:cup): mean $(round(m.temperature; digits = 1)) °C")
 end
 
-fitted
+cooled
 #-
 #
 # What the function returns decides the shape of the result: a single value gives one row for each group, and a named tuple gives one column for each of its names. Here `spread` returns the mean and the standard deviation of a group's temperatures. The colour makes a group of each city, and `group = :month` splits each city by month, so `spread` gets the four temperatures of one city in one month. `s` keeps the mapping of the plot for the columns it has, so `s * visual(ScatterLines)` draws the month on x and the mean temperature on y, in the colour of its city:
@@ -524,7 +514,7 @@ animation(fig, playback, "lag.gif"; fps = 5) #hide
 plain = @plot data(cups) * mapping(:minute, :temperature; color = :cup) begin
     visual(Scatter)
 end
-save("cooling.svg", :points => plain, :fitted => fitted)
+save("cooling.svg", :points => plain, :mean => cooled)
 svg = read("cooling.svg", String)
 for part in split(svg, "data-state=")[2:end]
     names = unique(m[1] for m in eachmatch(r"data-name=\"([^\"]*)\"", part))
