@@ -179,78 +179,76 @@ end
 summary_plot
 #-
 #
-# ## Graphic marks
+# ## Shapes and marks
 #
-# For custom diagrams, annotations, and data-driven glyphs, `Grafico` provides *graphic marks*, geometric primitives that combine with 2D transforms and styles using `*` and `+` (inspired by `Vizagrams.jl`):
-#
-# - Primitives: `CircleMark(; r, x, y)`, `RectMark(; w, h, x, y)`, `PolygonMark(points)`, `LineMark(points)`, `Segment(p1, p2)`, `ArrowMark(p1, p2)` (its head stays 10 px long), `TextMark(text; x, y)`, `SectorMark(r, θ1, θ2; r_inner)` (or `Wedge`), and `RibbonMark(points, widths)`
-# - Spatial algebra: `boundingbox(mark)`, `anchor(mark, :bottom)` (positions: `:center`, `:bottom`, `:top`, `:left`, `:right`, `:bottom_left`, `:top_right`), `beside(a, b; spacing)`, `above(a, b; spacing)`, and `atop(a, b)`
-# - Transforms: `T(dx, dy)` (translation), `U(sx, sy)` or `U(s)` (scaling), and `R(θ)` (counterclockwise rotation in radians)
-# - Shapes over the whole panel: `VSpanMark(xmin, xmax)`, `HSpanMark(ymin, ymax)`, `VLineMark(x)` and `HLineMark(y)`
-# - Units inside a plot: `0.5rel` for fractions of the panel and `14px` for pixels ([Units inside a plot](#units-inside-a-plot))
-# - Styling: `Style(; color, strokecolor, strokewidth, linestyle, linewidth, alpha)`
-#
-# Multiplying a transform or `Style` on the left applies it to every primitive in a mark tree, and `+` superimposes marks:
+# A visual that fixes all its arguments, such as `visual(Lines, [0, 1], [0, 0])`, draws a *shape*: lines, points, text, a polygon or arrows around the origin. `T(dx, dy)` moves a shape, `U(sx, sy)` scales it and `R(θ)` turns it counter-clockwise, each multiplied on its left, and `+` puts shapes together (an algebra inspired by `Vizagrams.jl`). Grafico also has three *marks*, structs that draw shapes: `CircleMark(x, y, r)`, `RectMark(x, y, w, h)` and `SectorMark(x, y, r, from, to)`. `visual(CircleMark; r = 0.35)` fixes the fields of a mark as it fixes the arguments of a plot type, and a setting that is no field, such as `color`, goes to the shapes of the mark:
 #
 #-
 badge = T(1.5, 2.0) * (
-    Style(color = (:crimson, 0.25), strokecolor = :crimson, strokewidth = 2) * CircleMark(r = 0.35) +
-    R(π / 4) * U(0.4) * Style(color = :royalblue) * RectMark(w = 1.0, h = 0.3) +
-    T(0.0, 0.55) * Style(color = :black) * TextMark("target"; fontsize = 14)
+    visual(CircleMark; r = 0.35, color = (:crimson, 0.25), strokecolor = :crimson, strokewidth = 2) +
+    R(π / 4) * U(0.4) * visual(RectMark; w = 1.0, h = 0.3, color = :royalblue) +
+    visual(Makie.Text, 0.0, 0.55; text = "target", fontsize = 14)
 )
 
 badge
 #-
 #
-# Using `anchor`, `above`, and `beside`, you can build a diagram whose parts are placed relative to each other, and then move the whole of it. Here a bar 10 °C tall, with its label above it, stands below the curves as a scale bar:
+# `anchor`, `above` and `beside` place shapes next to each other, and `boundingbox` gives the rectangle around one. Here a bar 10 °C tall, with its label above it, stands below the curves as a scale bar:
 #
 #-
-bar = anchor(RectMark(w = 0.15, h = 10.0), :bottom)
-scale_bar = above(TextMark("10 °C"; fontsize = 12), bar; spacing = 0.5)
+bar = anchor(visual(RectMark; w = 0.15, h = 10.0), :bottom)
+scale_bar = above(visual(Makie.Text, 0, 0; text = "10 °C", fontsize = 12), bar; spacing = 0.5)
 
 scatter_layer = data(weather) * mapping(:month, :temperature; color = binned(:city)) * visual(Scatter)
 scatter_layer + T(6.5, -3.0) * scale_bar
 #-
 #
-# You can also add a mark directly onto any plot with `plt + badge`, or map a function `(x, y, ...) -> mark` over the rows of a layer with `visual(f)`:
+# A mark of your own is a struct and a method of `Grafico.visual` that returns its shapes. Its fields are fixed in `visual` or mapped from columns, as the arguments of a plot type are, and a mark without the fields `x` and `y` sits at the positions of its row. Here each row draws an arrow turned by the wind:
 #
 #-
-glyphs = data(weather) * mapping(:month, :temperature, :wind; color = binned(:city)) *
-    visual((month, temperature, wind) -> T(month, temperature) * R(wind) * ArrowMark((0, 0), (24px, 0)))
+struct Wind
+    angle::Float64
+end
+Grafico.visual(w::Wind) = R(w.angle) * visual(Arrows2D, 0, 0, pixels(24), 0)
+
+glyphs = data(weather) * mapping(:month, :temperature; angle = :wind, color = binned(:city)) * visual(Wind)
 
 glyphs
 #-
 #
-# ### Units inside a plot
+# ### Units
 #
-# A mark can also be a line of `@plot`. It is then drawn once, in the panel, and takes neither the data nor the mapping of the header. A number of a mark is a value on the axis. Inside a plot, a number can also carry a unit, written right after it: `0.85rel` is 85 % of the panel, from its left or bottom edge, and `14px` is 14 pixels, the unit of `fontsize`. For a variable, write `w * rel` or `w * px`.
+# A number in a shape is a value on the axis. Three functions give other units: `pixels(14)` is 14 pixels, the unit of `fontsize`; `relative(0.85)` is 85 % of the panel, from its left or bottom edge; and `scaled(2.5)` is a place in the space of the scale of the axis, such as halfway between the second and the third category. A shape can also be a line of `@plot`: it is then drawn once, in the panel, and takes neither the data nor the mapping of the header.
 #
 #-
 time = collect(0.0:0.25:6.0)
 df = (; time, signal = 1.6 .* exp.(-(time .- 4.2) .^ 2) .+ 0.2, angle = 0.25 .* time)
 
-scalebar = Segment((0, 0), (1, 0); linewidth = 3) + T(0.5, 0) * T(0, 4px) * TextMark("1 s"; align = (:center, :bottom))
+scalebar = visual(Lines, [0, 1], [0, 0]; linewidth = 3) +
+    T(0.5, 0) * T(0, pixels(4)) * visual(Makie.Text, 0, 0; text = "1 s", align = (:center, :bottom))
+
+struct Tick
+    angle::Float64
+end
+Grafico.visual(t::Tick) = R(t.angle) * visual(Lines, [0, pixels(14)], [0, 0])
 
 marked = @plot data(df) * mapping(:time, :signal) begin
     visual(Lines)
-    T(4.2, 1.6) * TextMark("peak")                       # at a point of the data
-    T(0.85rel, 0.06rel) * scalebar                       # in the corner of the panel, 1 s long
-    mapping(:time, :signal, :angle) *
-        visual((x, y, θ) -> T(x, y) * R(θ) * Segment((0, 0), (14px, 0)))   # 14 px long, once per row
-    VSpanMark(3, 5)                                      # from x = 3 to 5, over the whole height
-    VSpanMark(0rel, 1)                                   # from the left edge of the panel to x = 1
+    T(4.2, 1.6) * visual(Makie.Text, 0, 0; text = "peak")   # at a point of the data
+    T(relative(0.75), relative(0.06)) * scalebar             # in the corner of the panel, 1 s long
+    mapping(angle = :angle) * visual(Tick)                  # 14 pixels long, once for each row
+    visual(VSpan, 3, 5; color = (:gray50, 0.2))             # from x = 3 to 5, over the whole height
 end
 
 marked
 #-
 #
-# Grafico computes the points of these marks again whenever the limits or the size of the panel change, so the scale bar stays in its corner when you zoom. Within it, the bar keeps its length of 1 on the axis, and the label stays 4 px above its middle: a `T` that comes later, on the right, moves from the place set by the `T` on its left. Besides `VSpanMark`, the shapes `HSpanMark`, `VLineMark` and `HLineMark` span the whole panel, as Makie's `vspan!`, `hspan!`, `vlines!` and `hlines!` do.
+# Grafico computes the points of a shape with units again whenever the limits or the size of the panel change, so the scale bar stays in its corner when you zoom. Within it, the bar keeps its length of 1 on the axis, and the label stays 4 pixels above its middle: a `T` that comes later, on the right, moves from the place set by the `T` on its left. The limits of the axes include a coordinate of a shape only when it is a value on the axis, so the scale bar never widens them.
 #
-# The limits of the axes include a coordinate of a mark only when it is a value on the axis. So the scale bar and the band from the left edge never widen the limits.
 #
 # ## Composing multi-panel figures
 #
-# Any two plots (or graphic marks) combine side by side with `a | b` (`hcat`), top to bottom with `a / b` (`vcat`), or in a grid with `[a b; c d]`:
+# Any two plots (or shapes) combine side by side with `a | b` (`hcat`), top to bottom with `a / b` (`vcat`), or in a grid with `[a b; c d]`:
 #
 #-
 left_panel  = data(weather) * mapping(:month, :temperature; color = binned(:city)) * visual(Lines)
@@ -297,7 +295,7 @@ plot = @plot data(weather) * mapping(:month, :temperature) begin
     visual(Scatter)
 end
 plot = Grafico.set_visual(plot, 1, :color, :red)
-plot = Grafico.add_line(plot, T(7, 25) * TextMark("summer"))
+plot = Grafico.add_line(plot, T(7, 25) * visual(Makie.Text, 0, 0; text = "summer"))
 plot = Grafico.set_legend(plot, :position, :top)
 print(repr(plot))
 #-
@@ -307,8 +305,8 @@ print(repr(plot))
 # outside a `@plot` block has no code, and prints as a comment that says what it is, such as
 # `data(#= table with columns month, temperature, city =#)`. Also, `Grafico.graphic(fig)` gives the `Observable` of the plot drawn by a figure:
 # setting it to an edited plot draws the new plot in the same figure, and the editor panel of the
-# WgpuMakie viewer works this way. For a mark, `Grafico.mark_handles(mark)` lists the points that an
-# editor drags and `Grafico.move_mark(mark, handle, x, y)` moves one of them.
+# WgpuMakie viewer works this way. For a shape, `Grafico.mark_handles(shape)` lists the points that an
+# editor drags and `Grafico.move_mark(shape, handle, x, y)` moves one of them.
 #
 # ## Complete charts in graphic compositions
 #
@@ -350,7 +348,7 @@ animation(fig, story, "inset.gif") #hide
 #
 # The current chart placement backend supports positive rectangular translation and
 # resizing of 2D layouts. It reports an error for whole-chart rotation, reflection,
-# or 3D layout placement. Primitive marks retain their affine transforms.
+# or 3D layout placement. Shapes keep their transformations.
 #
 # ## Observable inputs and panel composition
 #
@@ -558,10 +556,10 @@ end
 # pages, and `draw`. AlgebraOfGraphics is published under the MIT license, and its copyright notice
 # is in [LICENSE.AlgebraOfGraphics](LICENSE.AlgebraOfGraphics).
 #
-# The graphic marks follow the diagram algebra of [Vizagrams.jl](https://github.com/davibarreira/Vizagrams.jl),
-# by Davi Sales Barreira. From it come the transforms `T`, `U` and `R` that act on a mark by
-# multiplication from the left, a style multiplied onto a mark in the same way, `+` to draw one mark
-# over another, the bounding box of a mark, and the placement of one mark beside or above another.
+# Shapes and marks follow the diagram algebra of [Vizagrams.jl](https://github.com/davibarreira/Vizagrams.jl),
+# by Davi Sales Barreira. From it come the transforms `T`, `U` and `R` that act on a shape by
+# multiplication from the left, `+` to draw one shape over another, the bounding box of a shape, the
+# placement of one shape beside or above another, and marks as structs drawn by a function.
 # Vizagrams also places whole plots inside diagrams, as `T` and `U` place a complete chart in
 # Grafico.
 #

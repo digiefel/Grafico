@@ -1,5 +1,5 @@
-# Marks of the user: a struct whose fields are filled from the mapping, drawn by a method of
-# `visual` that returns layers, as any plot.
+# Marks: a struct whose fields are fixed in `visual` or filled from the mapping, drawn by a method
+# of `visual` that returns shapes.
 
 # The mapped values of a mark, which `visual(::Mark)` turns into the layers that draw it.
 Makie.@recipe_internal MarkPlot (rows,) begin
@@ -27,15 +27,22 @@ end
 """
     visual(Mark; fields...)
 
-Draw a mark of the type `Mark`, a struct of yours, as a plot type: `mapping(:lon, :lat; color =
-:depth) * visual(BeachBall)`. The positions of the mapping fill the first fields of the struct, in
-order, the named roles fill the fields of the same name, and `fields` gives fixed values. Roles named
-as Makie attributes (`color`, `markersize`, `linewidth`, `linestyle`, `marker`) go through their
-scales first, so `color` holds a colour. A method `visual(mark::Mark)` returns the layers that draw
-one mark, such as `visual(Poly, shape; color = mark.color)`.
+Draw a *mark*, a struct such as [`CircleMark`](@ref) or one of yours, as a plot type draws:
+`mapping(:lon, :lat; r = :magnitude) * visual(CircleMark; color = :tomato)`. Each field of the
+struct is fixed here or mapped from a column, as an argument of a plot type is. The positions of the
+mapping fill the fields `x` and `y`; a mark without them is placed at the positions of its row. A
+setting that is no field, such as `color`, goes to the shapes that draw the mark, where they leave
+it unset. Roles named as Makie attributes (`color`, `markersize`, `linewidth`, `linestyle`,
+`marker`) go through their scales first, so `color` holds a colour.
 
-A field declared as a vector, such as `x::Vector`, takes the values of all the rows of a group, as
-`Lines` does; otherwise the mark is drawn once for each row, as `Scatter` draws a marker for each.
+A method `Grafico.visual(mark::Mark)` returns the shapes that draw one mark around the origin, such
+as `visual(Poly, points; color = :white) + visual(CircleMark; r = mark.size)`. With all its fields
+fixed, `visual(Mark; fields...)` is itself such a shape, at `x = 0` and `y = 0` when it has those
+fields, and `T`, `U` and `R` move it.
+
+A first field declared as a vector, such as `points::Vector`, takes the values of all the rows of a
+group, as `Lines` does; otherwise the mark is drawn once for each row, as `Scatter` draws a marker
+for each.
 """
 visual(mark::Type; fields...) = transformation(MarkVisual(mark, NamedTuple(fields)))
 
@@ -95,72 +102,126 @@ _group_value(value, rows) = fill(value, rows)
 _single(value::AbstractVector) = first(value)
 _single(value) = value
 
-# The marks of the rows `rows`: one for each row, or one for the group when the first field of the
-# struct is a vector. In a mark of a group, a field declared as a vector holds the values of all the
-# rows, and any other field the value of the first row, as a colour of the group does.
+# The value of each field of `M` for one mark: from the positions `row` for the fields `x` and `y`,
+# else from `fields`. A shape with all its fields fixed sits at the origin, `x = 0` and `y = 0`.
+function _mark_values(M::Type, row::Tuple, fields::NamedTuple, value)
+    positions = Dict(zip((:x, :y, :z), row))
+    return map(fieldnames(M)) do name
+        haskey(positions, name) && return positions[name]
+        haskey(fields, name) && return value(fields[name])
+        name in (:x, :y) && return 0.0
+        throw(ArgumentError("The mark `$M` has a field `$name`, which neither the mapping nor `visual` gives."))
+    end
+end
+
+# A mark whose struct has no field `x` and `y` is placed by the positions of its row.
+_placed_by_row(M::Type, row::Tuple) = isempty(row) || :x in fieldnames(M) ? MarkTransform() : T(row[1], row[2])
+
+# The settings of `fields` that are no field of `M`, such as a colour: the attributes of its shapes.
+_mark_attributes(M::Type, fields::NamedTuple, value) =
+    (; (k => value(v) for (k, v) in pairs(fields) if !(k in fieldnames(M)))...)
+
+# The shape of the visual of a mark, which may be a shape, a layer or layers that fix all their
+# arguments.
+_as_shape(m::AbstractMark) = m
+_as_shape(layer::Layer) = _as_shape(fixed_shape(layer))
+_as_shape(::Nothing) = throw(ArgumentError("A mark draws visuals with all their arguments fixed, such as `visual(Lines, xs, ys)`."))
+_as_shape(layers::Layers) = CompositeMark(AbstractMark[_as_shape(layer) for layer in layers.layers])
+
+# The shapes of the marks of the rows `rows`: one for each row, or one for the group when the first
+# field of the struct is a vector. In a mark of a group, a field declared as a vector holds the
+# values of all the rows, and any other field the value of the first row, as a colour of the group
+# does.
 function _marks(M::Type, rows, fields::NamedTuple)
     names = fieldnames(M)
     n = length(rows)
-    positions = isempty(rows) ? 0 : length(first(rows))
-    positional(i, row) = row[i]
     if !isempty(names) && fieldtype(M, first(names)) <: AbstractVector
-        values = map(enumerate(names)) do (i, name)
-            value = i <= positions ? [r[i] for r in rows] : _field(M, fields, name)
-            fieldtype(M, name) <: AbstractVector ? _group_value(value, n) : _single(value)
-        end
-        return [M(values...)]
+        columns = isempty(rows) ? () : Tuple([r[i] for r in rows] for i in eachindex(first(rows)))
+        values = _mark_values(M, columns, fields, v -> v)
+        values = map((name, v) -> fieldtype(M, name) <: AbstractVector ? _group_value(v, n) : _single(v), names, values)
+        return AbstractMark[with_defaults(_as_shape(visual(M(values...))), _mark_attributes(M, fields, _single))]
     end
-    return map(1:n) do row
-        values = map(enumerate(names)) do (i, name)
-            i <= positions ? rows[row][i] : _row_value(_field(M, fields, name), row)
-        end
-        M(values...)
-    end
+    return AbstractMark[_mark_shape(M, rows[i], fields, v -> _row_value(v, i)) for i in 1:n]
 end
 
-function _field(M, fields, name)
-    haskey(fields, name) && return fields[name]
-    throw(ArgumentError("The mark `$M` has a field `$name`, which neither the mapping nor `visual` gives."))
-end
+# The shape of one mark, with `value` taking the value of a field for this mark out of `fields`.
+_mark_shape(M::Type, row::Tuple, fields::NamedTuple, value) =
+    _placed_by_row(M, row) * with_defaults(_as_shape(visual(M(_mark_values(M, row, fields, value)...))), _mark_attributes(M, fields, value))
 
-# The Makie plots of the layers that draw one mark.
-function _mark_plotspecs(layers)
-    grid = spec(layers)
-    axis = only(child for (_, child) in grid.content if child isa Makie.BlockSpec)
-    return axis.plots
+function Makie.plot!(p::MarkPlot)
+    specs = Makie.lift(p, p.rows, p.mark, p.fields) do rows, M, fields
+        return reduce(vcat, (mark_plotspecs(m) for m in _marks(M, rows, _named(fields))); init = Makie.PlotSpec[])
+    end
+    Makie.plotlist!(p, specs)
+    return p
 end
 
 # Makie keeps a named tuple attribute as `Attributes`.
 _named(fields::NamedTuple) = fields
 _named(fields::Makie.Attributes) = (; (Symbol(k) => Makie.to_value(v) for (k, v) in fields)...)
 
-function Makie.plot!(p::MarkPlot)
-    specs = Makie.lift(p, p.rows, p.mark, p.fields) do rows, M, fields
-        marks = _marks(M, rows, _named(fields))
-        return reduce(vcat, (_mark_plotspecs(visual(mark)) for mark in marks); init = Makie.PlotSpec[])
-    end
-    Makie.plotlist!(p, specs)
-    return p
-end
+# A mark with all its fields fixed in `visual` is a shape, which `T`, `U` and `R` move.
+_fixes_all(m::MarkVisual, ::Layer) = all(name -> name in (:x, :y) || haskey(m.constants, name), fieldnames(m.mark))
+_at_origin(::MarkVisual, layer::Layer) =
+    layer.data === nothing && fixes_all(layer) ? Layer(layer.transformation, nothing, Any[[0.0], [0.0]], layer.named, false) : nothing
+_fixed_shape(m::MarkVisual, ::Layer) = _mark_shape(m.mark, (), m.constants, identity)
 
 # A mark appears in a legend as a circle with the colour and size of its roles.
 legend_elements(T::Type{MarkPlot}, attributes, scale_args::MixedArguments) =
     [MarkerElement(color = _get(T, scale_args, attributes, :color, :black), marker = :circle,
         markersize = _get(T, scale_args, attributes, :markersize, 12))]
 
-"""
-    circle(x, y, r; n = 64)
-
-The corners of a circle of radius `r` around `(x, y)`, for `visual(Poly, ...)` or
-`visual(Lines, ...)`: `n` points on the circle, the first one again at the end. `r` can carry the
-unit `px`, as in `circle(x, y, 8px)`, for a circle of 8 pixels at the data point `(x, y)`.
-"""
-circle(x, y, r; n::Int = 64) = [(x + r * cos(t), y + r * sin(t)) for t in range(0, 2π; length = n + 1)]
+## Marks of Grafico
 
 """
-    rectangle(x, y, w, h)
+    CircleMark(x, y, r)
 
-The four corners of a rectangle with its lower left corner at `(x, y)`, `w` wide and `h` high, for
-`visual(Poly, ...)`. Each number can carry a unit, `px` or `rel`.
+A disk of radius `r` around `(x, y)`: `visual(CircleMark; r = 1, color = :tomato)` is a shape,
+and `mapping(:lon, :lat; r = :size) * visual(CircleMark)` draws one for each row. `r` is a length on
+the x axis, or in [`pixels`](@ref).
 """
-rectangle(x, y, w, h) = [(x, y), (x + w, y), (x + w, y + h), (x, y + h)]
+struct CircleMark
+    x::Any
+    y::Any
+    r::Any
+end
+visual(c::CircleMark) = visual(Poly, _arc(c.x, c.y, c.r, 0, 2π)[1:end-1])
+
+"""
+    RectMark(x, y, w, h)
+
+A rectangle `w` wide and `h` high, centred on `(x, y)`: `visual(RectMark; w = 2, h = 1)`.
+"""
+struct RectMark
+    x::Any
+    y::Any
+    w::Any
+    h::Any
+end
+visual(r::RectMark) = visual(Poly, [(r.x - r.w / 2, r.y - r.h / 2), (r.x + r.w / 2, r.y - r.h / 2),
+                                    (r.x + r.w / 2, r.y + r.h / 2), (r.x - r.w / 2, r.y + r.h / 2)])
+
+"""
+    SectorMark(x, y, r, from, to)
+
+A slice of a disk of radius `r` around `(x, y)`, from the angle `from` to the angle `to`, in
+radians counter-clockwise from the x axis, as a slice of a pie chart or of a rose diagram:
+`visual(SectorMark; r = 1, from = 0, to = π / 3)`.
+"""
+struct SectorMark
+    x::Any
+    y::Any
+    r::Any
+    from::Any
+    to::Any
+end
+visual(s::SectorMark) = visual(Poly, [(s.x, s.y); _arc(s.x, s.y, s.r, s.from, s.to)])
+
+# The points of the arc of radius `r` around `(x, y)` from the angle `from` to `to`, one for each
+# degree or more.
+_arc(x, y, r, from, to) =
+    [(x + r * cos(t), y + r * sin(t)) for t in range(from, to; length = max(2, ceil(Int, abs(to - from) / 2π * 64) + 1))]
+
+# A mark sits at the positions of its row, on the axes, as a point of `Scatter` does.
+positional_channels(::Type{<:MarkPlot}, args::Normal...) = pointlike_positionals(length(args))
+signatures(::Type{<:MarkPlot}) = POINT_SIGNATURES

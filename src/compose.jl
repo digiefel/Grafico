@@ -195,7 +195,7 @@ const DisplayedPlot = Union{Graphic, ComposedFigure, Layer, Layers, AbstractMark
 
 draws_alone(plot::Graphic) = !takes_input(plot)
 draws_alone(plot::ComposedFigure) = all(((_, child),) -> child === nothing || draws_alone(child), plot.cells)
-draws_alone(layer::Layer) = layer.data !== nothing && !isempty(layer.positional)
+draws_alone(layer::Layer) = layer.data !== nothing && !isempty(layer.positional) || fixes_all(layer)
 draws_alone(layers::Layers) = !isempty(layers.layers) && all(draws_alone, layers.layers)
 draws_alone(::AbstractMark) = true
 draws_alone(_) = true

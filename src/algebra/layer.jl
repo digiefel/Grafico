@@ -168,6 +168,9 @@ names of a form of the plot type in order, so `mapping(:a, :b)` is `mapping(x = 
 layer gives twice, by place and by name, or mapped and fixed in `visual`, is an error.
 """
 function place_arguments(layer::Layer)
+    ## A mark with all its fields fixed sits at the origin.
+    origin = _at_origin(layer.transformation, layer)
+    origin === nothing || return origin
     ## An `apply` computes on the positions of the rows, x, y and z; the visual after it draws the
     ## result, whose arguments are placed when it is drawn.
     computes = any(step -> step isa Apply, steps(layer.transformation))
@@ -227,6 +230,8 @@ function place_arguments(layer::Layer)
     rest = NamedArguments(Symbol[k for k in keys(layer.named) if !(k in names)], Any[v for (k, v) in pairs(layer.named) if !(k in names)])
     return _placed(layer, plottype, positional, rest, plottype === nothing ? (;) : form_attributes(plottype, form_chosen))
 end
+
+_at_origin(_, ::Layer) = nothing
 
 # The layer with x, y and z by name in the first three places, for an `apply` to compute on. A
 # place that nothing fills stays empty, `nothing`.

@@ -1095,6 +1095,9 @@ end
 # shape of its own.
 function fixes_all(layer::Layer)
     isempty(layer.positional) && isempty(layer.named) || return false
+    return _fixes_all(layer.transformation, layer)
+end
+function _fixes_all(_, layer::Layer)
     plottype = drawn_plottype(layer)
     plottype === nothing && return false
     visuals = filter(step -> step isa Visual, steps(layer.transformation))

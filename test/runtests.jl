@@ -244,15 +244,15 @@ end
 
 @testset "Marks with units drawn per row have a legend" begin
     rows = (x = [1.0, 2.0], y = [1.0, 2.0], group = ["a", "b"])
-    fig = figure(data(rows) * mapping(:x, :y; color = binned(:group)) * visual((x, y) -> T(x, y) * ArrowMark((0, 0), (20px, 0))))
+    fig = figure(data(rows) * mapping(:x, :y; color = binned(:group)) * visual(CircleMark; r = Grafico.pixels(10)))
     legend = only(filter(block -> block isa Legend, fig.content))
     @test length(only(legend.entrygroups[])[2]) == 2
 end
 
 @testset "Marks drawn per row take colours from a continuous scale" begin
     rows = (x = [1.0, 2.0], y = [1.0, 2.0], v = [0.0, 1.0])
-    fig = figure(data(rows) * mapping(:x, :y; color = :v) * visual((x, y) -> T(x, y) * ArrowMark((0, 0), (20px, 0))))
-    colours = [only(mark.color[]) for mark in plots_of(fig, Grafico.PlacedMark)]
+    fig = figure(data(rows) * mapping(:x, :y; color = :v) * visual(CircleMark; r = Grafico.pixels(10)))
+    colours = [only(mark.plots).color[] for mark in plots_of(fig, Grafico.PlacedMark)]
     @test length(colours) == 2 && colours[1] != colours[2]
     @test count(block -> block isa Colorbar, fig.content) == 1
 end
@@ -333,6 +333,7 @@ include("test_annotations.jl")
 include("test_apply.jl")
 include("test_arguments.jl")
 include("test_bins.jl")
+include("test_shapes.jl")
 
 @testset "A plot takes its items from data(items) and displays as its figure" begin
     items = (plant = ["basil", "mint"], data = (day = [[0, 7], [0, 7]], height = [[2.0, 5.5], [3.0, 7.0]]))

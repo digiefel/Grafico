@@ -18,7 +18,7 @@ end
 _identity_placement(::Any) = false
 _identity_placement(t::MarkTransform) =
     t.a == t.d == 1 && iszero(t.b) && iszero(t.c) &&
-    iszero(t.tx) && iszero(t.ty) && isempty(t.style)
+    iszero(t.tx) && iszero(t.ty)
 _compose_placement(a, b) = _identity_placement(a) ? b :
     _identity_placement(b) ? a : _lift_call(*, a, b)
 
@@ -183,8 +183,7 @@ figure(overlay::_PlotOverlay, args...; figure_kw=(;), options...) =
 function _motion_mix(a::MarkTransform, b::MarkTransform, u)
     MarkTransform(_motion_mix(a.a, b.a, u), _motion_mix(a.b, b.b, u),
         _motion_mix(a.tx, b.tx, u), _motion_mix(a.c, b.c, u),
-        _motion_mix(a.d, b.d, u), _motion_mix(a.ty, b.ty, u),
-        _motion_mix(a.style, b.style, u))
+        _motion_mix(a.d, b.d, u), _motion_mix(a.ty, b.ty, u))
 end
 
 _motion_mix(a::Measure, b::Measure, u) =
