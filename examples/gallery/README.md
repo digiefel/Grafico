@@ -467,8 +467,8 @@ paint(i) = abs(noise(11i)) < 0.62 ? "white" : ("#d40920", "#1356a2", "#f7d842", 
 canvas = [(piece = piece, paint = paint(i)) for (i, piece) in enumerate(split_canvas(Rect2f(0, 0, 1, 1), 7))]
 
 @plot data(canvas) * mapping(:piece; color = :paint => verbatim) begin
-    visual(Poly; strokecolor = :black, strokewidth = 9)
-    Theme(size = (600, 600), Axis = blank)
+    visual(Poly; strokecolor = :black, strokewidth = 12)
+    Theme(size = (800, 800), Axis = blank)
 end
 ````
 ![](images/README-52.png)
@@ -478,7 +478,9 @@ end
 [PeriodicTable.jl](https://github.com/JuliaPhysics/PeriodicTable.jl) holds the elements. Each
 element gets a cell, a square in data units at its place in the table, with row 1 at the top, so
 its row counts down. A second line writes the symbol at the same place. `color = nothing` removes
-the colour role from that line, so the text takes the white of its `visual`.
+the colour role from that line, so the text takes the white of its `visual`. The text sets
+`rotation = 0` because the bar chart below turns its text: a morph moves between two plots only
+when they set the same attributes.
 
 ````julia
 using PeriodicTable
@@ -492,7 +494,7 @@ cells = [(symbol = e.symbol, family = family(e.category), x = e.xpos, y = -e.ypo
 table = @plot data(cells) * mapping(color = :family) begin
     mapping(:piece) * visual(Poly)
     mapping(:x, :y; text = :symbol, color = nothing) *
-        visual(Makie.Text; align = (:center, :center), color = RGBf(1, 1, 1), fontsize = 14, font = :bold)
+        visual(Makie.Text; align = (:center, :center), color = RGBf(1, 1, 1), fontsize = 14, font = :bold, rotation = 0)
     scales(color = (; palette = :tab10))
     Theme(size = (1000, 520), Axis = blank)
 end
@@ -501,7 +503,8 @@ end
 
 The same two lines draw a bar chart when each cell becomes a bar: at the atomic number, as high as
 the melting point in kelvin. `to(fig => bars)` turns the figure of the table into the bar chart: each
-cell moves and stretches into its bar, and each symbol flies to the top of its bar. The peaks are
+cell moves and stretches into its bar, each symbol flies to the top of its bar, and `to(fig =>
+table)` brings them back, so the animation loops. The peaks are
 carbon and tungsten, and the melting points rise and fall once in each row of the table.
 
 ````julia
@@ -511,13 +514,13 @@ melting = [(symbol = e.symbol, family = family(e.category), x = e.number, y = e.
 bars = @plot data(melting) * mapping(color = :family) begin
     mapping(:piece) * visual(Poly)
     mapping(:x, :y; text = :symbol, color = nothing) *
-        visual(Makie.Text; align = (:center, :center), color = RGBf(0, 0, 0), fontsize = 8, font = :bold, rotation = π / 2)
+        visual(Makie.Text; align = (:center, :center), color = RGBf(0, 0, 0), fontsize = 9, font = :bold, rotation = π / 2)
     scales(color = (; palette = :tab10))
     Theme(size = (1000, 520), Axis = blank)
 end
 
 fig = figure(table)
-playback = Grafico.plan(sequence(hold(1), to(fig => bars; duration = 3), hold(2)))
+playback = Grafico.plan(sequence(hold(2), to(fig => bars; duration = 2.5), hold(3), to(fig => table; duration = 2.5)))
 ````
 
 ![The cells of the periodic table fly into a bar chart of melting points](images/periodic.gif)
@@ -595,6 +598,50 @@ data(lorenz(20_000)) * mapping(:x, :y, :z; color = :time) * visual(Lines; linewi
 ````
 ![](images/README-63.png)
 
+## Electromagnetism: the field of two charges
+
+A *mark* is a shape that Grafico draws as it is written, such as `CircleMark(r = 0.22)`, a circle
+of radius 0.22 in data units, or `ArrowMark((-8px, 0), (8px, 0))`, an arrow 16 pixels long. `T(x,
+y)` moves a mark by `(x, y)`, `R(angle)` turns it, and `Style(...)` gives it Makie attributes;
+`*` applies them, and `+` puts two marks together. `charge` is such a combination: a circle in
+the charge's colour with its sign on top.
+
+`visual(f)` draws a mark for each row: Grafico calls `f` with the positions of the row, here
+`x`, `y` and the angle of the field, and draws the mark that `f` returns. The other roles, here
+`color`, go through their scales as for any visual, so each arrow takes the colour of the field's
+strength and the plot gets a colour bar. `field` adds up Coulomb's law for both charges.
+`DataAspect()` gives x and y the same scale, so the charges stay round.
+
+````julia
+charges = [(x = -1.0, y = 0.0, q = 1.0), (x = 1.0, y = 0.0, q = -1.0)]
+
+function field(x, y)
+    ex, ey = 0.0, 0.0
+    for c in charges
+        dx, dy = x - c.x, y - c.y
+        r³ = (dx^2 + dy^2)^1.5
+        ex, ey = ex + c.q * dx / r³, ey + c.q * dy / r³
+    end
+    return ex, ey
+end
+
+near(x, y) = any(c -> hypot(x - c.x, y - c.y) < 0.35, charges)
+samples = [(x = x, y = y, angle = atan(field(x, y)[2], field(x, y)[1]), strength = log10(hypot(field(x, y)...)))
+          for x in -3:0.3:3 for y in -2.4:0.3:2.4 if !near(x, y)]
+
+charge(sign, colour) = Style(color = colour, strokecolor = :black, strokewidth = 1) * CircleMark(r = 0.22) +
+    Style(color = :white) * TextMark(sign; fontsize = 22, align = (:center, :center))
+
+@plot data(samples) * mapping(:x, :y, :angle; color = :strength => "log₁₀ |E|") begin
+    visual((x, y, angle) -> T(x, y) * R(angle) * ArrowMark((-8px, 0), (8px, 0)))
+    T(-1, 0) * charge("+", :crimson)
+    T(1, 0) * charge("−", :royalblue)
+    coord(aspect = DataAspect())
+    Theme(size = (700, 560))
+end
+````
+![](images/README-65.png)
+
 ## Pharmacology: a dose–response curve on log and logit axes
 
 The share of cells that survive a drug falls as an S-shaped curve of the dose. With the dose on a
@@ -614,5 +661,5 @@ data(doses) * mapping(:dose => "Dose (µM)", :survival => "Surviving share"; col
     coord(x = (; scale = log10), y = (; scale = Makie.logit)) *
     scales(y = (; ticks = [0.01, 0.05, 0.2, 0.5, 0.8, 0.95, 0.99]))
 ````
-![](images/README-65.png)
+![](images/README-67.png)
 
