@@ -550,10 +550,10 @@ data((; point = clifford(2_000_000))) * mapping(:point) * visual(Makie.DataShade
 #
 # Three positions place each row in three dimensions, and the plot gets a 3D axis. The Lorenz
 # equations model air rolling in a heated layer; `lorenz` steps them forward in small steps of time.
-# The colour is the speed of the state, so the line glows where it swings fast around a wing and
-# dims where it slows down to choose the next one. Two more lines draw the shadow of the path on
-# the floor, at `z = 0`, and on the back wall, at `y = 32`. The theme hides the panels of the 3D
-# axis.
+# The colour is the speed of the state: the path is fast where it swings around a wing and slow
+# where it nears the middle and chooses the next one. Two more lines draw the shadow of the path on
+# the floor, at `z = 0`, and on the back wall, at `y = 32`. `speedcolours` is the colour map
+# `plasma` without its lightest part, which would vanish on white.
 #
 #-
 function lorenz(n; step = 0.003)
@@ -566,44 +566,42 @@ function lorenz(n; step = 0.003)
 end
 
 states = lorenz(30_000)
-shadow = (; color = (:white, 0.07), linewidth = 0.5)
+speedcolours = cgrad(:plasma)[range(0, 0.85; length = 64)]
+shadow = (; color = (:black, 0.08), linewidth = 0.5)
 
 attractor = @plot data(states) begin
-    mapping(:x, :y, :z; color = :speed) * visual(Lines; linewidth = 0.7)
+    mapping(:x, :y, :z; color = :speed => "Speed") * visual(Lines; linewidth = 0.6, alpha = 0.35)
     mapping(:x, :y, :z => (z -> 0.0)) * visual(Lines; shadow...)
     mapping(:x, :y => (y -> 32.0), :z) * visual(Lines; shadow...)
-    scales(color = (; colormap = :plasma))
-    colorbar(show = false)
+    scales(color = (; colormap = speedcolours))
+    Theme(size = (640, 520), Axis3 = (; azimuth = 1.62π, elevation = 0.08π))
 end
-attractor = attractor * dark(size = (520, 450), Axis3 = (; elevation = 0.1π, xypanelvisible = false,
-    xzpanelvisible = false, yzpanelvisible = false, xgridcolor = (:white, 0.06), ygridcolor = (:white, 0.06),
-    zgridcolor = (:white, 0.06), xspinesvisible = false, yspinesvisible = false, zspinesvisible = false))
 nothing #hide
 #-
 #
 # `figure` returns a Makie figure, so Makie code can animate it. `moment` is the step of time that
-# a frame shows. A dot and a tail of the last 300 steps follow the state, and the camera turns once
-# around the attractor, by changing the azimuth of the axis, during the 12 seconds of the animation. The dot moves 30 steps of
-# time in each frame.
+# a frame shows, and the dot moves 30 steps in each frame. The dot and a tail of the last 300 steps
+# follow the state, coloured like the path where they are: `colorrange` gives them the same range of
+# speeds as the colour scale of the plot.
 #
 #-
 fig = figure(attractor)
 axis = only(filter(block -> block isa Axis3, fig.content))
 path = [Point3f(s.x, s.y, s.z) for s in states]
+speeds = [s.speed for s in states]
+around = (colormap = speedcolours, colorrange = extrema(speeds))
 moment = Observable(301)
-fade = [RGBAf(1, 0.9, 0.7, (i / 300)^2) for i in 1:300]
-lines!(axis, @lift(path[$moment-299:$moment]); color = fade, linewidth = 2)
-scatter!(axis, @lift([path[$moment]]); color = (:white, 0.25), markersize = 22)
-scatter!(axis, @lift([path[$moment]]); color = :white, markersize = 8)
+lines!(axis, @lift(path[$moment-299:$moment]); color = @lift(speeds[$moment-299:$moment]), around..., linewidth = 4)
+scatter!(axis, @lift([path[$moment]]); color = @lift([speeds[$moment]]), around..., markersize = 18,
+    strokecolor = :white, strokewidth = 2)
 
 file = "lorenz.gif"
 file = joinpath(images, file) #hide
 record(fig, file, 1:240; framerate = 20) do frame
     moment[] = 301 + (frame - 1) * 30
-    axis.azimuth[] = 0.25π + 2π * frame / 240
 end
 nothing #hide
-# ![A glowing dot follows the Lorenz attractor while the camera turns around it](images/lorenz.gif)
+# ![A dot follows the Lorenz attractor, coloured by its speed](images/lorenz.gif)
 #-
 #
 # ## Electromagnetism: the field of three charges
