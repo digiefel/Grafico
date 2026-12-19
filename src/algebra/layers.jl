@@ -813,6 +813,9 @@ function nonsingular_limits(r)
     end
 end
 
+# An argument without a channel reaches the plot type as it is.
+full_rescale(data, ::Type{PlaceholderChannel}, ::ContinuousScale) = data
+
 function full_rescale(data, channel::Type{ColorChannel}, scale::ContinuousScale)
     props = scale.props.channelprops::ColorContinuousProps
     colormap = Makie.to_colormap(@something(props.colormap, default_colormap()))

@@ -1075,17 +1075,35 @@ function _apply_figure_theme!(
     return fig
 end
 
-# A line of a plot as a layer of the header: its positions replace the header's, its named roles add
-# to the header's or replace them, and a role set to `nothing` is removed. A line with its own data,
-# such as a fit's result, keeps its own mapping.
+# A line of a plot as a layer of the header: its arguments by place replace the header's, its named
+# roles add to the header's or replace them, and a role set to `nothing` is removed. An argument that
+# the line fixes in `visual` replaces the header's. A line with its own data, such as a fit's result,
+# keeps its own mapping, and so does a line whose `visual` fixes every argument, such as
+# `visual(Lines, [0, 1], [0, 1])`.
 inherit(::Layer, ::Union{Nothing,Bool}) = nothing
 function inherit(header::Layer, line::Layer)
     line.data === nothing || return line
-    positional = isempty(line.positional) ? header.positional : line.positional
-    first(positional, 1) == [nothing] && length(header.positional) >= 1 &&
-        (positional = [header.positional[1]; positional[2:end]])
-    named = filter(!isnothing, merge(header.named, line.named))
-    return Layer(header.transformation ⨟ line.transformation, header.data, positional, named)
+    fixes_all(line) && return line
+    own = isempty(line.positional)
+    positional = own ? header.positional : line.positional
+    fixed = Set(k for step in steps(line.transformation) if step isa Visual for k in keys(step.fixed))
+    named = filter(!isnothing, merge(filterkeys(!in(fixed), header.named), line.named))
+    return Layer(header.transformation ⨟ line.transformation, header.data, positional, named, own && !isempty(positional))
+end
+
+# Whether the visuals of `layer` fix all the arguments of a form of its plot type, so that it draws a
+# shape of its own.
+function fixes_all(layer::Layer)
+    isempty(layer.positional) && isempty(layer.named) || return false
+    plottype = drawn_plottype(layer)
+    plottype === nothing && return false
+    visuals = filter(step -> step isa Visual, steps(layer.transformation))
+    places = sum(v -> length(v.arguments), visuals; init = 0)
+    names = Set(k for v in visuals for k in keys(v.fixed))
+    places + length(names) > 0 || return false
+    forms = signatures(plottype)
+    forms === nothing && return true
+    return any(form -> length(form) == places + length(names) && issubset(names, form[places+1:end]), forms)
 end
 inherit(header::Layer, line::Layers) = Layers([inherit(header, layer) for layer in line.layers])
 inherit(header::Layer, line::Apply) = inherit(header, Layer(; transformation = line))
@@ -1106,6 +1124,7 @@ evaluate_analysis(analysis, columns, _) = analysis(columns)
 # are.
 resolve(::Union{Nothing,Bool}, _, _, _=nothing) = nothing
 function resolve(layer::Layer, items, axes, points=nothing)
+    layer = place_arguments(layer)
     split = split_y_scales(layer, items, axes, points)
     split === nothing || return split
     named = Pair{Symbol,Any}[role => value for (role, value) in pairs(layer.named)]
@@ -1227,29 +1246,18 @@ resolve(layers::Layers, items, axes, points=nothing) = foldl(+, (resolve(layer, 
 
 # A line that reads the columns of a result: `table` holds the columns the line's mapping reads, one
 # row for each row of the result, and the line takes the roles of the result's columns, such as
-# `color`, so that it shares their legend entries. A line with `y` and no `x` takes the x of the
-# result.
+# `color`, so that it shares their legend entries. A line without arguments by place takes those of
+# the result, which its own arguments replace, as with the header of a plot.
 function over_result(result::Result, table, layer)
-    x = isempty(getfield(result, :positional)) ? nothing : first(getfield(result, :positional))
-    with_x(l) = first(l.positional, 1) == [nothing] ? Layer(l.transformation, l.data, [x; l.positional[2:end]], l.named) : l
-    layer = layer isa Layers ? Layers(map(with_x, layer.layers)) : with_x(layer)
+    places = getfield(result, :positional)
+    with_places(l) = isempty(l.positional) && !fixes_all(l) ? Layer(l.transformation, l.data, places, l.named, !isempty(places)) : l
+    layer = layer isa Layers ? Layers(map(with_places, layer.layers)) : with_places(layer)
     return data(merge(getfield(result, :table), table)) * mapping(; getfield(result, :named)...) * layer
 end
 
 # A result without a visual draws its rows as points.
 drawable(result::Result) = result * visual(Scatter)
-# A layer with `y` and no `x`, as in `mapping(; y=:gap) * visual(Hist)`, draws its values against
-# the vertical axis: a plot type with a `direction` setting, such as `Hist`, `BarPlot` or `Density`,
-# turns to it unless a `visual` sets `direction` already, and other plot types draw the values
-# against their index.
-function drawable(layer::Layer)
-    first(layer.positional, 1) == [nothing] && length(layer.positional) == 2 || return layer
-    visuals = filter(step -> step isa Visual, steps(layer.transformation))
-    turns = any(v -> :direction in Makie.attribute_names(v.plottype), visuals) &&
-        !any(v -> haskey(v.attributes, :direction), visuals)
-    layer = Layer(layer.transformation, layer.data, layer.positional[2:2], layer.named)
-    return turns ? layer * visual(; direction=:x) : layer
-end
+drawable(layer::Layer) = place_arguments(layer)
 drawable(layers::Layers) = Layers(map(drawable, layers.layers))
 drawable(layers::YScaleLayers) = reduce(+, [drawable(layer) for (_, layer) in layers.layers])
 drawable(layers) = layers

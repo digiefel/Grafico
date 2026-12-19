@@ -40,13 +40,21 @@ styled = plt *
     Theme(Axis = (; xgridvisible = false))
 #-
 #
-# ### Automatic Makie channels
+# ### Arguments and channels
 #
-# `Grafico` inspects `Makie.attribute_names(PlotType)` to find which visual roles a Makie plot type accepts, such as `color`, `strokecolor`, `marker`, `markersize`, `linestyle`, `linewidth`, `dodge`, `stack`, and `side`. Call `show_channels(PlotType)` in the REPL to see the positional and keyword mappings for any Makie plot type:
+# Every argument of a plot type has a name: `x` and `y` for `Scatter`, or `x`, `lower` and `upper`
+# for `Band`. `mapping(:a, :b)` gives arguments by place, in the order of their names, so it is
+# `mapping(x = :a, y = :b)` for `Scatter`. An argument can also be fixed in `visual`:
+# `visual(Lines, [0, 1], [0, 2])` draws what `lines([0, 1], [0, 2])` draws, and `mapping(y = :height) *
+# visual(Text; x = 102, text = "mean")` writes at x = 102. Giving an argument both in `mapping` and in
+# `visual` is an error.
+#
+# A mapped column reaches the plot through the scale of a *channel*, a kind of visual quantity such
+# as the x position or the colour. `show_channels(PlotType)` lists the arguments of each form of a
+# plot type and the channel of each argument and attribute:
 #
 #-
-show_channels(LineSegments)
-show_channels(Violin)
+show_channels(Band)
 #-
 #
 # ## The `@plot` macro and item paths

@@ -170,10 +170,17 @@ end
     @test sum(shares.share) ≈ 1
 end
 
-@testset "A position by name takes its own place, and a title after a formula replaces its own" begin
-    @test (mapping(:a) * mapping(:b)).positional == [:a, :b]
-    @test (mapping(:a) * mapping(nothing, :b)).positional == [:a, :b]
-    @test (mapping(:a, :b) * mapping(nothing, :c)).positional == [:a, :c]
+@testset "Arguments by place fill the names of a form of the plot type, and a title after a formula replaces its own" begin
+    placed(layer) = Grafico.place_arguments(layer).positional
+    @test placed(mapping(:a) * mapping(:b) * visual(Scatter)) == [:a, :b]
+    @test placed(mapping(:a) * mapping(y = :b) * visual(Scatter)) == [:a, :b]
+    @test placed(mapping(:a) * visual(Scatter)) == [:a]
+    @test placed(mapping(:t; lower = :lo, upper = :hi) * visual(Band)) == [:t, :lo, :hi]
+    @test placed(mapping(:lo, :hi) * visual(HSpan)) == [:lo, :hi]
+    ## The same argument by place and by name, or mapped and fixed, is an error.
+    @test_throws ErrorException placed(mapping(:a, :b) * mapping(y = :c) * visual(Scatter))
+    @test_throws ErrorException placed(mapping(:a, :b) * visual(Makie.Text; x = 1))
+    @test_throws ErrorException placed(mapping(x = :a) * visual(Scatter))
     rows = (answer = ["yes", "maybe"],)
     plot = @plot data(rows) * mapping(:answer, length.(:answer) => :size) begin
         visual(Scatter)

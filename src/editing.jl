@@ -128,7 +128,7 @@ The plot with the attribute `key` of the visual of `line` set to `value`, such a
 `set_visual(plot, 1, :markersize, 12)`. A `value` of `nothing` removes the attribute.
 """
 function set_visual(plot::Graphic, line::Int, key::Symbol, value)
-    changed(v::Visual) = Visual(v.plottype, value === nothing ? filterkeys(!=(key), v.attributes) : set(v.attributes, key => value), v.target)
+    changed(v::Visual) = Visual(v; attributes = value === nothing ? filterkeys(!=(key), v.attributes) : set(v.attributes, key => value))
     return _with_own(layer -> _with_steps(found -> _with_visual(changed, found), layer), plot, line)
 end
 
@@ -138,7 +138,7 @@ end
 The plot with `line` drawn as `plottype`, such as `Lines`, with the attributes of its visual.
 """
 set_plottype(plot::Graphic, line::Int, plottype) =
-    _with_own(layer -> _with_steps(found -> _with_visual(v -> Visual(plottype, v.attributes, v.target), found), layer), plot, line)
+    _with_own(layer -> _with_steps(found -> _with_visual(v -> Visual(v; plottype), found), layer), plot, line)
 
 """
     set_visible(plot::Graphic, line::Int, visible::Bool) -> Graphic
@@ -198,17 +198,15 @@ of `nothing` removes the role.
 function set_mapping(plot::Graphic, line::Union{Nothing,Int,Symbol}, role::Symbol, value)
     function changed(layer::Layer)
         positional, named = copy(layer.positional), copy(layer.named)
-        index = findfirst(==(role), POSITIONAL_ROLES)
-        if index === nothing
-            value === nothing ? (haskey(named, role) && delete!(named, role)) : set!(named, role, value)
-        elseif value === nothing
-            index <= length(positional) && deleteat!(positional, index:length(positional))
-        else
-            while length(positional) < index - 1
-                push!(positional, nothing)
+        ## A position is set by name, so the positions by place become x, y and z by name first.
+        if role in POSITIONAL_ROLES
+            places = length(positional) == 1 ? (:y,) : POSITIONAL_ROLES
+            for (name, place) in zip(places, positional)
+                set!(named, name, place)
             end
-            index <= length(positional) ? (positional[index] = value) : push!(positional, value)
+            empty!(positional)
         end
+        value === nothing ? (haskey(named, role) && delete!(named, role)) : set!(named, role, value)
         return Layer(layer.transformation, layer.data, positional, named)
     end
     return _with_own(changed, plot, line)

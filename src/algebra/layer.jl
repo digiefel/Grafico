@@ -30,7 +30,11 @@ Base.@kwdef struct Layer <: AbstractAlgebraic
     data::Any = nothing
     positional::Arguments = Arguments()
     named::NamedArguments = NamedArguments()
+    ## Whether `positional` comes from the header of a plot, which the line's own arguments replace.
+    inherited::Bool = false
 end
+
+Layer(transformation, data, positional, named) = Layer(transformation, data, positional, named, false)
 
 transformation(f) = Layer(transformation = f)
 
@@ -130,25 +134,110 @@ mapping(args...; kwargs...) = _hasobs((args,(;kwargs...))) ? _lift_call(mapping,
 function Base.:*(l::Layer, l′::Layer)
     transformation = l.transformation ⨟ l′.transformation
     data = isnothing(l′.data) ? l.data : l′.data
-    positional = combined_positions(l.positional, l′.positional)
+    positional = vcat(l.positional, l′.positional)
     ## A role set to `nothing`, as in `mapping(color = nothing)`, removes the role.
     named = merge(l.named, l′.named)
     removed = [k for (k, v) in pairs(l′.named) if v === nothing]
     isempty(removed) || (named = NamedArguments(filter(k -> !(k in removed), collect(keys(named))), [named[k] for k in keys(named) if !(k in removed)]))
-    return Layer(; transformation, data, positional, named)
+    ## Arguments by place stay those of a header only when both layers took theirs from one.
+    inherited = !isempty(positional) && (isempty(l.positional) || l.inherited) && (isempty(l′.positional) || l′.inherited)
+    return Layer(; transformation, data, positional, named, inherited)
 end
 
-# The positions of two layers multiplied together. Positions by place add up, so
-# `mapping(:x) * mapping(:y)` maps x and y. A position by name, such as y in `mapping(y = :count)`,
-# which leaves its earlier places empty, takes its own place: `mapping(:x) * mapping(y = :count)` maps
-# x and y, and `mapping(:x, :y) * mapping(y = :count)` replaces y.
-function combined_positions(first::AbstractVector, second::AbstractVector)
-    (isempty(second) || second[1] !== nothing) && return vcat(first, second)
-    positions = Any[first..., fill(nothing, max(0, length(second) - length(first)))...]
-    for (place, value) in enumerate(second)
-        value === nothing || (positions[place] = value)
+## Arguments by name
+
+# The plot type that a layer draws: that of its last visual that names one, or `nothing`.
+function drawn_plottype(layer::Layer)
+    plottype = nothing
+    for step in steps(layer.transformation)
+        step isa Visual && step.plottype !== Plot{plot} && (plottype = step.plottype)
     end
-    return positions
+    return plottype
+end
+
+# The value of a fixed argument as a mapping takes it: with rows, a value for every row.
+fixed_value(data, value) = data === nothing ? value : direct(value)
+
+"""
+    place_arguments(layer::Layer) -> Layer
+
+The layer with the arguments of its plot type in Makie's order, by place: those mapped by place, by
+name, such as `y` in `mapping(y = :height)`, and those fixed in `visual`. Arguments by place fill the
+names of a form of the plot type in order, so `mapping(:a, :b)` is `mapping(x = :a, y = :b)` for
+`Scatter`. The arguments of a line replace those of the header of its plot. An argument that a
+layer gives twice, by place and by name, or mapped and fixed in `visual`, is an error.
+"""
+function place_arguments(layer::Layer)
+    ## An `apply` computes on the positions of the rows, x, y and z; the visual after it draws the
+    ## result, whose arguments are placed when it is drawn.
+    computes = any(step -> step isa Apply, steps(layer.transformation))
+    plottype = computes ? nothing : drawn_plottype(layer)
+    forms = plottype === nothing ? POINT_SIGNATURES : signatures(plottype)
+    visuals = computes ? Visual[] : filter(step -> step isa Visual, steps(layer.transformation))
+    fixed = foldl(merge, (v.fixed for v in visuals); init = NamedArguments())
+    fixed_places = reduce(vcat, (v.arguments for v in visuals); init = Any[])
+    if forms === nothing
+        isempty(fixed) || error("`$(plottype)` takes its arguments by place, not by name: $(join(keys(fixed), ", "))")
+        isempty(fixed_places) && return layer
+        return _placed(layer, plottype, [layer.positional; Any[fixed_value(layer.data, v) for v in fixed_places]], layer.named, (;))
+    end
+    names = _names(forms)
+    isempty(layer.positional) && isempty(fixed) && isempty(fixed_places) && !any(in(names), keys(layer.named)) && return layer
+    named = Dict{Symbol,Any}(k => v for (k, v) in pairs(layer.named) if k in names)
+    for (k, v) in pairs(fixed)
+        haskey(named, k) && error("The argument $k of `$(plottype)` is both mapped and fixed in `visual`. Give it in one of them.")
+        named[k] = fixed_value(layer.data, v)
+    end
+    places, inherited = layer.positional, layer.inherited
+    if !isempty(fixed_places)
+        isempty(places) || inherited || error("`$(plottype)` takes its arguments by place both from `mapping` and from `visual`. Give them in one of them.")
+        places, inherited = Any[fixed_value(layer.data, v) for v in fixed_places], false
+    end
+    given = keys(named)
+    best, best_used, form_chosen = nothing, -1, nothing
+    for form in forms
+        issubset(given, form) || continue
+        assigned = Dict{Symbol,Any}()
+        valid = true
+        for (i, value) in enumerate(places)
+            if i > length(form)
+                valid = inherited
+                break
+            end
+            if form[i] in given
+                inherited || (valid = false)
+                continue
+            end
+            assigned[form[i]] = value
+        end
+        valid && length(assigned) + length(given) == length(form) || continue
+        used = length(assigned)
+        if used > best_used
+            best, best_used, form_chosen = assigned, used, form
+        end
+        inherited || break
+    end
+    if form_chosen === nothing
+        written = [isempty(places) ? String[] : ["$(length(places)) by place"]; ["$k by name" for k in given]]
+        error("`$(something(plottype, Scatter))` takes the arguments ", join(("(" * join(f, ", ") * ")" for f in forms), ", ", " or "),
+            ", but the layer gives ", isempty(written) ? "none" : join(written, " and "), ".")
+    end
+    positional = Any[haskey(best, name) ? best[name] : named[name] for name in form_chosen]
+    rest = NamedArguments(Symbol[k for k in keys(layer.named) if !(k in names)], Any[v for (k, v) in pairs(layer.named) if !(k in names)])
+    return _placed(layer, plottype, positional, rest, plottype === nothing ? (;) : form_attributes(plottype, form_chosen))
+end
+
+# The layer with `positional` and `named`, its visuals without fixed arguments, and the attributes
+# that its form implies, unless a visual sets them.
+function _placed(layer::Layer, plottype, positional, named, implied::NamedTuple)
+    any(step -> step isa Apply, steps(layer.transformation)) && return Layer(layer.transformation, layer.data, positional, named, false)
+    unfixed(step) = step isa Visual ? Visual(step; arguments = Any[], fixed = NamedArguments()) : step
+    found = map(unfixed, steps(layer.transformation))
+    set = Set(k for step in found if step isa Visual for k in keys(step.attributes))
+    extra = NamedArguments(Symbol[k for k in keys(implied) if !(k in set)], Any[v for (k, v) in pairs(implied) if !(k in set)])
+    isempty(extra) || push!(found, Visual(Plot{plot}, extra, nothing))
+    transformation = foldl(⨟, found; init = identity)
+    return Layer(transformation, layer.data, positional, named, false)
 end
 
 ## Format for layer after processing

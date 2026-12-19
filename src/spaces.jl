@@ -23,13 +23,13 @@ function prepared(layer::Layer)
         named = copy(named)
         named[:weights] = as_given(named[:weights], identity)
     end
-    layer = Layer(layer.transformation, layer.data, layer.positional, named)
+    layer = Layer(layer.transformation, layer.data, layer.positional, named, layer.inherited)
     any(v -> v isa Scaled, values(named)) && return elements_layer(layer)
     pixel_roles = [key => value for (key, value) in pairs(named) if value isa Pixels]
     isempty(pixel_roles) && return layer
     kept = NamedArguments(Symbol[k for (k, v) in pairs(named) if !(v isa Pixels)], Any[v for v in named if !(v isa Pixels)])
     computations = [(key, pixel_source(p.channel)...) for (key, p) in pixel_roles]
-    return Layer(layer.transformation ⨟ Visual(; _grafico_pixels = computations), layer.data, layer.positional, kept)
+    return Layer(layer.transformation ⨟ Visual(; _grafico_pixels = computations), layer.data, layer.positional, kept, layer.inherited)
 end
 prepared(layer) = layer
 

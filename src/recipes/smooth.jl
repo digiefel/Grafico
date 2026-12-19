@@ -56,3 +56,6 @@ function Makie.plot!(p::Smooth)
 end
 
 legend_elements(::Type{Smooth}, attributes, scale_args::MixedArguments) = legend_elements(Lines, attributes, scale_args)
+
+signatures(::Type{<:Smooth}) = ((:x, :y),)
+positional_channels(::Type{<:Smooth}, args::Normal...) = pointlike_positionals(length(args))

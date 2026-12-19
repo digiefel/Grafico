@@ -38,69 +38,32 @@ styled = plt *
 ````
 ![](docs/readme/README-4.png)
 
-### Automatic Makie aesthetics
+### Arguments and channels
 
-`Grafico` inspects `Makie.attribute_names(PlotType)` to find which visual roles a Makie plot type accepts, such as `color`, `strokecolor`, `marker`, `markersize`, `linestyle`, `linewidth`, `dodge`, `stack`, and `side`. Call `show_aesthetics(PlotType)` in the REPL to see the positional and keyword mappings for any Makie plot type:
+Every argument of a plot type has a name: `x` and `y` for `Scatter`, or `x`, `lower` and `upper`
+for `Band`. `mapping(:a, :b)` gives arguments by place, in the order of their names, so it is
+`mapping(x = :a, y = :b)` for `Scatter`. An argument can also be fixed in `visual`:
+`visual(Lines, [0, 1], [0, 2])` draws what `lines([0, 1], [0, 2])` draws, and `mapping(y = :height) *
+visual(Text; x = 102, text = "mean")` writes at x = 102. Giving an argument both in `mapping` and in
+`visual` is an error.
+
+A mapped column reaches the plot through the scale of a *channel*, a kind of visual quantity such
+as the x position or the colour. `show_channels(PlotType)` lists the arguments of each form of a
+plot type and the channel of each argument and attribute:
 
 ````julia
-show_aesthetics(LineSegments)
-show_aesthetics(Violin)
+show_channels(Band)
 ````
 
 ````
-Aesthetic mappings for `LineSegments` (attributes from `Makie.attribute_names(LineSegments)`):
+Channels of `Band` (attributes from `Makie.attribute_names(Band)`):
 
-With 1 positional argument:
- - 1 → Y
- - color → Color
- - linestyle → LineStyle
- - linewidth → LineWidth
-
-With 2 positional arguments:
- - 1 → X
- - 2 → Y
- - color → Color
- - linestyle → LineStyle
- - linewidth → LineWidth
-
-With 3 positional arguments:
- - 1 → X
- - 2 → Y
- - 3 → Z
- - color → Color
- - linestyle → LineStyle
- - linewidth → LineWidth
-Aesthetic mappings for `Violin` (attributes from `Makie.attribute_names(Violin)`):
-
-With 1 positional argument:
- - 1 → Y
+With the arguments x, lower, upper:
+ - x → depends on direction: x → X, y → Y
+ - lower → depends on direction: x → Y, y → X
+ - upper → depends on direction: x → Y, y → X
  - color → Color
  - strokecolor → Color
- - mediancolor → Color
- - medianlinewidth → LineWidth
- - side → ViolinSide
- - dodge depends on orientation: horizontal → DodgeY, vertical → DodgeX
-
-With 2 positional arguments:
- - 1 depends on orientation: horizontal → Y, vertical → X
- - 2 depends on orientation: horizontal → X, vertical → Y
- - color → Color
- - strokecolor → Color
- - mediancolor → Color
- - medianlinewidth → LineWidth
- - side → ViolinSide
- - dodge depends on orientation: horizontal → DodgeY, vertical → DodgeX
-
-With 3 positional arguments:
- - 1 → X
- - 2 → Y
- - 3 → Z
- - color → Color
- - strokecolor → Color
- - mediancolor → Color
- - medianlinewidth → LineWidth
- - side → ViolinSide
- - dodge depends on orientation: horizontal → DodgeY, vertical → DodgeX
 
 ````
 

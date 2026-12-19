@@ -1,7 +1,53 @@
 # Automatic channel mapping from Makie plot types and their attributes.
 
 using Dictionaries: dictionary
-using Makie: Makie, ABLines, Annotation, Arrows2D, Band, BarPlot, BoxPlot, Contour, Contourf, CrossBar, Density, ECDFPlot, Errorbars, Heatmap, Hist, HLines, HSpan, Plot, RainClouds, Rangebars, Surface, Violin, VLines, VSpan
+using Makie: Makie, ABLines, Annotation, Arrows2D, Band, BarPlot, BoxPlot, Contour, Contourf, CrossBar, Density, ECDFPlot, Errorbars, Heatmap, Hexbin, Hist, HLines, HSpan, Lines, LineSegments, MeshScatter, Plot, Poly, RainClouds, Rangebars, Scatter, ScatterLines, Stairs, Stem, Surface, Violin, VLines, VSpan, Wireframe
+
+## Names of arguments
+
+"""
+    signatures(plottype)
+
+The arguments that `plottype` takes, by name, in the order Makie takes them: one tuple of names for
+each form of the plot type. `Scatter` takes `y`, `x` and `y`, or `x`, `y` and `z`, as `scatter(ys)`,
+`scatter(xs, ys)` and `scatter(xs, ys, zs)` do. A plot type without names, `nothing`, takes its
+arguments by place only.
+"""
+signatures(::Type{<:Plot}) = nothing
+const POINT_SIGNATURES = ((:y,), (:x, :y), (:x, :y, :z))
+const PointPlot = Union{Scatter, Lines, ScatterLines, Stairs, Stem, Makie.Text, LineSegments, MeshScatter}
+signatures(::Type{<:PointPlot}) = POINT_SIGNATURES
+signatures(::Type{<:Union{Violin, BoxPlot, RainClouds, Hexbin}}) = ((:x, :y),)
+signatures(::Type{<:BarPlot}) = ((:y,), (:x, :y))
+signatures(::Type{<:Union{Hist, Density}}) = ((:x,), (:y,))
+signatures(::Type{<:ECDFPlot}) = ((:x,),)
+signatures(::Type{<:Band}) = ((:x, :lower, :upper),)
+signatures(::Type{<:Errorbars}) = ((:x, :y, :error), (:x, :y, :low, :high))
+signatures(::Type{<:Rangebars}) = ((:x, :low, :high),)
+signatures(::Type{<:CrossBar}) = ((:x, :y, :low, :high),)
+signatures(::Type{<:Arrows2D}) = ((:x, :y, :u, :v),)
+signatures(::Type{<:Union{Heatmap, Contour, Contourf}}) = ((:x, :y, :values),)
+signatures(::Type{<:Union{Surface, Wireframe}}) = ((:x, :y, :z),)
+signatures(::Type{<:Union{HSpan, VSpan}}) = ((:low, :high),)
+signatures(::Type{<:HLines}) = ((:y,),)
+signatures(::Type{<:VLines}) = ((:x,),)
+signatures(::Type{<:ABLines}) = ((:intercept, :slope),)
+signatures(::Type{<:Poly}) = ((:shape,), (:x, :y))
+
+"""
+    argument_names(plottype)
+
+The names of all the arguments of `plottype`, in any of its forms; empty for a plot type that takes
+its arguments by place only.
+"""
+argument_names(plottype::Type{<:Plot}) = _names(signatures(plottype))
+_names(::Nothing) = ()
+_names(forms) = Tuple(unique(Iterators.flatten(forms)))
+
+# Attributes that a form implies: values of y alone draw a histogram against the vertical axis.
+form_attributes(::Type{<:Plot}, form) = (;)
+form_attributes(::Type{<:Hist}, form) = form == (:y,) ? (; direction = :x) : (;)
+form_attributes(::Type{<:Density}, form) = form == (:y,) ? (; direction = :y) : (;)
 
 function mandatory_attributes(T::Type{<:Plot})
     attrs = Makie.attribute_names(T)
@@ -104,11 +150,10 @@ function plot_attribute_channels(T::Type{<:Plot})
     return pairs
 end
 
-# Default positional mapping for any Makie plot type: (y), (x, y), or (x, y, z) for Normal data,
-# and a geometry placeholder for Geometrical data.
-positional_channels(::Type{<:Plot}, args::Normal...) = pointlike_positionals(length(args))
-positional_channels(::Type{<:Plot}, args::Geometrical...) = [i => PlaceholderChannel for i in eachindex(args)]
-positional_channels(::Type{<:Plot}) = Pair{Int,Any}[]
+# The channel of each argument. A plot type that takes its arguments by place only, or a geometry,
+# such as the shape of `Poly`, has no scale for them.
+positional_channels(::Type{<:Plot}, args::ScientificType...) = [i => PlaceholderChannel for i in eachindex(args)]
+positional_channels(::Type{<:Union{PointPlot, Poly, Hexbin, Surface, Wireframe}}, args::Normal...) = pointlike_positionals(length(args))
 
 positional_channels(::Type{BarPlot}, ::Normal) =
     [1 => (:direction => dictionary([:y => YChannel, :x => XChannel]))]
@@ -188,23 +233,17 @@ Print the positional and named channel mappings inferred for Makie plot type `T`
 show_channels(T::Type{<:Makie.Plot}) = show_channels(stdout, T)
 
 function show_channels(io::IO, T::Type{<:Makie.Plot})
-    println(io, "Channel mappings for `$(Makie.plotsym(T))` (attributes from `Makie.attribute_names($T)`):")
-    for nargs in 1:3
-        scitypes = ntuple(_ -> Continuous(), nargs)
-        dict = try
-            channel_mapping(T, scitypes...)
-        catch
-            continue
-        end
+    println(io, "Channels of `$(Makie.plotsym(T))` (attributes from `Makie.attribute_names($T)`):")
+    describe(value::Pair) = string("depends on ", value[1], ": ", join(("$k → $(channelname(v))" for (k, v) in pairs(value[2])), ", "))
+    describe(value) = channelname(value)
+    forms = something(signatures(T), ())
+    isempty(forms) && println(io, "\nTakes its arguments by place, through no scale.")
+    for form in forms
+        dict = channel_mapping(T, ntuple(_ -> Continuous(), length(form))...)
         println(io)
-        printstyled(io, "With $nargs positional argument$(nargs == 1 ? "" : "s"):\n"; bold=true)
+        printstyled(io, "With the arguments ", join(form, ", "), ":\n"; bold=true)
         for (key, value) in pairs(dict)
-            if value isa Pair
-                println(io, " - ", key, " depends on ", value[1], ": ",
-                    join(("$k → $(channelname(v))" for (k, v) in pairs(value[2])), ", "))
-            else
-                println(io, " - ", key, " → ", channelname(value))
-            end
+            println(io, " - ", key isa Integer ? form[key] : key, " → ", describe(value))
         end
     end
     return nothing

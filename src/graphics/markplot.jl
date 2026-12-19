@@ -1,54 +1,6 @@
 # Marks of the user: a struct whose fields are filled from the mapping, drawn by a method of
 # `visual` that returns layers, as any plot.
 
-"""
-    visual(plottype, arguments...; attributes...)
-
-A layer that draws `plottype` with fixed `arguments`, as Makie's own functions take them:
-`visual(Lines, [(0, 0), (1, 1)]; color = :gray)` or `visual(Text, 7, 25; text = "summer")`. It is
-`data(...) * mapping(...) * visual(plottype; attributes...)` for a table that holds the arguments,
-so it adds to other layers with `+` and draws the body of a mark.
-"""
-function visual(plottype::PlotType, arguments...; attributes...)
-    isempty(arguments) && return visual(plottype; attributes...)
-    any(_has_units, arguments) && return _placed_visual(plottype, arguments...; attributes...)
-    columns = _constant_columns(arguments)
-    names = ntuple(i -> Symbol(:argument, i), length(arguments))
-    return data(NamedTuple{names}(columns)) * mapping(names...) * visual(plottype; attributes...)
-end
-
-# Corners with a unit, such as `(x + 4px, y)`, which Grafico places again whenever the limits or the
-# size of the panel change.
-_has_units(argument) = false
-_has_units(m::Measure) = true
-_has_units(corner::Tuple) = any(_has_units, corner)
-_has_units(corners::AbstractVector) = !(corners isa Makie.VecTypes) && any(_has_units, corners)
-
-_corners(points) = [(_measure(p[1]), _measure(p[2])) for p in points]
-# A colour given as `(colour, alpha)` is one colour: Makie would read a tuple attribute of a list
-# of polygons as one value for each polygon.
-_placed_attribute(key, value) = value
-_placed_attribute(key, value::Tuple) = key in (:color, :strokecolor) ? Makie.to_color(value) : value
-_placed_style(attributes) = Style(; (k => _placed_attribute(k, v) for (k, v) in pairs(attributes))...)
-_placed_visual(::Type{<:Poly}, corners; attributes...) =
-    mark_layers(PrimitiveMark(:poly, _corners(corners), "", _placed_style(attributes)))
-_placed_visual(::Type{<:Lines}, corners; attributes...) =
-    mark_layers(PrimitiveMark(:lines, _corners(corners), "", _placed_style(attributes)))
-_placed_visual(::Type{<:Makie.Text}, position::Tuple; text, attributes...) =
-    mark_layers(PrimitiveMark(:text, _corners([position]), String(text), _placed_style(attributes)))
-_placed_visual(::Type{<:Makie.Text}, x, y; attributes...) = _placed_visual(Makie.Text, (x, y); attributes...)
-_placed_visual(plottype, arguments...; attributes...) =
-    throw(ArgumentError("Only `Poly`, `Lines` and `Text` take positions with `px` or `rel`, not `$plottype`."))
-
-# A vector argument gives one row per element, and any other argument the same value on every row.
-_is_column(argument) = argument isa AbstractVector && !(argument isa Makie.VecTypes)
-function _constant_columns(arguments)
-    lengths = [length(a) for a in arguments if _is_column(a)]
-    allequal(lengths) || throw(ArgumentError("The vector arguments of `visual` differ in length: $lengths."))
-    rows = isempty(lengths) ? 1 : first(lengths)
-    return map(a -> _is_column(a) ? map(verbatim, a) : fill(verbatim(a), rows), arguments)
-end
-
 # The mapped values of a mark, which `visual(::Mark)` turns into the layers that draw it.
 Makie.@recipe_internal MarkPlot (rows,) begin
     "The type of the mark, a struct of the user."

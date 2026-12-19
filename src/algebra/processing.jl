@@ -170,7 +170,7 @@ analysis_typename(f::ComposedFunction) = analysis_typename(f.inner)
 analysis_typename(f) = nameof(typeof(f))
 
 function process(layer::Layer, axis_transforms = Dictionary{Type{<:VisualChannel}, Base.Callable}())
-    ready = prepared(layer)
+    ready = prepared(place_arguments(layer))
     ready isa Layer && return process_prepared(ready, axis_transforms)
     return ProcessedLayers(reduce(vcat, [process_prepared(prepared(l), axis_transforms).layers for l in ready.layers]))
 end
