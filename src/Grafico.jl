@@ -6,8 +6,9 @@ module Grafico
 using Makie: Lines, Scatter, boundingbox
 using PrecompileTools: @compile_workload, @setup_workload
 
-export @plot, @invisible, @manipulate, manipulate, figure, spec, ydims, fit, aggregate
-export Graphic, coord, legend, plot_theme, ComposedFigure
+export Smooth
+export @plot, @invisible, @manipulate, manipulate, figure, spec, ydims, apply, scaled, pixels, results
+export Graphic, coord, legend, ComposedFigure
 export annotate, inset, layout, colorbar
 export inspector
 public mark_handles
@@ -24,7 +25,6 @@ public plan, seek!, duration
 export Layer, Layers, ProcessedLayer, ProcessedLayers, zerolayer
 export Entry, AxisEntries, FigureGrid
 export renamer, sorter, nonnumeric, verbatim, presorted, cols
-export density, histogram, linear, smooth, expectation, frequency, contours, filled_contours, groupreduce
 export visual, subvisual, transformation, data, geodata, dims, mapping
 export datetimeticks
 export draw, facet!, colorbar!, legend!, paginate
@@ -41,26 +41,17 @@ include("algebra/layers.jl")
 include("algebra/select.jl")
 include("algebra/processing.jl")
 include("recipes/choropleth.jl")
-include("recipes/poly.jl")
+include("recipes/smooth.jl")
 include("aesthetics.jl")
 include("transformations/visual.jl")
 include("transformations/_missingfilter.jl")
-include("transformations/linear.jl")
-include("transformations/smooth.jl")
-include("transformations/density.jl")
-include("transformations/histogram.jl")
-include("transformations/groupreduce.jl")
-include("transformations/frequency.jl")
-include("transformations/expectation.jl")
-include("transformations/contours.jl")
-include("transformations/filled_contours.jl")
 include("guides/guides.jl")
 include("guides/legend.jl")
 include("guides/colorbar.jl")
 include("draw.jl")
 include("paginate.jl")
-include("fitting.jl")
-include("aggregate.jl")
+include("apply.jl")
+include("spaces.jl")
 include("inspector.jl")
 include("annotations.jl")
 include("declaration.jl")

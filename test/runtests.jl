@@ -119,21 +119,26 @@ end
 
 @testset "Existing author syntax with reactive data" begin
     rows=Observable((x=[1.,1.,2.,2.],y=[1.,3.,2.,4.]))
-    selected=Observable(:y)
-    declaration=@plot data(rows)*mapping(:x,selected) begin
-        result=aggregate(sum)
-        mapping(result.x,result.sum)*visual(Scatter)
+    declaration=@plot data(rows)*mapping(:x,:y;group=:x) begin
+        result=apply(:y=>sum)
+        result*visual(Scatter)
     end
     fig=figure(declaration)
     @test only(plots_of(fig,Scatter))[1][] ≈ Point2d[(1.,4.),(2.,6.)]
     rows[]=(x=[1.,1.,2.,2.],y=[2.,6.,4.,8.])
     @test only(plots_of(fig,Scatter))[1][] ≈ Point2d[(1.,8.),(2.,12.)]
 
-    curve(x;a,b)=a*x+b
+    ## The straight line through the points by least squares, at the first and the last x.
+    function line_fit(x,y)
+        mx,my=sum(x)/length(x),sum(y)/length(y)
+        a=sum((x.-mx).*(y.-my))/sum(abs2,x.-mx)
+        ends=[first(x),last(x)]
+        (; x=ends, y=a.*(ends.-mx).+my)
+    end
     measurements=Observable((x=[1.,2.,3.,4.],y=[3.,5.,7.,9.]))
     fitted=@plot data(measurements)*mapping(:x,:y) begin
-        result=fit(curve,(a=1.,b=1.))
-        result*visual(Lines)
+        result=apply([:x,:y]=>line_fit)
+        mapping(result.x,result.y)*visual(Lines)
     end
     fig=figure(fitted)
     @test first(only(plots_of(fig,Lines))[1][]) ≈ Point2d(1,3)
@@ -207,7 +212,7 @@ end
 
 @testset "Bars coloured by their own categories have a legend" begin
     rows = [(chip = c, I = v) for c in ("A", "B") for v in (1.0, 2.0)]
-    fig = figure(data(rows) * mapping(:chip, :I; color = :chip) * expectation() * visual(BarPlot))
+    fig = figure(data(rows) * mapping(:chip, :I; color = :chip) * apply(:I => sum) * visual(BarPlot))
     legend = only(filter(block -> block isa Legend, fig.content))
     @test length(only(legend.entrygroups[])[2]) == 2
 end
@@ -249,29 +254,20 @@ end
     graph = data((x = [1., 2.], y = [2., 3.])) *
         mapping(:x => "Time", :y => "Current") * visual(Lines) *
         coord(x = (limits = (0., 4.),)) *
-        plot_theme(Axis = (ylabelvisible = false,))
+        Theme(Axis = (ylabelvisible = false,))
     axis = only(axes_of(figure(graph)))
     @test axis.xlabel[] == "Time"
     @test axis.ylabel[] == "Current"
     @test axis.ylabelvisible[] == false
 end
 
-@testset "Histogram closure reaches the actual statistic" begin
-    rows = (current = [0., 1., 2., 3.],)
-    edges = [0., 1., 2., 3.]
-    for closed in (:left, :right)
-        expected = Grafico.StatsBase.fit(Grafico.StatsBase.Histogram, rows.current, edges; closed)
-        graph = data(rows) * mapping(:current) *
-            Grafico.histogram(bins = edges, datalimits = (0., 3.), closed = closed)
-        hist = only(plots_of(figure(graph), BarPlot))
-        @test last.(hist[1][]) == expected.weights
-        weighted = data((current = rows.current, weight = [1., 2., 4., 8.])) *
-            mapping(:current; weights = :weight) *
-            Grafico.histogram(bins = edges, datalimits = (0., 3.), closed = closed)
-        weighted_expected = Grafico.StatsBase.fit(Grafico.StatsBase.Histogram, rows.current,
-            Grafico.StatsBase.weights([1., 2., 4., 8.]), edges; closed)
-        @test last.(only(plots_of(figure(weighted), BarPlot))[1][]) == weighted_expected.weights
-    end
+@testset "The weights role reaches visual(Hist)" begin
+    rows = (current = [0., 1., 2., 3.], weight = [1., 2., 4., 8.])
+    edges = [0., 1., 2., 3.5]
+    plain = data(rows) * mapping(:current) * visual(Hist; bins = edges)
+    @test last.(only(plots_of(figure(plain), Hist)).points[])[1:3] == [1, 1, 2]
+    weighted = data(rows) * mapping(:current; weights = :weight) * visual(Hist; bins = edges)
+    @test last.(only(plots_of(figure(weighted), Hist)).points[])[1:3] == [1, 2, 12]
 end
 
 include("test_motion.jl")
@@ -296,6 +292,7 @@ include("test_plotmarks.jl")
 
 
 include("test_annotations.jl")
+include("test_apply.jl")
 
 @testset "A plot takes its items from data(items) and displays as its figure" begin
     items = (plant = ["basil", "mint"], data = (day = [[0, 7], [0, 7]], height = [[2.0, 5.5], [3.0, 7.0]]))

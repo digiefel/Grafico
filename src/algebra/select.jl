@@ -145,8 +145,8 @@ function select(data, x::Pair{<:Any, <:Any})
     else
         # It's a transformation function or functor
         transformation = value
-        if name isa Tuple
-            vs = map(name) do n
+        if name isa Union{Tuple, AbstractVector}
+            vs = map(Tuple(name)) do n
                 only(first(select(data, n)))
             end
             label = ""
@@ -160,7 +160,9 @@ end
 function select(data, x::Pair{<:Any, <:Pair})
     name, transformation_label = x
     transformation, label = transformation_label
-    names = name isa Tuple ? name : (name,)
+    ## A name, such as `:slenderness` in `:h => f => :slenderness`, is also the title.
+    label isa Symbol && (label = string(label))
+    names = name isa Union{Tuple, AbstractVector} ? Tuple(name) : (name,)
     vs = map(n -> only(first(select(data, n))), names)
     return vs => transformation => label => nothing
 end

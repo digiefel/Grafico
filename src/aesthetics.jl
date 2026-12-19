@@ -154,9 +154,6 @@ positional_aesthetics(::Type{Errorbars}, ::Normal, ::Normal, ::Normal, ::Normal)
 
 positional_aesthetics(::Type{Contour}, ::Normal, ::Normal, ::Normal) = [1 => AesX, 2 => AesY, 3 => AesContourColor]
 positional_aesthetics(::Type{Arrows2D}, ::Normal, ::Normal, ::Normal, ::Normal) = [1 => AesX, 2 => AesY, 3 => AesDeltaX, 4 => AesDeltaY]
-positional_aesthetics(::Type{LongPoly}, ::Normal, ::Normal, ::Union{Normal, Geometrical}, ::Union{Normal, Geometrical}) =
-    [1 => AesX, 2 => AesY, 3 => AesPlaceholder, 4 => AesPlaceholder]
-
 positional_aesthetics(::Type{Band}, ::Normal, ::Normal, ::Normal) = [
     1 => (:direction => dictionary([:x => AesX, :y => AesY])),
     2 => (:direction => dictionary([:x => AesY, :y => AesX])),

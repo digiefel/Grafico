@@ -195,12 +195,18 @@ Refer to [`mapping`](@ref) for more information.
 pregrouped(args...; kwargs...) = data(Pregrouped()) * mapping(args...; kwargs...)
 
 # A table of data as columns. `code` is the code that gave the table in a `@plot` block, such as
-# `rows` for `data(rows)`, or `nothing`.
+# `rows` for `data(rows)`, or `nothing`. `form` turns a group of the columns back into the kind of
+# table that was given, which `apply(f)` passes to `f`.
 struct Columns{T}
     columns::T
     code::Any
+    form::Any
 end
-Columns(columns) = Columns(columns, nothing)
+Columns(columns, code = nothing) = Columns(columns, code, Tables.columntable)
+
+# The kind of table that `apply(f)` passes for a group of the rows of `table`: a vector of rows for a
+# table of rows, such as a vector of named tuples, otherwise a table of the type of `table`.
+group_form(table) = Tables.columnaccess(table) ? Tables.materializer(table) : Tables.rowtable
 
 # A function with the code that gave it in a `@plot` block: an anonymous function, such as
 # `v -> v + 1`, or the name of a variable that holds one, such as `curve`. It calls the function.
@@ -215,7 +221,7 @@ Base.nameof(c::Coded) = c.code isa Symbol ? c.code : nameof(c.f)
 _coded(value, code) = value isa Function && !(value isa Coded) && startswith(String(nameof(value)), '#') ? Coded(value, code) : value
 
 # The expressions of a `@plot` block with each anonymous function, and each variable used as one,
-# kept with its code: the first argument of `fit` or `aggregate` and each side of `=>`, such as
+# kept with its code: each side of `=>`, such as
 # `curve` in `:y => curve => "fit"`. `names` are the named lines of the block, whose names are results.
 function keep_function_code(@nospecialize(e), names=Symbol[])
     keep(@nospecialize(x)) = x isa Symbol && x ∉ names ? :($_coded($x, $(QuoteNode(x)))) : keep_function_code(x, names)
@@ -227,9 +233,7 @@ function keep_function_code(@nospecialize(e), names=Symbol[])
         Meta.isexpr(code.args[2], :block, 1) && (code.args[2] = only(code.args[2].args))
         return :($_coded($e, $(QuoteNode(code))))
     end
-    if Meta.isexpr(e, :call) && e.args[1] in (:fit, :aggregate) && length(e.args) >= 2
-        return Expr(:call, e.args[1], keep(e.args[2]), Any[keep_function_code(a, names) for a in e.args[3:end]]...)
-    elseif Meta.isexpr(e, :call, 3) && e.args[1] === :(=>)
+    if Meta.isexpr(e, :call, 3) && e.args[1] === :(=>)
         return Expr(:call, :(=>), keep(e.args[2]), keep(e.args[3]))
     end
     return Expr(e.head, Any[keep_function_code(a, names) for a in e.args]...)

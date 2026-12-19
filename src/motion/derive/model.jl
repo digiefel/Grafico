@@ -143,44 +143,53 @@ function _derive_schedule(count)
     releases, arrivals
 end
 
-function _derive_contributions(axes, sources)
+function _derive_contributions(axes, sources, context)
     result = _DeriveContribution[]
-    seen = IdDict{Any,Nothing}()
     for (axis_index, axis) in enumerate(axes), entry in axis.entries
-        length(entry.positional) == 2 || throw(ArgumentError("Observation derivation currently supports two-dimensional destination positions."))
-        x, y = entry.positional
-        if x isa _ObservationLineage.AnalysisArray
-            for (analysis, bin_indices) in _ObservationLineage.analysis_parts(x)
-                haskey(seen, analysis) && continue
-                seen[analysis] = nothing
-                analysis.operation.normalization === :none || throw(ArgumentError(
-                    "Histogram derivations currently accumulate counts or weights. Normalized statistics need a normalization-aware contribution rule."))
-                centers = x.values[bin_indices]
-                total = zeros(length(centers))
-                for i in sortperm(analysis.rows)
-                    group = analysis.membership[i]
-                    1 <= group <= length(centers) || continue
-                    weight = analysis.weights[i]
-                    slot = total[group] + weight / 2
-                    total[group] += weight
-                    parents = analysis.parents[i]
-                    choices, _ = _derive_sources(sources, (parents,))
-                    destination = analysis.direction === :x ?
-                        Makie.Point2d(slot, centers[group]) : Makie.Point2d(centers[group], slot)
-                    push!(result, _DeriveContribution((analysis.dataset, analysis.rows[i]),
-                        axis_index, destination, choices, false))
-                end
-            end
-        elseif x isa _ObservationLineage.OriginArray && y isa _ObservationLineage.OriginArray
-            for i in eachindex(x)
-                isfinite(x[i]) && isfinite(y[i]) || continue
-                choices, coordinates = _derive_sources(sources, (x.origins[i], y.origins[i]))
-                push!(result, _DeriveContribution((x.dataset, x.rows[i]), axis_index,
-                    Makie.Point2d(x[i], y[i]), choices, coordinates))
-            end
-        else
-            throw(ArgumentError("This analysis needs an observation-membership rule before it can derive a view. Its ordinary Makie attributes remain animatable with to and along."))
-        end
+        _entry_contributions!(result, entry.plottype, entry, axis_index, sources, context)
+    end
+    result
+end
+
+# The contributions of a histogram, `visual(Hist)`: each observation lands on top of the
+# observations of its bin that arrived before it. The bin edges are those that Makie's `Hist`
+# picks for all the observations, and the derivation keeps them while the histogram grows.
+function _entry_contributions!(result, ::Type{<:Makie.Hist}, entry, axis_index, sources, context)
+    values = only(entry.positional)
+    values isa _ObservationLineage.OriginArray || throw(ArgumentError(
+        "A derived histogram needs the column of an ordinary Grafico data table."))
+    get(entry.named, :normalization, :none) === :none || throw(ArgumentError(
+        "A derived histogram accumulates counts or weights, so it needs `normalization = :none`."))
+    edges = collect(Makie.pick_hist_edges(values.values, get(entry.named, :bins, 15)))
+    push!(context.analyses, Makie.Hist => edges)
+    centers = edges[1:end-1] .+ diff(edges) ./ 2
+    weights = _ObservationLineage.plain(get(entry.named, :weights, ones(length(values))))
+    direction = get(entry.named, :direction, :y)
+    total = zeros(length(centers))
+    for i in sortperm(values.rows)
+        ## Makie's bins hold their left edge, as `edges[k] <= value < edges[k + 1]`.
+        bin = searchsortedlast(edges, values[i])
+        1 <= bin <= length(centers) || continue
+        slot = total[bin] + weights[i] / 2
+        total[bin] += weights[i]
+        choices, _ = _derive_sources(sources, (values.origins[i],))
+        destination = direction === :x ? Makie.Point2d(slot, centers[bin]) : Makie.Point2d(centers[bin], slot)
+        push!(result, _DeriveContribution((values.dataset, values.rows[i]), axis_index, destination, choices, false))
+    end
+    result
+end
+
+# The contributions of a plot of points: each observation moves to its point.
+function _entry_contributions!(result, plottype, entry, axis_index, sources, context)
+    length(entry.positional) == 2 || throw(ArgumentError("Observation derivation supports two-dimensional points and one-dimensional histograms."))
+    x, y = entry.positional
+    x isa _ObservationLineage.OriginArray && y isa _ObservationLineage.OriginArray || throw(ArgumentError(
+        "This plot needs an observation-membership rule before it can derive a view. Its ordinary Makie attributes remain animatable with to and along."))
+    for i in eachindex(x)
+        isfinite(x[i]) && isfinite(y[i]) || continue
+        choices, coordinates = _derive_sources(sources, (x.origins[i], y.origins[i]))
+        push!(result, _DeriveContribution((x.dataset, x.rows[i]), axis_index,
+            Makie.Point2d(x[i], y[i]), choices, coordinates))
     end
     result
 end
@@ -213,7 +222,7 @@ function _prepare_derivation!(derivation, args...)
     _, source_axes = _trace_observations(source, context, args...)
     specification, destination_axes = _trace_observations(destination, context, args...)
     points = _derive_source_points(source_axes)
-    contributions = _derive_contributions(destination_axes, points)
+    contributions = _derive_contributions(destination_axes, points, context)
     rows = sort!(unique([contribution.row for contribution in contributions]))
     indices = Dict(row => i for (i, row) in enumerate(rows))
     releases, arrivals = _derive_schedule(length(rows))

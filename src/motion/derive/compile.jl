@@ -1,12 +1,13 @@
-function _freeze_derive_analysis(operation::HistogramAnalysis, prepared)
-    records = filter(record -> record.operation === operation, prepared.context.analyses)
-    isempty(records) && return operation
-    edges = only(first(records).histogram.edges)
-    all(record -> only(record.histogram.edges) == edges, records) || throw(ArgumentError(
-        "Grouped histogram derivations need shared bin edges; give histogram an explicit bins range."))
-    kind = typeof(operation).parameters[1]
-    HistogramAnalysis{kind}(; operation.direction, operation.datalimits,
-        bins = edges, operation.closed, operation.normalization)
+# A histogram keeps the bin edges of all the observations while they arrive.
+function _freeze_derive_analysis(operation::Visual, prepared)
+    operation.plottype <: Makie.Hist || return operation
+    found = [edges for (plottype, edges) in prepared.context.analyses if plottype === Makie.Hist]
+    isempty(found) && return operation
+    all(==(first(found)), found) || throw(ArgumentError(
+        "The groups of a derived histogram need the same bin edges; give visual(Hist) a vector of edges as bins."))
+    attributes = copy(operation.attributes)
+    set!(attributes, :bins, first(found))
+    return Visual(operation.plottype, attributes, operation.target)
 end
 _freeze_derive_analysis(operation::ComposedFunction, prepared) =
     _freeze_derive_analysis(operation.outer, prepared) ∘ _freeze_derive_analysis(operation.inner, prepared)
