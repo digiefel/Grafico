@@ -177,7 +177,7 @@ two_axes
 
 ## Computing on groups of rows
 
-`apply(source => f)` runs the function `f` once for each group of rows, on whole columns, and gives a new table, a *result*. The groups are the rows with equal values in the roles of categories, such as `color = :cup`. `fit(curve, starts)` makes such a function of two columns: it fits `curve(x; parameters...)` to the x and y of a group by nonlinear least squares (`LevenbergMarquardt`), and returns the fitted curve as the columns `x` and `y`, with each parameter as a `Measurement`, a value with its standard uncertainty (`±`). Assigning the result to a name lets later lines read its columns, such as `f.k`. Here a cup of tea and a cup of coffee cool down in a room at 20 °C:
+Inside `@plot`, a line such as `m = mean(:temperature)` runs the function `mean` once for each group of rows, on the whole column `temperature` of the group, and gives a new table, a *result*. The groups are the rows with equal values in the roles of categories, such as `color = :cup`. Outside `@plot`, the same computation is `apply(:temperature => mean)`. `fit(curve, starts)` makes such a function of two columns: it fits `curve(x; parameters...)` to the x and y of a group by nonlinear least squares (`LevenbergMarquardt`), starting from the parameters `starts`, and returns the fitted curve as the columns `x` and `y`, with each parameter as a `Measurement`, a value with its standard uncertainty (`±`). Assigning the result to a name lets later lines read its columns, such as `f.k`. Here a cup of tea and a cup of coffee cool down in a room at 20 °C:
 
 ````julia
 using Statistics: mean, std
@@ -187,10 +187,11 @@ cups = [(minute = t, temperature = round(20 + drop * exp(-rate * t) + 0.6 * sin(
         for (cup, drop, rate) in (("tea", 70.0, 0.08), ("coffee", 65.0, 0.05)) for t in 0:2:40]
 
 cooling(t; T0, k) = 20 + T0 * exp(-k * t)
+fit_cooling = fit(cooling, (T0 = 60.0, k = 0.1))
 
 fitted = @plot data(cups) * mapping(:minute => "Minute", :temperature => "Temperature (°C)"; color = :cup) begin
     visual(Scatter)
-    f = apply([:minute, :temperature] => fit(cooling, (T0 = 60.0, k = 0.1)))
+    f = fit_cooling(:minute, :temperature)
     mapping(f.x, f.y) * visual(Lines)
     legend(color = "$(:cup): k = $(round(value(f.k); digits = 3)) ± $(round(uncertainty(f.k); digits = 3)) per minute")
 end
@@ -207,7 +208,7 @@ years = [(row..., year = y, temperature = row.temperature + 1.5 * sin(3y + row.m
 spread(t) = (; temperature = mean(t), sd = std(t))
 
 summary_plot = @plot data(years) * mapping(:month, :temperature; color = :city, group = :month) begin
-    s = apply(:temperature => spread)
+    s = spread(:temperature)
     s * visual(ScatterLines)
     mapping(s.month, s.temperature, s.sd) * visual(Errorbars)
 end

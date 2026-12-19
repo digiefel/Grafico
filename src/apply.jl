@@ -343,7 +343,8 @@ function Result(step::Apply, columns::NamedTuple, positional::Vector, named::Vec
     readers = [roles[findfirst(((_, v),) -> column(v) === k, roles)][2] for k in keyed]
     count = isempty(columns) ? 0 : length(first(columns))
     keys_of(row) = NamedTuple{Tuple(keyed)}(Tuple(category(v, columns[k][row]) for (k, v) in zip(keyed, readers)))
-    groups = unique(keys_of.(1:count))
+    ## The groups in the order of their values, so that a line through a result follows its bins.
+    groups = sort(unique(keys_of.(1:count)); by = Tuple)
     tables = [group_table(step, columns, [row for row in 1:count if keys_of(row) == key], key, positional, named, axes, form)
               for key in groups]
     names = unique(reduce(vcat, [collect(keys(t)) for t in tables]; init = Symbol[]))

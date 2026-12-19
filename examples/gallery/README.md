@@ -133,10 +133,9 @@ data(trees) * mapping(:height; color = scaled(:y)) * visual(Hist; bins = 12)
 
 ## The mean of each group as a line
 
-`apply(:diameter => mean)` runs `mean` once for each group of rows, here each species, on the
-whole column `diameter` of the group. Its result, `c`, is a new table with one row for each species,
-and it keeps the roles of its columns: `diameter` is still the x of the plot, and `species` its
-colour. Inside `@plot`, `c = mean(:diameter)` writes the same.
+`c = mean(:diameter)` runs `mean` once for each group of rows, here each species, on the whole
+column `diameter` of the group. Its result, `c`, is a new table with one row for each species, and
+it keeps the roles of its columns: `diameter` is still the x of the plot, and `species` its colour.
 
 ````julia
 @plot data(trees) * mapping(:diameter; color = :species) begin
@@ -162,14 +161,16 @@ end
 
 ## The share of each answer within each country
 
-`apply(share)` gives `share` the rows of each country, and `share` returns rows of its own: one
-for each answer, with its share. The result keeps `answer` on x, and `mapping(:share)` adds y.
+`group = :answer` adds the answer to the groups, so `length(:answer)` counts each answer in each
+country, and `=> :count` names the column. A result drops the role `group`, so `share(:count)`
+runs on the counts of each country, and divides each by their sum.
 
 ````julia
-share(rows) = [(answer = a, share = count(r -> r.answer == a, rows) / length(rows)) for a in answers]
+share(n) = n ./ sum(n)
 
-@plot data(survey) * mapping(:answer; color = :country, dodge = :country) begin
-    s = apply(share)
+@plot data(survey) * mapping(:answer; color = :country, dodge = :country, group = :answer) begin
+    c = length(:answer) => :count
+    s = c * share(:count) => :share
     s * mapping(:share) * visual(BarPlot)
 end
 ````
@@ -177,12 +178,12 @@ end
 
 ## Bars with their count written on top
 
-`length` counts the rows of each group. The result `c` keeps the answer as x, so each line that
-draws it adds only y, and the text.
+Here the colour already splits the answers. The result `c` keeps the answer as x, so each line
+that draws it adds only y, and the text.
 
 ````julia
 @plot data(survey) * mapping(:answer; color = :answer, col = :country) begin
-    c = apply(:answer => length => :count)
+    c = length(:answer) => :count
     c * mapping(:count) * visual(BarPlot)
     c * mapping(:count; text = :count) * visual(Makie.Text; align = (:center, :bottom))
 end
@@ -198,7 +199,7 @@ then runs once for each city and month, on the temperatures of its four years.
 spread(t) = (; temperature = mean(t), sd = std(t))
 
 @plot data(weather) * mapping(:month, :temperature; color = :city, group = :month) begin
-    s = apply(:temperature => spread)
+    s = spread(:temperature)
     s * visual(Scatter)
     mapping(s.month, s.temperature, s.sd) * visual(Errorbars)
 end
@@ -213,7 +214,7 @@ logarithms, placed back on the axis, is the geometric mean of the heights.
 ````julia
 @plot data(trees) * mapping(:species, :height; color = :species) begin
     visual(Scatter; alpha = 0.4)
-    g = apply(scaled(:y) => mean)
+    g = mean(scaled(:y))
     g * visual(Scatter; marker = :hline, markersize = 40)
     coord(y = (; scale = log10))
 end
@@ -223,15 +224,17 @@ end
 ## A curve fitted to each group
 
 `fit(curve, starts)` makes a function of x and y that fits `curve`, a function of x with its
-parameters as keywords, by least squares. It returns the curve, as the columns `x` and `y`, and
-each parameter, with its uncertainty. The legend reads the parameter `b` of each species.
+parameters as keywords, by least squares, from the values `starts`. It returns the curve, as the
+columns `x` and `y`, and each parameter, with its uncertainty. The legend reads the parameter `b`
+of each species.
 
 ````julia
 power(d; a, b) = a * d^b
+fit_power = fit(power, (a = 1.0, b = 0.5))
 
 fitted = @plot data(trees) * mapping(:diameter, :height; color = :species) begin
     visual(Scatter)
-    f = apply([:diameter, :height] => fit(power, (a = 1.0, b = 0.5)))
+    f = fit_power(:diameter, :height)
     mapping(f.x, f.y) * visual(Lines)
     legend(color = "$(:species): b = $(round(value(f.b); digits = 2))")
 end
@@ -248,12 +251,12 @@ results(fitted).f
 Result with 300 rows
  species  x      y      a            b            
  ───────  ─────  ─────  ───────────  ─────────────
- oak      14.1   8.456  1.94 ± 0.28  0.557 ± 0.039
- oak      14.51  8.591  1.94 ± 0.28  0.557 ± 0.039
- oak      14.91  8.724  1.94 ± 0.28  0.557 ± 0.039
- oak      15.32  8.855  1.94 ± 0.28  0.557 ± 0.039
- oak      15.72  8.985  1.94 ± 0.28  0.557 ± 0.039
- oak      16.13  9.114  1.94 ± 0.28  0.557 ± 0.039
+ birch    11.2   7.911  2.92 ± 0.27  0.413 ± 0.026
+ birch    11.64  8.037  2.92 ± 0.27  0.413 ± 0.026
+ birch    12.07  8.161  2.92 ± 0.27  0.413 ± 0.026
+ birch    12.51  8.282  2.92 ± 0.27  0.413 ± 0.026
+ birch    12.95  8.4    2.92 ± 0.27  0.413 ± 0.026
+ birch    13.39  8.516  2.92 ± 0.27  0.413 ± 0.026
  ⋮ 294 more rows
 ````
 
@@ -264,11 +267,28 @@ exponent `b` of its species.
 
 ````julia
 @plot data(trees) * mapping(:diameter, :height; marker = :species) begin
-    f = apply([:diameter, :height] => fit(power, (a = 1.0, b = 0.5)))
+    f = fit_power(:diameter, :height)
     mapping(color = f.b => value => "exponent b") * visual(Scatter; markersize = 10)
 end
 ````
 ![](images/README-36.png)
+
+## The mean of each bin
+
+`group = bin(:diameter)` splits the trees of each species by `bin`, an ordinary function of each
+row's diameter, here the middle of its bin of 10 cm. `mean(:height)` then gives the mean height of
+each species in each bin, and the result's diameter is the middle of the bin.
+
+````julia
+bin(d) = 10 * floor(d / 10) + 5
+
+@plot data(trees) * mapping(:diameter, :height; color = :species) begin
+    visual(Scatter; alpha = 0.4)
+    m = mean(:height) * mapping(group = bin(:diameter))
+    m * visual(ScatterLines)
+end
+````
+![](images/README-38.png)
 
 ## A running total for each group
 
@@ -277,15 +297,16 @@ since January. The result keeps the other columns of the rows, such as `month`.
 
 ````julia
 @plot data(filter(row -> row.year == 2024, weather)) * mapping(:month, :rainfall; color = :city) begin
-    r = apply(:rainfall => cumsum)
+    r = cumsum(:rainfall)
     r * visual(ScatterLines)
 end
 ````
-![](images/README-38.png)
+![](images/README-40.png)
 
 ## The largest value of each group, labelled
 
-`apply(f)` passes the rows of each group, and `argmax` picks the hottest row. A row gives a table
+`apply(f)` passes the rows of each group, as the kind of table given to `data`, and `argmax` picks
+the hottest row. A row gives a table
 of one row, which keeps the roles of its columns, so the labels only add `text`.
 
 ````julia
@@ -300,7 +321,7 @@ oslo_rome = filter(row -> row.year == 2024 && row.city != "Lima", weather)
     p * mapping(text = :city) * visual(Makie.Text; align = (:left, :bottom))
 end
 ````
-![](images/README-40.png)
+![](images/README-42.png)
 
 ## Edges darker than their fill
 
@@ -313,7 +334,7 @@ darker(c) = RGBAf(0.6c.r, 0.6c.g, 0.6c.b, c.alpha)
 data(trees) * mapping(:diameter, :height; color = :species, strokecolor = pixels(:color => darker)) *
     visual(Scatter; markersize = 12, strokewidth = 2)
 ````
-![](images/README-42.png)
+![](images/README-44.png)
 
 ## A theme
 
@@ -323,5 +344,5 @@ Multiplying a plot by a Makie `Theme` sets its appearance.
 data(trees) * mapping(:diameter, :height; color = :species) * visual(Scatter) *
     Theme(fontsize = 18, Axis = (; xgridvisible = false, ygridvisible = false))
 ````
-![](images/README-44.png)
+![](images/README-46.png)
 
