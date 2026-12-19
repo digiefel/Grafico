@@ -849,3 +849,32 @@ weather * Theme(size = (1000, 760), backgroundcolor = paper, Axis = (; blank...,
 ````
 ![](images/README-72.png)
 
+## Radio: the beam of an antenna array, on a polar axis
+
+`coord(PolarAxis)` draws the plot on a polar axis: x is an angle in radians, and y the distance
+from the centre. Antennas in a row, half a wavelength apart, send most of their power in two
+opposite directions, and more antennas make a narrower beam. `gain` is the power sent at the
+angle `θ` by `n` antennas, in decibels below the strongest direction, and stops at -40 dB.
+`radius_at_origin = -40` puts -40 dB at the centre, so that the distance from the centre grows
+with the gain. A polar axis has no axis labels, so the legend says what the colours are, and its
+appearance comes from the `PolarAxis` part of the theme.
+
+````julia
+function gain(θ, n)
+    ψ = π * cos(θ)
+    share = abs(sin(n * ψ / 2) / (n * sin(ψ / 2)))
+    return max(20log10(share), -40)
+end
+
+pattern = [(angle = θ, gain = gain(θ, n), antennas = n) for n in (2, 4, 8) for θ in range(0, 2π; length = 721)]
+
+beams = @plot data(pattern) * mapping(:angle, :gain; color = :antennas => nonnumeric => "Antennas") begin
+    visual(Lines; linewidth = 1.6)
+    coord(PolarAxis; rlimits = (-40, 0), radius_at_origin = -40)
+    scales(color = (; palette = ["#63e6be", "#4dabf7", "#f783ac"]))
+end
+beams * dark(size = (640, 560), PolarAxis = (; backgroundcolor = night, spinecolor = (:white, 0.25),
+    rgridcolor = (:white, 0.1), thetagridcolor = (:white, 0.1)))
+````
+![](images/README-74.png)
+
