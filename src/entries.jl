@@ -37,15 +37,15 @@ function AxisSpec(position, options)
     return AxisSpec(type, Tuple(position), attributes)
 end
 
-# each Aesthetic can (potentially) have multiple separate scales associated with it, for example
-# two different color scales. For some aesthetics like AesX or AesWrap it doesn't make sense to have more than one.
+# each VisualChannel can (potentially) have multiple separate scales associated with it, for example
+# two different color scales. For some channels like XChannel or WrapChannel it doesn't make sense to have more than one.
 # Those should trigger meaningful error messages if they are used with multiple scales
 
 struct AxisSpecEntries
     axis::AxisSpec
     entries::Vector{Entry}
-    categoricalscales::MultiAesScaleDict{CategoricalScale}
-    continuousscales::MultiAesScaleDict{ContinuousScale}
+    categoricalscales::MultiChannelScaleDict{CategoricalScale}
+    continuousscales::MultiChannelScaleDict{ContinuousScale}
     processedlayers::Vector{ProcessedLayer} # the layers that were used to create the entries, for legend purposes
 end
 
@@ -59,8 +59,8 @@ scale should be a `ContinuousScale`.
 struct AxisEntries
     axis::Union{Axis, Axis3, PolarAxis}
     entries::Vector{Entry}
-    categoricalscales::MultiAesScaleDict{CategoricalScale}
-    continuousscales::MultiAesScaleDict{ContinuousScale}
+    categoricalscales::MultiChannelScaleDict{CategoricalScale}
+    continuousscales::MultiChannelScaleDict{ContinuousScale}
     processedlayers::Vector{ProcessedLayer} # the layers that were used to create the entries, for legend purposes
 end
 

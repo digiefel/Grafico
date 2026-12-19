@@ -23,13 +23,13 @@ function prepared(layer::Layer)
         named = copy(named)
         named[:weights] = as_given(named[:weights], identity)
     end
-    layer = Layer(layer.transformation, layer.data, layer.positional, named)
+    layer = Layer(layer.transformation, layer.data, layer.positional, named, layer.inherited)
     any(v -> v isa Scaled, values(named)) && return elements_layer(layer)
     pixel_roles = [key => value for (key, value) in pairs(named) if value isa Pixels]
     isempty(pixel_roles) && return layer
     kept = NamedArguments(Symbol[k for (k, v) in pairs(named) if !(v isa Pixels)], Any[v for v in named if !(v isa Pixels)])
-    computations = [(key, pixel_source(p.aesthetic)...) for (key, p) in pixel_roles]
-    return Layer(layer.transformation ⨟ Visual(; _grafico_pixels = computations), layer.data, layer.positional, kept)
+    computations = [(key, pixel_source(p.channel)...) for (key, p) in pixel_roles]
+    return Layer(layer.transformation ⨟ Visual(; _grafico_pixels = computations), layer.data, layer.positional, kept, layer.inherited)
 end
 prepared(layer) = layer
 
@@ -42,28 +42,28 @@ as_given(value::Pair, g) = last(value) isa Union{AbstractString,Symbol} ? as_giv
     first(value) => (x -> verbatim(g(last(value)(x))))
 as_given(value, g) = value => (x -> verbatim(g(x)))
 
-# The aesthetic that a `pixels` role reads and the function of its drawn value.
+# The channel that a `pixels` role reads and the function of its drawn value.
 pixel_source(source::Pair) = (first(source), last(source))
 pixel_source(source::Symbol) = (source, identity)
 
-# The drawn values of the `pixels` roles of an entry, from the values of the aesthetics they read.
+# The drawn values of the `pixels` roles of an entry, from the values of the channels they read.
 function with_pixels(entry::Entry)
     haskey(entry.named, :_grafico_pixels) || return entry
     named = copy(entry.named)
     computations = named[:_grafico_pixels]
     delete!(named, :_grafico_pixels)
-    for (key, aesthetic, f) in computations
-        haskey(named, aesthetic) || error("pixels(:$aesthetic) reads the aesthetic $aesthetic, which the layer does not map")
-        drawn = drawn_values(aesthetic, named[aesthetic], named)
+    for (key, channel, f) in computations
+        haskey(named, channel) || error("pixels(:$channel) reads the channel $channel, which the layer does not map")
+        drawn = drawn_values(channel, named[channel], named)
         set!(named, key, drawn isa AbstractVector ? map(f, drawn) : f(drawn))
     end
     return Entry(entry.plottype, entry.positional, named)
 end
 
-# The values of an aesthetic as Makie draws them: a colour as `RGBAf`, through the colour map for a
+# The values of an channel as Makie draws them: a colour as `RGBAf`, through the colour map for a
 # number.
-function drawn_values(aesthetic::Symbol, value, named)
-    aesthetic in (:color, :strokecolor) || return value
+function drawn_values(channel::Symbol, value, named)
+    channel in (:color, :strokecolor) || return value
     if value isa AbstractVector{<:Real}
         colormap = Makie.to_colormap(get(named, :colormap, default_colormap()))
         low, high = get(named, :colorrange, extrema(value))
@@ -74,11 +74,12 @@ function drawn_values(aesthetic::Symbol, value, named)
 end
 
 # The elements that a plot type makes from its rows, as a table, and the plot type that draws them:
-# for `Hist`, its bars, with `x` at the middle of each bar, `y` its height and `width` its width.
+# for `Hist`, its bars, with `x` the bin of each bar, `y` its height and `width` its width.
 function elements(::Type{<:Makie.Hist}, values::AbstractVector, attributes::Dict{Symbol,Any})
     p = Makie.plot!(Makie.Scene(), Makie.Hist((values,), attributes))
     points = p.points[]
-    return (; x = first.(points), y = last.(points), width = p.widths[]), Makie.BarPlot
+    bins = [Bin(Float64(x), Float64(x - w / 2), Float64(x + w / 2)) for (x, w) in zip(first.(points), p.widths[])]
+    return (; x = bins, y = last.(points), width = p.widths[]), Makie.BarPlot
 end
 elements(P, _, _) = error("scaled(...) in a named role reads the elements of the plot type, and Grafico does not know those of $P")
 
@@ -111,7 +112,7 @@ function elements_layer(layer::Layer)
         table, drawn_by = elements(P, values, shaping)
         n = length(first(table))
         with_keys = merge(table, (; (k => fill(v, n) for (k, v) in zip(keyed, key))...))
-        mapped = [role => (v isa Scaled ? v.aesthetic => title_of_element(v.aesthetic, value) : v) for (role, v) in named
+        mapped = [role => (v isa Scaled ? v.channel => title_of_element(v.channel, value) : v) for (role, v) in named
                   if v isa Scaled || column(v) in keyed]
         data(with_keys) * mapping(:x => title(value), :y => "count"; mapped...) *
             visual(drawn_by; gap = 0, width = table.width, drawing...)
@@ -119,4 +120,4 @@ function elements_layer(layer::Layer)
     return length(parts) == 1 ? only(parts) : reduce(+, parts)
 end
 
-title_of_element(aesthetic, value) = aesthetic === :x ? title(value) : "count"
+title_of_element(channel, value) = channel === :x ? title(value) : "count"

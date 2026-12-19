@@ -117,7 +117,7 @@ end
     set_line(plot::Graphic, line::Int, layer) -> Graphic
 
 The plot with what `line` adds to the header replaced by `layer`, such as
-`visual(Scatter; markersize = 8)` or a mark, such as `T(4.2, 0.6) * TextMark("peak")`.
+`visual(Scatter; markersize = 8)` or a shape, such as `T(4.2, 0.6) * visual(Text, 0, 0; text = "peak")`.
 """
 set_line(plot::Graphic, line::Int, layer) = _with_own(_ -> layer, plot, line)
 
@@ -128,7 +128,7 @@ The plot with the attribute `key` of the visual of `line` set to `value`, such a
 `set_visual(plot, 1, :markersize, 12)`. A `value` of `nothing` removes the attribute.
 """
 function set_visual(plot::Graphic, line::Int, key::Symbol, value)
-    changed(v::Visual) = Visual(v.plottype, value === nothing ? filterkeys(!=(key), v.attributes) : set(v.attributes, key => value), v.target)
+    changed(v::Visual) = Visual(v; attributes = value === nothing ? filterkeys(!=(key), v.attributes) : set(v.attributes, key => value))
     return _with_own(layer -> _with_steps(found -> _with_visual(changed, found), layer), plot, line)
 end
 
@@ -138,7 +138,7 @@ end
 The plot with `line` drawn as `plottype`, such as `Lines`, with the attributes of its visual.
 """
 set_plottype(plot::Graphic, line::Int, plottype) =
-    _with_own(layer -> _with_steps(found -> _with_visual(v -> Visual(plottype, v.attributes, v.target), found), layer), plot, line)
+    _with_own(layer -> _with_steps(found -> _with_visual(v -> Visual(v; plottype), found), layer), plot, line)
 
 """
     set_visible(plot::Graphic, line::Int, visible::Bool) -> Graphic
@@ -198,17 +198,15 @@ of `nothing` removes the role.
 function set_mapping(plot::Graphic, line::Union{Nothing,Int,Symbol}, role::Symbol, value)
     function changed(layer::Layer)
         positional, named = copy(layer.positional), copy(layer.named)
-        index = findfirst(==(role), POSITIONAL_ROLES)
-        if index === nothing
-            value === nothing ? (haskey(named, role) && delete!(named, role)) : set!(named, role, value)
-        elseif value === nothing
-            index <= length(positional) && deleteat!(positional, index:length(positional))
-        else
-            while length(positional) < index - 1
-                push!(positional, nothing)
+        ## A position is set by name, so the positions by place become x, y and z by name first.
+        if role in POSITIONAL_ROLES
+            places = length(positional) == 1 ? (:y,) : POSITIONAL_ROLES
+            for (name, place) in zip(places, positional)
+                set!(named, name, place)
             end
-            index <= length(positional) ? (positional[index] = value) : push!(positional, value)
+            empty!(positional)
         end
+        value === nothing ? (haskey(named, role) && delete!(named, role)) : set!(named, role, value)
         return Layer(layer.transformation, layer.data, positional, named)
     end
     return _with_own(changed, plot, line)
@@ -376,13 +374,14 @@ function set_colorbar(plot::Graphic, key::Symbol, value)
     return Accessors.@set plot.colorbar = colorbar
 end
 
-# The handles of a mark: the points that an editor shows and drags.
+# The handles of a shape: the points that an editor shows and drags.
 
-# A coordinate of a handle as `(value, unit)`: `4.2` is `(4.2, :data)` and `0.85rel` is
-# `(0.85, :relative)`. Any other coordinate, such as `14px`, is `nothing`: the editor cannot drag it.
+# A coordinate of a handle as `(value, unit)`: `4.2` is `(4.2, :data)` and `relative(0.85)` is
+# `(0.85, :relative)`. Any other coordinate, such as `pixels(14)`, is `nothing`: the editor cannot
+# drag it.
 function _coordinate(m::Measure)
     iszero(m.pixel) || return nothing
-    iszero(m.relative) && m.origin !== :edge && return (m.data, :data)
+    iszero(m.relative) && m.origin in (:data, :none) && return (m.data, :data)
     iszero(m.data) && m.origin === :edge && return (m.relative, :relative)
     return nothing
 end
@@ -391,44 +390,41 @@ function _moved(old::Measure, value, unit)
     value === nothing && return old
     unit = something(unit, something(_coordinate(old), (0, :data))[2])
     v = round(Float64(value); sigdigits=6)
-    return unit === :relative ? Measure(0.0, 0.0, v, :edge) : Measure(v, 0.0, 0.0, :data)
+    return unit === :relative ? relative(v) : _measure(v)
 end
-
-# The kind of a primitive mark, as `_body` prints it: `:VSpanMark`, `:TextMark`, ...
-_shape(m::PrimitiveMark) = Symbol(first(split(sprint(_body, m), '(')))
 
 """
     mark_handles(mark::AbstractMark) -> Vector{NamedTuple}
 
-The points of `mark` that an editor can drag. Each handle is `(; name, x, y)`, where `x` and `y` are
-`(value, unit)`, with `unit` either `:data` or `:relative`, or `nothing` on an axis that the handle
-does not move:
+The points of a shape that an editor can drag. Each handle is `(; name, x, y)`, where `x` and `y`
+are `(value, unit)`, with `unit` either `:data` or `:relative`, or `nothing` on an axis that the
+handle does not move:
 
-- `:place`: the place `T(x, y)` of a mark, such as a label;
-- `:tip`: the tip of the arrow of a label placed with its arrow, `T(x, y) * (TextMark(...) + ArrowMark(...))`;
-- `:start` and `:stop`: the ends of an `ArrowMark` or a `Segment`;
-- `:min` and `:max`: the edges of a `VSpanMark` or an `HSpanMark`;
-- `:at`: a `VLineMark` or an `HLineMark`.
+- `:place`: the place `T(x, y)` of a shape, such as a label;
+- `:tip`: the tip of the arrow of a label placed with its arrow,
+  `T(x, y) * (visual(Text, 0, 0; text = "peak") + visual(Arrows2D, 0, 0, u, v))`;
+- `:start` and `:stop`: the tail and the tip of an arrow.
 
 See [`move_mark`](@ref).
 """
 function mark_handles(m::PrimitiveMark)::Vector{NamedTuple}
     place = _translation(m.transform)
     place === nothing || return NamedTuple[(; name=:place, x=_coordinate(place[1]), y=_coordinate(place[2]))]
-    p, shape = m.points, _shape(m)
-    shape in (:ArrowMark, :Segment) && return NamedTuple[(; name, x=_coordinate(p[i][1]), y=_coordinate(p[i][2])) for (i, name) in ((1, :start), (2, :stop))]
-    shape === :VSpanMark && return NamedTuple[(; name=:min, x=_coordinate(p[1][1]), y=nothing), (; name=:max, x=_coordinate(p[2][1]), y=nothing)]
-    shape === :HSpanMark && return NamedTuple[(; name=:min, x=nothing, y=_coordinate(p[1][2])), (; name=:max, x=nothing, y=_coordinate(p[3][2]))]
-    shape === :VLineMark && return NamedTuple[(; name=:at, x=_coordinate(p[1][1]), y=nothing)]
-    shape === :HLineMark && return NamedTuple[(; name=:at, x=nothing, y=_coordinate(p[1][2]))]
-    return NamedTuple[]
+    return _point_handles(m.plottype, m.points)
 end
+_point_handles(::Type, points) = NamedTuple[]
+_point_handles(::Type{<:Arrows2D}, p) = length(p) == 2 ?
+    NamedTuple[(; name, x=_coordinate(p[i][1]), y=_coordinate(p[i][2])) for (i, name) in ((1, :start), (2, :stop))] : NamedTuple[]
+
+_is_arrow(m::PrimitiveMark) = m.plottype <: Arrows2D
+_is_arrow(_) = false
+
 function mark_handles(m::CompositeMark)::Vector{NamedTuple}
     places = [child isa PrimitiveMark ? _translation(child.transform) : nothing for child in m.marks]
     (isempty(places) || first(places) === nothing || !allequal(places)) && return NamedTuple[]
     place = map(_coordinate, first(places))
     handles = NamedTuple[(; name=:place, x=place[1], y=place[2])]
-    arrow = findfirst(child -> child.kind === :arrow, m.marks)
+    arrow = findfirst(_is_arrow, m.marks)
     if arrow !== nothing && all(!isnothing, place)
         tip = map(_coordinate, m.marks[arrow].points[2])
         all(i -> tip[i] !== nothing && tip[i][2] === place[i][2], 1:2) &&
@@ -438,57 +434,52 @@ function mark_handles(m::CompositeMark)::Vector{NamedTuple}
 end
 mark_handles(_) = NamedTuple[]
 
-# The primitive mark with its point `i` moved to `x` and `y`, either of them `nothing` to keep it.
+# The shape with its point `i` moved to `x` and `y`, either of them `nothing` to keep it.
 function _move_point(m::PrimitiveMark, i, x, y, unit)
     points = copy(m.points)
     points[i] = (_moved(points[i][1], x, unit), _moved(points[i][2], y, unit))
-    return PrimitiveMark(m.kind, points, m.text, m.transform)
+    return PrimitiveMark(m.plottype, points, m.attributes, m.transform)
 end
 
-# The mark placed at `x` and `y`. A label placed in the panel grows away from its nearest edges, so it
-# stays inside the panel; a label placed on the data takes its default alignment again.
+# The shape placed at `x` and `y`.
 function _move_place(m::PrimitiveMark, x, y, unit)
     t = m.transform
-    style = t.style
-    if unit !== nothing && m.kind === :text
-        style = unit === :relative ? merge(style, (; align=(x < 0.5 ? :left : :right, y > 0.5 ? :top : :bottom))) :
-            Base.structdiff(style, NamedTuple{(:align,)})
-    end
-    transform = MarkTransform(t.a, t.b, _moved(t.tx, x, unit), t.c, t.d, _moved(t.ty, y, unit), style)
-    return PrimitiveMark(m.kind, m.points, m.text, transform)
+    transform = MarkTransform(t.a, t.b, _moved(t.tx, x, unit), t.c, t.d, _moved(t.ty, y, unit))
+    return PrimitiveMark(m.plottype, m.points, _placed_attributes(m.plottype, m.attributes, x, y, unit), transform)
 end
+# A label placed in the panel grows away from its nearest edges, so it stays inside the panel; a
+# label placed on the data takes its default alignment again.
+_placed_attributes(::Type, attributes, x, y, unit) = attributes
+_placed_attributes(::Type{<:Makie.Text}, attributes, x, y, ::Nothing) = attributes
+_placed_attributes(::Type{<:Makie.Text}, attributes, x, y, unit::Symbol) = unit === :relative ?
+    merge(attributes, (; align=(x < 0.5 ? :left : :right, y > 0.5 ? :top : :bottom))) :
+    Base.structdiff(attributes, NamedTuple{(:align,)})
 
 """
     move_mark(mark::AbstractMark, handle::Symbol, x, y; unit=nothing) -> AbstractMark
 
-The mark with its handle `handle` moved to `(x, y)`, either of them `nothing` to keep it. The
+The shape with its handle `handle` moved to `(x, y)`, either of them `nothing` to keep it. The
 numbers are in the unit of the handle, or in `unit` when given: `:data` for values on the axes and
-`:relative` for fractions of the panel. See [`mark_handles`](@ref) for the handles of a mark.
+`:relative` for fractions of the panel. See [`mark_handles`](@ref) for the handles of a shape.
 
-When `unit` is given for the place of a label, `T(x, y) * TextMark(...)`, the label also takes an
-alignment: in `:relative` units, it grows away from its nearest edges of the panel, such as
-`align = (:left, :top)` near the top-left corner; in `:data` units, it loses its `align`.
+When `unit` is given for the place of a label, `T(x, y) * visual(Text, 0, 0; text = "peak")`, the
+label also takes an alignment: in `:relative` units, it grows away from its nearest edges of the
+panel, such as `align = (:left, :top)` near the top-left corner; in `:data` units, it loses its
+`align`.
 """
 function move_mark(m::PrimitiveMark, handle::Symbol, x, y; unit::Union{Nothing,Symbol}=nothing)
-    any(h -> h.name === handle, mark_handles(m)) || throw(ArgumentError("The mark has no handle `$handle`."))
+    any(h -> h.name === handle, mark_handles(m)) || throw(ArgumentError("The shape has no handle `$handle`."))
     handle === :place && return _move_place(m, x, y, unit)
-    handle in (:start, :stop) && return _move_point(m, handle === :start ? 1 : 2, x, y, unit)
-    shape = _shape(m)
-    indices = handle === :at ? (1, 2) : shape === :VSpanMark ? (handle === :min ? (1, 4) : (2, 3)) :
-        (handle === :min ? (1, 2) : (3, 4))
-    for i in indices
-        m = shape in (:VSpanMark, :VLineMark) ? _move_point(m, i, x, nothing, unit) : _move_point(m, i, nothing, y, unit)
-    end
-    return m
+    return _move_point(m, handle === :start ? 1 : 2, x, y, unit)
 end
 function move_mark(m::CompositeMark, handle::Symbol, x, y; unit::Union{Nothing,Symbol}=nothing)
     handles = mark_handles(m)
-    any(h -> h.name === handle, handles) || throw(ArgumentError("The mark has no handle `$handle`."))
+    any(h -> h.name === handle, handles) || throw(ArgumentError("The shape has no handle `$handle`."))
     handle === :place && return CompositeMark(AbstractMark[_move_place(child, x, y, unit) for child in m.marks])
     ## The tip of the arrow, from the place of the label.
     place = first(handles)
     marks = copy(m.marks)
-    arrow = findfirst(child -> child.kind === :arrow, marks)
+    arrow = findfirst(_is_arrow, marks)
     tip(v, c) = v === nothing ? nothing : v - c[1]
     marks[arrow] = _move_point(marks[arrow], 2, tip(x, place.x), tip(y, place.y), nothing)
     return CompositeMark(marks)

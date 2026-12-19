@@ -97,7 +97,7 @@ end
     @test_throws ArgumentError figure(R(.2) * graph)
     @test_throws ArgumentError figure(U(-1) * graph)
     @test_throws ArgumentError figure(T(0, 0) * Makie.SpecApi.GridLayout([(1, 1) => Makie.SpecApi.Axis3()]))
-    primitive = T(.5, .5) * (CircleMark(r=.2) + T(.2, 0) * RectMark(w=.2, h=.2))
+    primitive = T(.5, .5) * (visual(CircleMark; r=.2) + T(.2, 0) * visual(RectMark; w=.2, h=.2))
     @test boundingbox(primitive).xmin ≈ .3
     @test colorbuffer(figure(primitive)) isa AbstractArray
 end
