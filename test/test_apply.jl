@@ -106,14 +106,28 @@ end
     @test all(axis -> axis.xlabelsize[] == 21, _axes(fig))
 end
 
-@testset "In @plot, operators on columns compute a value for each row" begin
+@testset "In @plot, dotted operators on columns compute a value for each row" begin
     rows = (count = [2, 3], total = [4, 12], answer = ["yes", "no"])
-    plot = @plot data(rows) * mapping(:answer, :count / :total) begin
+    plot = @plot data(rows) * mapping(:answer, :count ./ :total) begin
         visual(BarPlot)
     end
     fig = figure(plot)
     @test last.(only(_plots(fig, BarPlot))[1][]) == [0.5, 0.25]
     @test only(_axes(fig)).ylabel[] == "count / total"
+end
+
+@testset "In a mapping of @plot, a dotted call computes for each row, and a call without the dot for each group" begin
+    rows = (x = [1.0, 2.0, 3.0, 4.0], y = [1.0, 3.0, 10.0, 20.0], g = ["a", "a", "b", "b"])
+    average(v) = sum(v) / length(v)
+    double(v) = 2v
+    plot = @plot data(rows) * mapping(:x; color = :g) begin
+        mapping(y = double.(:y)) * visual(Scatter)
+        mapping(y = average(:y)) * visual(Lines)
+    end
+    fig = figure(plot)
+    @test sort(reduce(vcat, [last.(p[1][]) for p in _plots(fig, Scatter)])) == [2, 6, 20, 40]
+    ## The mean of each group repeats on each of its rows, so each line is flat at its group's mean.
+    @test sort(reduce(vcat, [last.(p[1][]) for p in _plots(fig, Lines)])) == [2, 2, 15, 15]
 end
 
 @testset "apply(f) passes the group as the kind of table given to data" begin
@@ -137,7 +151,7 @@ end
     @test (mapping(:a) * mapping(nothing, :b)).positional == [:a, :b]
     @test (mapping(:a, :b) * mapping(nothing, :c)).positional == [:a, :c]
     rows = (answer = ["yes", "maybe"],)
-    plot = @plot data(rows) * mapping(:answer, length(:answer) => :size) begin
+    plot = @plot data(rows) * mapping(:answer, length.(:answer) => :size) begin
         visual(Scatter)
     end
     fig = figure(plot)

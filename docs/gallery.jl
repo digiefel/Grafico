@@ -296,6 +296,10 @@ end
     visual(Scatter; alpha = 0.5)
     mapping(y = mean(:height)) * visual(Lines)
 end
+
+## Without @plot:
+## data(trees) * mapping(:diameter, :height; color = :species) *
+##     (visual(Scatter; alpha = 0.5) + apply(:height => mean; rows = true) * visual(Lines))
 #-
 #
 # ## A running total for each group
