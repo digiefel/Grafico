@@ -693,6 +693,7 @@ function to_entry(p::ProcessedLayer, categoricalscales::Dictionary, continuoussc
     if !haskey(entry.named, :cycle) && !requests_cycle
         insert!(entry.named, :cycle, nothing)
     end
+    haskey(entry.named, :marker) && (entry.named[:marker] = _marker(entry.named[:marker]))
     for key in (:group, :wrap, :row, :col, :dodge_x, :dodge_y, :legend)
         if haskey(entry.named, key)
             delete!(entry.named, key)
@@ -700,6 +701,13 @@ function to_entry(p::ProcessedLayer, categoricalscales::Dictionary, continuoussc
     end
     return entry
 end
+
+# A marker can be a shape given as its corners, `(x, y)` pairs, as for a polygon. Makie draws it as a
+# path, in which one unit spans `markersize` pixels around the point of the marker, so that shapes
+# given in the same units line up. Makie would fit a polygon to the size of the marker instead.
+_marker(marker) = marker
+_marker(corners::AbstractVector{<:Tuple{Real,Real}}) =
+    Makie.BezierPath([Makie.MoveTo(Point2f(first(corners))); [Makie.LineTo(Point2f(c)) for c in corners[2:end]]; Makie.ClosePath()])
 
 function to_entry(P, p::ProcessedLayer, categoricalscales::Dictionary, continuousscales::Dictionary)
     aes_mapping = aesthetic_mapping(p)

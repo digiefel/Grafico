@@ -107,7 +107,8 @@ end
 # Default positional mapping for any Makie plot type: (y), (x, y), or (x, y, z) for Normal data,
 # and a geometry placeholder for Geometrical data.
 positional_aesthetics(::Type{<:Plot}, args::Normal...) = pointlike_positionals(length(args))
-positional_aesthetics(::Type{<:Plot}, ::Geometrical) = [1 => AesPlaceholder]
+positional_aesthetics(::Type{<:Plot}, args::Geometrical...) = [i => AesPlaceholder for i in eachindex(args)]
+positional_aesthetics(::Type{<:Plot}) = Pair{Int,Any}[]
 
 positional_aesthetics(::Type{BarPlot}, ::Normal) =
     [1 => (:direction => dictionary([:y => AesY, :x => AesX]))]

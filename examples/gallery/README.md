@@ -553,36 +553,61 @@ a fixed window, a few narrow *subpulses* appear, and in some pulsars, such as th
 CP 1919, they drift a little earlier in each pulse. The cover of Joy Division's album Unknown
 Pleasures shows 80 such pulses of CP 1919, stacked from top to bottom.
 
-`pulse(n)` simulates the `n`th pulse: a broad window, three subpulses that drift by a fixed step
-from one pulse to the next, and a jagged noise. `trace` draws one pulse as a mark of two parts:
-a polygon in the colour of the background, whose top edge is the pulse lifted to the pulse's row,
-and a line along that edge. `visual(f)` draws the rows in order, from the back to the front, so
-each polygon hides the pulses behind it. `tint` moves the colour of the line from a cold to a
-warm white down the stack.
+`pulse(n)` simulates the `n`th pulse: a broad window, four subpulses that drift by a fixed step
+from one pulse to the next, and a soft texture. `smooth` averages each value with its eight
+neighbours, so the texture has no sharp spikes. `samples` is the table, with one row for each of
+the 300 times of each of the 80 pulses.
 
 ````julia
-offsets = range(-4, 4; length = 300)
+times = range(-4, 4; length = 300)
+
+smooth(v; k = 4) = [sum(v[max(1, i - k):min(end, i + k)]) / length(max(1, i - k):min(length(v), i + k)) for i in eachindex(v)]
 
 function pulse(n)
-    window = exp.(-(offsets ./ 1.5) .^ 4)
+    window = exp.(-(times ./ 1.5) .^ 4)
     drift = 0.06n
-    subpulses = sum(h * exp.(-((offsets .- (mod(c - drift + 2, 4) - 2 + 0.15noise(n * c))) ./ 0.16) .^ 2)
+    subpulses = sum(h * exp.(-((times .- (mod(c - drift + 2, 4) - 2 + 0.15noise(n * c))) ./ 0.24) .^ 2)
                     for (c, h) in ((-1.4, 1 + 2abs(noise(5n))), (-0.5, 1.5 + 3abs(noise(7n))), (0.4, 1 + 3abs(noise(11n))), (1.2, 2abs(noise(13n)))))
-    jagged = 0.35abs.(noise.(1000n .+ (1:300))) .+ 0.6
-    return window .* (subpulses .+ 1) .* jagged .+ 0.03abs.(noise.(3000n .+ (1:300)))
+    texture = 0.25smooth(abs.(noise.(1000n .+ (1:300)))) .+ 0.75
+    return window .* (subpulses .+ 1) .* texture .+ 0.03smooth(abs.(noise.(3000n .+ (1:300))))
 end
 
-tint(n) = RGBf(0.74 + 0.24n / 80, 0.84, 1.0 - 0.3n / 80)
-
-function trace(n)
-    top = Point2f.(offsets, 1.4 .* pulse(n) .- n)
-    cover = Style(color = night, strokewidth = 0) * PolygonMark([top; [Point2f(4, -n - 2), Point2f(-4, -n - 2)]])
-    return cover + Style(color = tint(n), linewidth = 1.3) * LineMark(top)
-end
-
-data((; pulse = 1:80)) * mapping(:pulse) * visual(trace) * dark(size = (600, 760))
+samples = [(; pulse = n, time = t, height = h) for n in 1:80 for (t, h) in zip(times, pulse(n))]
 ````
-![](images/README-59.png)
+
+Each pulse is drawn as a *mark*, a type of yours that `visual` draws like a plot type. `Pulse`
+has a field for each role of the mapping: the mapping fills `time` and `height` from its two
+positions, and `color` from the role of that name, after the colour scale. Its fields `time` and
+`height` are vectors, so one `Pulse` holds all the rows of a group, as `Lines` does, and
+`group = :pulse` makes each pulse a group. `visual(p::Pulse)` gives the layers that draw one pulse:
+a band in the colour of the background, from below the pulse up to it, and a line along its top.
+`visual(Band, xs, lower, upper)` is a layer with fixed data, the arguments of `Band`.
+
+The mapping lifts the `n`th pulse to the height `-n`, and the colour scale moves from a cold to a
+warm white down the stack. The groups are drawn in order, from the back to the front, so each band
+hides the pulses behind it.
+
+````julia
+struct Pulse
+    time::Vector
+    height::Vector
+    color
+end
+
+function Grafico.visual(p::Pulse)
+    below = fill(minimum(p.height) - 1, length(p.height))
+    return visual(Band, p.time, below, p.height; color = night) +
+           visual(Lines, p.time, p.height; color = p.color, linewidth = 1.3)
+end
+
+pulses = @plot data(samples) begin
+    mapping(:time, [:height, :pulse] => ((h, n) -> 1.4h - n); color = :pulse, group = :pulse) * visual(Pulse)
+    scales(color = (; colormap = [colorant"#bcd6ff", colorant"#f4f1ea", colorant"#ffd9a8"]))
+    colorbar(show = false)
+end
+pulses * dark(size = (600, 760), Axis = blank)
+````
+![](images/README-61.png)
 
 ## Dynamics: two million points of an attractor
 
@@ -605,7 +630,7 @@ end
 data((; point = clifford(2_000_000))) * mapping(:point) * visual(Makie.DataShader; colormap = :inferno) *
     Theme(size = (600, 600), Axis = blank)
 ````
-![](images/README-61.png)
+![](images/README-63.png)
 
 ## Physics: the Lorenz attractor in three dimensions
 
@@ -740,7 +765,7 @@ electric = @plot mapping() begin
 end
 electric * dark(size = (900, 640))
 ````
-![](images/README-70.png)
+![](images/README-72.png)
 
 ## Meteorology: a weather map drawn with marks
 
@@ -847,7 +872,7 @@ weather = @plot mapping() begin
 end
 weather * Theme(size = (1000, 760), backgroundcolor = paper, Axis = (; blank..., backgroundcolor = paper))
 ````
-![](images/README-72.png)
+![](images/README-74.png)
 
 ## Radio: the beam of an antenna array, on a polar axis
 
@@ -876,5 +901,263 @@ end
 beams * dark(size = (640, 560), PolarAxis = (; backgroundcolor = night, spinecolor = (:white, 0.25),
     rgridcolor = (:white, 0.1), thetagridcolor = (:white, 0.1)))
 ````
-![](images/README-74.png)
+![](images/README-76.png)
+
+## Seismology: how the faults moved under a subduction zone
+
+Where one tectonic plate dives under another, earthquakes break faults of three kinds. On the
+boundary between the plates, the upper plate is thrust over the lower one. Seaward of the trench,
+the lower plate bends and cracks open in normal faults. Deeper, inside the diving plate, it is
+stretched as it sinks. Seismologists draw each earthquake as a *beach ball*: a disk, seen from
+above, of the sphere of directions around the earthquake, shaded where the first motion of the
+ground pushed away from it. The shading tells the kind of fault at a glance: a band across the
+middle for a thrust, two lenses at the sides for a normal fault, and four quadrants for a fault
+that slips sideways.
+
+`quakes` simulates 70 earthquakes along a trench that runs from south to north. Each has a place,
+a depth, a size and the three angles that seismologists use for a fault: the *strike*, the
+direction of the fault along the surface; the *dip*, its slope from the horizontal; and the
+*rake*, the direction in which it slipped.
+
+````julia
+trench(lat) = 143.6 + 0.35(lat - 38)                      # longitude of the trench at each latitude
+kilometres(lat) = 111cos(deg2rad(lat))                    # kilometres in a degree of longitude
+
+function quake(i)
+    lat = 35 + 7abs(noise(3i))
+    magnitude = round(5 + 2.4abs(noise(17i))^2; digits = 1)
+    kind = (:thrust, :thrust, :thrust, :outer, :slab)[mod1(i, 5)]
+    depth, dip, rake = kind === :thrust ? (10 + 45abs(noise(5i)), 15 + 10abs(noise(7i)), 90 + 15noise(13i)) :
+                       kind === :outer ? (5 + 20abs(noise(5i)), 50 + 10noise(7i), -90 + 15noise(13i)) :
+                                         (60 + 120abs(noise(5i)), 60 + 15noise(7i), -90 + 40noise(13i))
+    lon = kind === :outer ? trench(lat) + 0.3 + 0.8abs(noise(19i)) :
+                            trench(lat) - depth / tand(kind === :thrust ? 18 : 30) / kilometres(lat)
+    return (; lon, lat, depth, magnitude, strike = 195 + 10noise(11i), dip, rake)
+end
+
+quakes = [quake(i) for i in 1:70]
+quakes[1:3]
+````
+
+````
+3-element Vector{@NamedTuple{lon::Float64, lat::Float64, depth::Float64, magnitude::Float64, strike::Float64, dip::Float64, rake::Float64}}:
+ (lon = 142.8342188273492, lat = 38.907558120066824, depth = 30.406578229485604, magnitude = 5.5, strike = 193.21189569564012, dip = 16.655801301449173, rake = 89.92757704350879)
+ (lon = 143.67919984140454, lat = 39.38260741090926, depth = 11.281944111869961, magnitude = 5.1, strike = 201.60876430147255, dip = 16.839748068668996, rake = 82.42985935776233)
+ (lon = 142.6232940318733, lat = 38.222628145966155, depth = 29.881738251942807, magnitude = 5.0, strike = 199.18043519573985, dip = 20.56030586565612, rake = 86.52307740538163)
+````
+
+`quadrants(strike, dip, rake)` gives the shaded parts of a beach ball as polygons, each a list of
+`(x, y)` corners on a disk of diameter 1. The fault and a second plane at right angles to its slip
+divide the sphere of directions into four parts, and the first motion pushes away in two of them.
+Each direction below the earthquake lands on the disk by the equal-area projection, with east to
+the right and north up. The function is geometry, not plotting; read on below it.
+
+````julia
+using LinearAlgebra: cross, dot, normalize
+
+function onto_disk(r)                                     # r is a direction: north, east, down
+    ρ = sin(acos(clamp(r[3], -1, 1)) / 2) / sin(π / 4) / 2
+    a = atan(r[2], r[1])
+    return (ρ * sin(a), ρ * cos(a))
+end
+
+function quadrants(strike, dip, rake; n = 40)
+    s = [cosd(strike), sind(strike), 0]                   # along the fault
+    v = [-sind(strike) * cosd(dip), cosd(strike) * cosd(dip), sind(dip)]  # down the fault
+    normal = -cross(s, v)                                 # toward the block above the fault
+    slip = cosd(rake) * s - sind(rake) * v
+    null = cross(normal, slip)
+    null[3] < 0 && (null = -null)
+    planes = map((normal, slip)) do m                     # each plane from its horizontal direction down
+        h = normalize(cross(m, [0, 0, 1]))
+        w = normalize(cross(m, h))
+        return w[3] < 0 ? (h, -w) : (h, w)
+    end
+    on(k, t) = cos(t) * planes[k][1] + sin(t) * planes[k][2]
+    meet = [mod(atan(dot(null, w), dot(null, h)), π) for (h, w) in planes]
+    rim = sort([(mod(atan(e[2], e[1]), 2π), k, t) for (k, (h, _)) in enumerate(planes) for (t, e) in ((0.0, h), (π, -h))])
+    shaded = Vector{Vector{NTuple{2,Float64}}}()
+    for i in 1:4
+        (a1, k1, t1), (a2, k2, t2) = rim[i], rim[mod1(i + 1, 4)]
+        a2 < a1 && (a2 += 2π)
+        middle = [cos((a1 + a2) / 2), sin((a1 + a2) / 2), 0.05]
+        dot(normal, middle) * dot(slip, middle) > 0 || continue
+        push!(shaded, [[onto_disk(on(k1, t)) for t in range(meet[k1], t1; length = n)];
+                       [(sin(a) / 2, cos(a) / 2) for a in range(a1, a2; length = n)];
+                       [onto_disk(on(k2, t)) for t in range(t2, meet[k2]; length = n)]])
+    end
+    return shaded
+end
+````
+
+`BeachBall` is the mark. The mapping fills its fields: `x` and `y` from the two positions, and
+the others from the roles of the same names. `markersize` and `color` go through their scales
+first, as they do for `Scatter`, so the magnitude becomes a size in pixels and the depth a colour.
+The other fields reach the mark as they are. Its fields hold single values, so `visual` draws one
+beach ball for each row, as `Scatter` draws one marker for each.
+
+`visual(b::BeachBall)` gives the layers that draw one ball: a white disk, and on top of it a
+marker for each shaded part, in the colour of the depth. A marker can be a list of corners, and
+one unit of its corners spans `markersize` pixels, so the parts fit the disk, `disk`, at any
+size.
+
+````julia
+struct BeachBall
+    x
+    y
+    strike
+    dip
+    rake
+    markersize
+    color
+end
+
+disk = [(cos(t) / 2, sin(t) / 2) for t in range(0, 2π; length = 65)]
+
+function Grafico.visual(b::BeachBall)
+    ball = visual(Scatter, b.x, b.y; marker = disk, markersize = b.markersize, color = :white,
+                  strokecolor = (:black, 0.6), strokewidth = 0.8)
+    return ball + sum(visual(Scatter, b.x, b.y; marker = part, markersize = b.markersize, color = b.color)
+                      for part in quadrants(b.strike, b.dip, b.rake))
+end
+
+@plot data(quakes) begin
+    mapping(:lon => "Longitude (°E)", :lat => "Latitude (°N)"; strike = :strike, dip = :dip, rake = :rake,
+            markersize = :magnitude => "Magnitude", color = :depth => "Depth (km)") * visual(BeachBall)
+    visual(Lines, trench.(34:43), 34:43; color = :gray50, linestyle = :dash)
+    scales(markersize = (; sizerange = (10, 30)), color = (; colormap = :batlow))
+    Theme(size = (640, 700))
+end
+````
+![](images/README-82.png)
+
+## Particle physics: a Feynman diagram
+
+A Feynman diagram draws a collision of particles as lines that meet at points. This one shows how
+an electron and a positron annihilate into a photon, which turns into a quark and an antiquark,
+and the quark gives off a gluon. Electron–positron collisions that ended with three jets of
+particles in this way were the first evidence of the gluon, at the PETRA collider in 1979.
+
+The diagram has no data to measure: its table is its structure. `vertices` places the points by
+hand, as complex numbers, so that `im * d` turns a direction `d` by a right angle. `propagators`
+lists the lines between them, with the particle and a label for each.
+
+````julia
+vertices = (e1 = 0 + 1im, e2 = 0 - 1im, a = 1 + 0im, b = 2.2 + 0im, q = 3.5 + 1.1im, g = 2.85 + 0.55im,
+            gluon = 3.6 + 0.05im, qbar = 3.5 - 1.1im)
+
+propagators = [(from = :e1, to = :a, particle = :fermion, label = "e⁻"),
+               (from = :a, to = :e2, particle = :fermion, label = "e⁺"),
+               (from = :a, to = :b, particle = :photon, label = "γ"),
+               (from = :b, to = :g, particle = :fermion, label = ""),
+               (from = :g, to = :q, particle = :fermion, label = "q"),
+               (from = :qbar, to = :b, particle = :fermion, label = "q̄"),
+               (from = :g, to = :gluon, particle = :gluon, label = "g")]
+````
+
+`Propagator` is the mark: a line from `from` to `to`. Its look depends on the particle, so `path`
+has a method for each, chosen by `Val(particle)`: a straight line for a fermion, a wave for a
+photon, and a coil for a gluon. On a fermion line, a triangle in the middle points the way the
+particle travels; it is a marker, so its size is in pixels, and `rotation` turns it along the
+line. A label sits beside the middle of each line.
+
+````julia
+function path(::Val{:fermion}, from, to)
+    return [from, to]
+end
+
+function path(::Val{:photon}, from, to)
+    along = to - from
+    return [from + s * along + 0.06sin(2π * 6s) * im * along / abs(along) for s in range(0, 1; length = 300)]
+end
+
+function path(::Val{:gluon}, from, to)
+    along = (to - from) / abs(to - from)
+    θ = 2π * 6 .* range(0, 1; length = 400)
+    return @. from + (abs(to - from) * θ / 12π - 0.05sin(θ)) * along - 0.07(1 - cos(θ)) * im * along
+end
+
+struct Propagator
+    from
+    to
+    particle
+    label
+end
+
+function Grafico.visual(p::Propagator)
+    middle = (p.from + p.to) / 2
+    side = im * (p.to - p.from) / abs(p.to - p.from)
+    line = visual(Lines, reim.(path(Val(p.particle), p.from, p.to)); color = :black, linewidth = 1.6)
+    label = visual(Makie.Text, reim(middle + 0.2side); text = p.label, align = (:center, :center), fontsize = 20)
+    p.particle === :fermion || return line + label
+    arrow = visual(Scatter, reim(middle); marker = :rtriangle, markersize = 12, color = :black,
+                   rotation = angle(p.to - p.from))
+    return line + arrow + label
+end
+
+@plot data(propagators) begin
+    mapping(from = :from => (v -> vertices[v]), to = :to => (v -> vertices[v]), particle = :particle,
+            label = :label) * visual(Propagator)
+    Theme(size = (640, 420), Axis = (; aspect = DataAspect(), blank...))
+end
+````
+![](images/README-86.png)
+
+## Climate: a year of temperatures in each city
+
+A mark can hold a whole small plot. Each city below sits at its latitude and its mean temperature
+over the year, and draws there the curve of its twelve months, from January on the left to
+December on the right. The curves show what the two numbers alone hide: the year swings more far
+from the equator and inside continents, and its cold months move from January in the north to
+July in the south. `climate` gives rough monthly means from each city's yearly mean and swing.
+
+````julia
+cities = [("Yakutsk", 62.0, -8.8, 30.0), ("Reykjavik", 64.1, 5.0, 5.5), ("Moscow", 55.8, 5.8, 13.0),
+          ("London", 51.5, 11.3, 6.5), ("Ulaanbaatar", 47.9, -0.4, 21.0), ("Rome", 41.9, 15.7, 8.5),
+          ("Delhi", 28.6, 25.0, 9.0), ("Singapore", 1.3, 27.5, 0.8),
+          ("Nairobi", -1.3, 19.0, 1.5), ("Lima", -12.0, 19.5, 3.0), ("Johannesburg", -26.2, 16.0, 5.0),
+          ("Sydney", -33.9, 18.0, 4.5), ("Ushuaia", -54.8, 6.0, 4.5)]
+
+climate = [(; city, latitude, mean, month = m,
+             temperature = mean - sign(latitude) * swing * cos(2π * (m - 1) / 12),
+             hemisphere = latitude > 0 ? "North" : "South")
+           for (city, latitude, mean, swing) in cities for m in 1:12]
+````
+
+`Year` is the mark for one city. Its fields are vectors, so it holds the twelve rows of its group,
+and `group = :city` makes each city a group. Its body uses the grammar itself: a table of its
+months, a mapping that shrinks the year into a small box around the city's place, and
+`visual(Lines)`. A dot marks the place itself, and the name of the city sits under it.
+
+````julia
+struct Year
+    latitude::Vector
+    mean::Vector
+    month::Vector
+    temperature::Vector
+    city::Vector
+    color
+end
+
+function Grafico.visual(y::Year)
+    x0, y0 = first(y.latitude), first(y.mean)
+    curve = data((; month = y.month, temperature = y.temperature)) *
+            mapping(:month => (m -> x0 + 0.7(m - 6.5)), :temperature => (t -> y0 + 0.2(t - y0))) *
+            visual(Lines; color = y.color, linewidth = 2)
+    place = visual(Scatter, x0, y0; color = y.color, markersize = 5)
+    bottom = y0 + 0.2(minimum(y.temperature) - y0)
+    name = visual(Makie.Text, x0, bottom - 0.5; text = first(y.city), align = (:center, :top), fontsize = 10,
+                  color = :gray35)
+    return curve + place + name
+end
+
+@plot data(climate) begin
+    mapping(:latitude => "Latitude (°)", :mean => "Mean temperature over the year (°C)"; month = :month,
+            temperature = :temperature, city = :city, color = :hemisphere => "Hemisphere", group = :city) *
+        visual(Year)
+    scales(color = (; palette = ["#c2410c", "#0369a1"]))
+    Theme(size = (720, 520))
+end
+````
+![](images/README-90.png)
 

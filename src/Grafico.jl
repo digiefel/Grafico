@@ -18,7 +18,7 @@ public add_inset, set_inset, remove_inset, set_layout, set_colorbar, move_mark
 export AbstractMark, CircleMark, RectMark, PolygonMark, LineMark, Segment, TextMark, T, U, R, Style
 export VSpanMark, HSpanMark, VLineMark, HLineMark, ArrowMark, rel, px
 export SectorMark, Wedge, RibbonMark
-export boundingbox, anchor, beside, above, atop
+export boundingbox, anchor, beside, above, atop, circle, rectangle
 export hideinnerdecorations!, deleteemptyaxes!
 export Motion, MotionPlan, to, along, sequence, together, stagger, retime, hold
 public plan, seek!, duration
@@ -61,6 +61,7 @@ include("compose.jl")
 include("layout.jl")
 include("marks.jl")
 include("graphics/placed.jl")
+include("graphics/markplot.jl")
 include("manipulate.jl")
 include("reactive.jl")
 include("code.jl")
