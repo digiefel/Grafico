@@ -13,7 +13,7 @@ end
 """
     legend!(figpos, grid; order = nothing, kwargs...)
 
-Compute legend for `grid` (which should be the output of [`draw!`](@ref)) and draw it in
+Compute legend for `grid` (which should be the output of `Grafico.draw!`) and draw it in
 position `figpos`. All `kwargs` are forwarded to Makie's `Legend` constructor.
 
 The order of scales represented in the legend can be changed with the `order` keyword.

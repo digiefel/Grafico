@@ -1,4 +1,4 @@
-<!-- Written by docs/make_readme.jl from docs/gallery.jl: edit that file, not this one. -->
+<!-- Written from docs/gallery.jl: edit that file, not this one. -->
 
 # Gallery
 
@@ -437,10 +437,6 @@ does it, kept here to reuse:
 blank = (; xgridvisible = false, ygridvisible = false, xticksvisible = false, yticksvisible = false,
     xticklabelsvisible = false, yticklabelsvisible = false, xlabelvisible = false, ylabelvisible = false,
     leftspinevisible = false, rightspinevisible = false, topspinevisible = false, bottomspinevisible = false)
-````
-
-````
-(xgridvisible = false, ygridvisible = false, xticksvisible = false, yticksvisible = false, xticklabelsvisible = false, yticklabelsvisible = false, xlabelvisible = false, ylabelvisible = false, leftspinevisible = false, rightspinevisible = false, topspinevisible = false, bottomspinevisible = false)
 ````
 
 ## Art: a Mondrian

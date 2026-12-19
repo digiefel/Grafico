@@ -1,4 +1,4 @@
-<!-- Written by docs/make_readme.jl from docs/README.jl: edit that file, not this one. -->
+<!-- Written from docs/README.jl: edit that file, not this one. -->
 
 # Grafico.jl
 
