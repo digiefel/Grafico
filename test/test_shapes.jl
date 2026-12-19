@@ -117,11 +117,18 @@ end
 
 @testset "A line of a plot with scaled coordinates sits between categories" begin
     rows = [(; city = c, t = t) for (c, t) in zip(["a", "b", "c"], [1, 3, 2])]
-    bracket = visual(Lines, [scaled(2), scaled(2), scaled(3), scaled(3)], [3.2, 3.5, 3.5, 3.2])
+    bracket = visual(Lines, scaled.([2, 2, 3, 3]), [3.2, 3.5, 3.5, 3.2])
     plot = @plot data(rows) * mapping(binned(:city), :t) begin
         visual(BarPlot)
         bracket
     end
     line = only(only(plots_of(figure(plot), Grafico.PlacedMark)).plots)
     @test first.(line[1][]) ≈ [2, 2, 3, 3]
+end
+
+@testset "A mapped rotation reaches the markers unchanged" begin
+    rows = [(; x = i, y = i, angle = a) for (i, a) in enumerate([0.0, 1.0, 2.5])]
+    plot = data(rows) * mapping(:x, :y; rotation = :angle) * visual(Scatter)
+    scatter = only(plots_of(figure(plot), Scatter))
+    @test Makie.to_value(scatter.rotation) == Makie.to_rotation([0.0, 1.0, 2.5])
 end

@@ -124,6 +124,7 @@ const ATTRIBUTE_AESTHETICS = Pair{Symbol,Any}[
     :whiskerwidth => LineWidthChannel,
     :medianlinewidth => LineWidthChannel,
     :trunkwidth => LineWidthChannel,
+    :rotation => RotationChannel,
     :stack => StackChannel,
     :side => ViolinSideChannel,
 ]

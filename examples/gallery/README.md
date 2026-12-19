@@ -169,7 +169,7 @@ top = maximum(t.height for t in trees) + 1
     visual(BoxPlot)
     visual(
         Lines,
-        [scaled(2), scaled(2), scaled(3), scaled(3)],
+        scaled.([2, 2, 3, 3]),
         [top - 0.8, top, top, top - 0.8];
         color = :gray30,
     )

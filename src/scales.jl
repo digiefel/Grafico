@@ -117,6 +117,8 @@ struct DodgeXChannel end
 struct DodgeYChannel end
 struct StackChannel end
 struct LineWidthChannel end
+# The rotation of each marker or text, in radians. Its default scale passes numbers unchanged.
+struct RotationChannel end
 
 # all these plot specific ones seem kind of unnecessary, but not sure what to do with them yet,
 # maybe channels that completely avoid scales
@@ -131,7 +133,7 @@ struct AnnotationOffsetYChannel end
 const VisualChannel = Union{
     XChannel, YChannel, ZChannel, DeltaXChannel, DeltaYChannel, DeltaZChannel, WrapChannel, RowChannel,
     ColChannel, GroupChannel, ColorChannel, MarkerChannel, SizeChannel, DodgeXChannel, DodgeYChannel,
-    StackChannel, LineStyleChannel, LineWidthChannel, ViolinSideChannel, ContourColorChannel,
+    StackChannel, LineStyleChannel, LineWidthChannel, RotationChannel, ViolinSideChannel, ContourColorChannel,
     PlaceholderChannel, ABInterceptChannel, ABSlopeChannel, AnnotationOffsetXChannel, AnnotationOffsetYChannel}
 
 """

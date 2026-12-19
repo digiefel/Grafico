@@ -861,6 +861,7 @@ function values_to_linewidth(data, sizerange, extrema)
 end
 
 full_rescale(data, channel::Type{<:Union{ContourColorChannel, ABInterceptChannel, ABSlopeChannel}}, scale::ContinuousScale) = data # passthrough, this channel is a mock one anyway
+full_rescale(data, ::Type{RotationChannel}, ::ContinuousScale) = data
 
 function values_to_markersizes(data, sizerange, extrema)
     # we scale the area linearly with the values
