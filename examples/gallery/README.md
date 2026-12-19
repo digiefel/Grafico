@@ -473,86 +473,118 @@ end
 ````
 ![](images/README-52.png)
 
-## Chemistry: the periodic table, and its melting points
+## Chemistry: the periodic table, ranked by melting point
 
-[PeriodicTable.jl](https://github.com/JuliaPhysics/PeriodicTable.jl) holds the elements. Each
-element gets a cell, a square in data units at its place in the table, with row 1 at the top, so
-its row counts down. A second line writes the symbol at the same place. `color = nothing` removes
-the colour role from that line, so the text takes the white of its `visual`. The text sets
-`rotation = 0` because the bar chart below turns its text: a morph moves between two plots only
-when they set the same attributes.
+[PeriodicTable.jl](https://github.com/JuliaPhysics/PeriodicTable.jl) holds the elements. This
+plot draws on a dark background: `night` is its colour, and `dark` gives a Makie theme that uses
+it, with other settings added.
+The palette gives each family of elements a light colour, from the warm alkali metals to the
+violet noble gases, and `sorter(families)` keeps the legend in that order.
+
+`chart` draws three lines from one table of rows: a rectangle for each element, its symbol, and
+its melting point. In `cells`, each element sits at its place in the table, with row 1 at the
+top, so its row counts down; the symbol sits a little above the centre and the melting point
+below it. In `ranked`, the elements are ranked from the highest melting point to the lowest, in
+three columns of 40, and each rectangle becomes a bar as long as the melting point. Some melting
+points are unknown; those elements come last, with no bar.
 
 ````julia
 using PeriodicTable
 
+night = colorant"#0b0f19"
+dark(; settings...) = merge(Theme(; settings...), Theme(backgroundcolor = night, textcolor = colorant"#cbd5e1",
+    Axis = (; blank..., backgroundcolor = night), Legend = (; backgroundcolor = night, framevisible = false)))
+
 family(category) = replace(category, r"^unknown, (but )?(probably|predicted to be) (an? )?" => "")
+families = ["alkali metal", "alkaline earth metal", "transition metal", "post-transition metal", "lanthanide",
+            "actinide", "metalloid", "polyatomic nonmetal", "diatomic nonmetal", "noble gas"]
+palette = ["#ff6b6b", "#ffa94d", "#4dabf7", "#63e6be", "#f783ac", "#b197fc", "#a9e34b", "#ffd43b", "#ffec99", "#e599f7"]
 
 elements118 = [elements[n] for n in 1:118]
-cells = [(symbol = e.symbol, family = family(e.category), x = e.xpos, y = -e.ypos,
-          piece = Rect2f(e.xpos - 0.45, -e.ypos - 0.45, 0.9, 0.9)) for e in elements118]
+known(e) = !isnan(e.melt.val)
+melt(e) = known(e) ? round(Int, e.melt.val) : 0
+kelvin(e) = known(e) ? "$(melt(e)) K" : "unknown"
+rank = Dict(e.number => i for (i, e) in enumerate(sort(elements118; by = melt, rev = true)))
+longest = maximum(melt, elements118)
 
-table = @plot data(cells) * mapping(color = :family) begin
-    mapping(:piece) * visual(Poly)
-    mapping(:x, :y; text = :symbol, color = nothing) *
-        visual(Makie.Text; align = (:center, :center), color = RGBf(1, 1, 1), fontsize = 14, font = :bold, rotation = 0)
-    scales(color = (; palette = :tab10))
-    Theme(size = (1000, 520), Axis = blank)
+cells = map(elements118) do e
+    (symbol = e.symbol, kelvin = kelvin(e), family = family(e.category),
+     piece = Rect2f(e.xpos - 0.46, -e.ypos - 0.46, 0.92, 0.92),
+     x = e.xpos, y = -e.ypos + 0.1, vx = e.xpos, vy = -e.ypos - 0.28)
 end
+
+ranked = map(elements118) do e
+    column, row = divrem(rank[e.number] - 1, 40)
+    left, length = 1.2 + 6column, 3.9 * melt(e) / longest
+    (symbol = e.symbol, kelvin = kelvin(e), family = family(e.category),
+     piece = Rect2f(left, -row - 0.36, length, 0.72),
+     x = left - 0.15, y = -row, vx = left + length + 0.12, vy = -row)
+end
+
+chart(rows; symbol, value) = data(rows) * mapping(color = :family => sorter(families) => "") * (
+    mapping(:piece) * visual(Poly) +
+    mapping(:x, :y; text = :symbol, color = nothing) * visual(Makie.Text; font = :bold, rotation = 0, symbol...) +
+    mapping(:vx, :vy; text = :kelvin, color = nothing) * visual(Makie.Text; fontsize = 7, rotation = 0, value...)) *
+    scales(color = (; palette)) * legend(position = :bottom) *
+    dark(size = (1000, 640), Legend = (; nbanks = 2, patchsize = (14, 14)))
+
+table = chart(cells; symbol = (align = (:center, :center), color = night, fontsize = 18),
+                     value = (align = (:center, :center), color = RGBAf(0.04, 0.06, 0.1, 0.75)))
 ````
 ![](images/README-54.png)
 
-The same two lines draw a bar chart when each cell becomes a bar: at the atomic number, as high as
-the melting point in kelvin. `to(fig => bars)` turns the figure of the table into the bar chart: each
-cell moves and stretches into its bar, each symbol flies to the top of its bar, and `to(fig =>
-table)` brings them back, so the animation loops. The peaks are
-carbon and tungsten, and the melting points rise and fall once in each row of the table.
+`to(fig => bars)` turns the figure of the table into the ranked bars: each cell flies to its place
+in the ranking and stretches into its bar, while its symbol and melting point follow it and
+change colour. `to(fig => table)` brings them back, so the animation loops. Tungsten melts
+highest, at 3695 K, and helium lowest. The text sets `rotation = 0` in both charts, because a
+morph moves between two plots only when they set the same attributes.
 
 ````julia
-melting = [(symbol = e.symbol, family = family(e.category), x = e.number, y = e.melt.val + 150,
-            piece = Rect2f(e.number - 0.45, 0, 0.9, e.melt.val)) for e in elements118 if e.melt !== nothing]
-
-bars = @plot data(melting) * mapping(color = :family) begin
-    mapping(:piece) * visual(Poly)
-    mapping(:x, :y; text = :symbol, color = nothing) *
-        visual(Makie.Text; align = (:center, :center), color = RGBf(0, 0, 0), fontsize = 9, font = :bold, rotation = π / 2)
-    scales(color = (; palette = :tab10))
-    Theme(size = (1000, 520), Axis = blank)
-end
+bars = chart(ranked; symbol = (align = (:right, :center), color = colorant"#e2e8f0", fontsize = 9),
+                     value = (align = (:left, :center), color = RGBAf(0.58, 0.64, 0.72, 1)))
 
 fig = figure(table)
-playback = Grafico.plan(sequence(hold(2), to(fig => bars; duration = 2.5), hold(3), to(fig => table; duration = 2.5)))
+playback = Grafico.plan(sequence(hold(2), to(fig => bars; duration = 3), hold(3.5), to(fig => table; duration = 3), hold(0.5)))
 ````
 
-![The cells of the periodic table fly into a bar chart of melting points](images/periodic.gif)
+![The cells of the periodic table fly into three ranked columns of melting points](images/periodic.gif)
 
-## Climate: a ridge plot
+## Astronomy: successive pulses of a pulsar
 
-A ridge plot stacks the distribution of each month, one above the other. `daily` holds a
-temperature for each day of the year. `ridge` is the density of one month's temperatures, a sum of a
-bell curve around each temperature, lifted to the month's own height: it returns the curve as three
-columns, the temperature `x`, the baseline `low` and the top `high`. `Band` fills between `low`
-and `high`. The months are colours of a continuous colour map, in calendar order, and the y ticks
-name them.
+A pulsar is a spinning neutron star whose beam of radio waves sweeps past the Earth once per
+turn, so a radio telescope receives a short pulse at each turn. Each pulse looks different: within
+a fixed window, a few narrow *subpulses* appear, and in some pulsars, such as the first one found,
+CP 1919, they drift a little earlier in each pulse. The cover of Joy Division's album Unknown
+Pleasures shows 80 such pulses of CP 1919, stacked from top to bottom.
+
+`pulse(n)` simulates the `n`th pulse: a broad window, three subpulses that drift by a fixed step
+from one pulse to the next, and a jagged noise. `trace` draws one pulse as a mark of two parts:
+a polygon in the colour of the background, whose top edge is the pulse lifted to the pulse's row,
+and a line along that edge. `visual(f)` draws the rows in order, from the back to the front, so
+each polygon hides the pulses behind it. `tint` moves the colour of the line from a cold to a
+warm white down the stack.
 
 ````julia
-months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-daily = [(month = months[m], index = m, temperature = 6 + 10sin(2π * (m - 4) / 12) + 4noise(31m + d))
-         for m in 1:12 for d in 1:30]
+offsets = range(-4, 4; length = 300)
 
-density(t, x; width = 1.5) = sum(exp(-((x - ti) / width)^2 / 2) for ti in t) / (length(t) * width * sqrt(2π))
-
-function ridge(index, temperature)
-    x = range(-10, 25; length = 200)
-    low = 13 - first(index)
-    return (; x, low = fill(low, length(x)), high = low .+ 8 .* density.(Ref(temperature), x))
+function pulse(n)
+    window = exp.(-(offsets ./ 1.5) .^ 4)
+    drift = 0.06n
+    subpulses = sum(h * exp.(-((offsets .- (mod(c - drift + 2, 4) - 2 + 0.15noise(n * c))) ./ 0.16) .^ 2)
+                    for (c, h) in ((-1.4, 1 + 2abs(noise(5n))), (-0.5, 1.5 + 3abs(noise(7n))), (0.4, 1 + 3abs(noise(11n))), (1.2, 2abs(noise(13n)))))
+    jagged = 0.35abs.(noise.(1000n .+ (1:300))) .+ 0.6
+    return window .* (subpulses .+ 1) .* jagged .+ 0.03abs.(noise.(3000n .+ (1:300)))
 end
 
-@plot data(daily) * mapping(color = :month => sorter(months)) begin
-    r = ridge(:index, :temperature)
-    mapping(r.x => "Temperature (°C)", r.low, r.high => "") * visual(Band; alpha = 0.85)
-    scales(color = (; palette = from_continuous(:thermal)), y = (; ticks = (12:-1:1, months)))
-    legend(show = false)
+tint(n) = RGBf(0.74 + 0.24n / 80, 0.84, 1.0 - 0.3n / 80)
+
+function trace(n)
+    top = Point2f.(offsets, 1.4 .* pulse(n) .- n)
+    cover = Style(color = night, strokewidth = 0) * PolygonMark([top; [Point2f(4, -n - 2), Point2f(-4, -n - 2)]])
+    return cover + Style(color = tint(n), linewidth = 1.3) * LineMark(top)
 end
+
+data((; pulse = 1:80)) * mapping(:pulse) * visual(trace) * dark(size = (600, 760))
 ````
 ![](images/README-59.png)
 
@@ -583,37 +615,77 @@ data((; point = clifford(2_000_000))) * mapping(:point) * visual(Makie.DataShade
 
 Three positions place each row in three dimensions, and the plot gets a 3D axis. The Lorenz
 equations model air rolling in a heated layer; `lorenz` steps them forward in small steps of time.
-The colour is the time, so the line shows how the state jumps between the two wings.
+The colour is the speed of the state, so the line glows where it swings fast around a wing and
+dims where it slows down to choose the next one. Two more lines draw the shadow of the path on
+the floor, at `z = 0`, and on the back wall, at `y = 32`. The theme hides the panels of the 3D
+axis.
 
 ````julia
-function lorenz(n; step = 0.005)
+function lorenz(n; step = 0.003)
     x, y, z = 1.0, 1.0, 1.0
-    return map(1:n) do i
-        x, y, z = x + step * 10(y - x), y + step * (x * (28 - z) - y), z + step * (x * y - 8 / 3 * z)
-        (; x, y, z, time = i * step)
+    return map(1:n) do _
+        dx, dy, dz = 10(y - x), x * (28 - z) - y, x * y - 8 / 3 * z
+        x, y, z = x + step * dx, y + step * dy, z + step * dz
+        (; x, y, z, speed = sqrt(dx^2 + dy^2 + dz^2))
     end
 end
 
-data(lorenz(20_000)) * mapping(:x, :y, :z; color = :time) * visual(Lines; linewidth = 0.7)
+states = lorenz(30_000)
+shadow = (; color = (:white, 0.07), linewidth = 0.5)
+
+attractor = @plot data(states) begin
+    mapping(:x, :y, :z; color = :speed) * visual(Lines; linewidth = 0.7)
+    mapping(:x, :y, :z => (z -> 0.0)) * visual(Lines; shadow...)
+    mapping(:x, :y => (y -> 32.0), :z) * visual(Lines; shadow...)
+    scales(color = (; colormap = :plasma))
+    colorbar(show = false)
+end
+attractor = attractor * dark(size = (560, 480), Axis3 = (; elevation = 0.1π, xypanelvisible = false,
+    xzpanelvisible = false, yzpanelvisible = false, xgridcolor = (:white, 0.06), ygridcolor = (:white, 0.06),
+    zgridcolor = (:white, 0.06), xspinesvisible = false, yspinesvisible = false, zspinesvisible = false))
 ````
-![](images/README-63.png)
 
-## Electromagnetism: the field of two charges
-
-A *mark* is a shape that Grafico draws as it is written, such as `CircleMark(r = 0.22)`, a circle
-of radius 0.22 in data units, or `ArrowMark((-8px, 0), (8px, 0))`, an arrow 16 pixels long. `T(x,
-y)` moves a mark by `(x, y)`, `R(angle)` turns it, and `Style(...)` gives it Makie attributes;
-`*` applies them, and `+` puts two marks together. `charge` is such a combination: a circle in
-the charge's colour with its sign on top.
-
-`visual(f)` draws a mark for each row: Grafico calls `f` with the positions of the row, here
-`x`, `y` and the angle of the field, and draws the mark that `f` returns. The other roles, here
-`color`, go through their scales as for any visual, so each arrow takes the colour of the field's
-strength and the plot gets a colour bar. `field` adds up Coulomb's law for both charges.
-`DataAspect()` gives x and y the same scale, so the charges stay round.
+`figure` returns a Makie figure, so Makie code can animate it. `moment` is the step of time that
+a frame shows. A dot and a tail of the last 300 steps follow the state, and the camera turns once
+around the attractor, by changing the azimuth of the axis, during the 8 seconds of the animation.
 
 ````julia
-charges = [(x = -1.0, y = 0.0, q = 1.0), (x = 1.0, y = 0.0, q = -1.0)]
+fig = figure(attractor)
+axis = only(filter(block -> block isa Axis3, fig.content))
+path = [Point3f(s.x, s.y, s.z) for s in states]
+moment = Observable(301)
+fade = [RGBAf(1, 0.9, 0.7, (i / 300)^2) for i in 1:300]
+lines!(axis, @lift(path[$moment-299:$moment]); color = fade, linewidth = 2)
+scatter!(axis, @lift([path[$moment]]); color = (:white, 0.25), markersize = 22)
+scatter!(axis, @lift([path[$moment]]); color = :white, markersize = 8)
+
+file = "lorenz.gif"
+record(fig, file, 1:120; framerate = 15) do frame
+    moment[] = 301 + (frame - 1) * 240
+    axis.azimuth[] = 0.25π + 2π * frame / 120
+end
+````
+
+![A glowing dot follows the Lorenz attractor while the camera turns around it](images/lorenz.gif)
+
+## Electromagnetism: the field of three charges
+
+A *mark* is a shape that Grafico draws as it is written, such as `CircleMark(r = 0.2)`, a circle
+of radius 0.2 in data units, or `Segment((-0.09, 0), (0.09, 0))`, a line. `T(x, y)` moves a mark
+by `(x, y)`, `R(angle)` turns it, and `Style(...)` gives it Makie attributes; `*` applies them, and
+`+` puts marks together. `charge` builds a charge from marks: three faint discs for a glow, a disc
+with a white edge, and its sign drawn as lines, so that the sign sits exactly at the centre.
+
+The plot has three layers of data under the marks. `grid` holds the electric potential on a grid,
+squashed by a logarithm so that it stays readable near the charges, and `Contourf` paints it in
+bands: red where the potential is positive, blue where it is negative. `fieldline` follows the
+field from a point next to the positive charge until it reaches a negative charge or leaves the
+picture; `fieldlines` holds 24 such lines, and `group` draws each one separately. `middles` holds the
+middle point of each line and the direction there, and `visual(f)` draws an arrow mark at each,
+because `visual(f)` draws the mark that `f` returns for each row.
+
+````julia
+charges = [(x = -1.2, y = 0.0, q = 2.0), (x = 1.0, y = 0.9, q = -1.0), (x = 1.0, y = -0.9, q = -1.0)]
 
 function field(x, y)
     ex, ey = 0.0, 0.0
@@ -625,41 +697,50 @@ function field(x, y)
     return ex, ey
 end
 
-near(x, y) = any(c -> hypot(x - c.x, y - c.y) < 0.35, charges)
-samples = [(x = x, y = y, angle = atan(field(x, y)[2], field(x, y)[1]), strength = log10(hypot(field(x, y)...)))
-          for x in -3:0.3:3 for y in -2.4:0.3:2.4 if !near(x, y)]
+potential(x, y) = sum(c -> c.q / hypot(x - c.x, y - c.y), charges)
+squash(v) = clamp(sign(v) * log1p(abs(v)), -2.5, 2.5)
+grid = [(x = x, y = y, potential = squash(potential(x, y))) for x in range(-3.2, 3.2; length = 260) for y in range(-2.2, 2.2; length = 180)]
 
-charge(sign, colour) = Style(color = colour, strokecolor = :black, strokewidth = 1) * CircleMark(r = 0.22) +
-    Style(color = :white) * TextMark(sign; fontsize = 22, align = (:center, :center))
-
-@plot data(samples) * mapping(:x, :y, :angle; color = :strength => "log₁₀ |E|") begin
-    visual((x, y, angle) -> T(x, y) * R(angle) * ArrowMark((-8px, 0), (8px, 0)))
-    T(-1, 0) * charge("+", :crimson)
-    T(1, 0) * charge("−", :royalblue)
-    coord(aspect = DataAspect())
-    Theme(size = (700, 560))
+# One step goes half a step along the field, reads the field there, and goes a whole step in that
+# direction from the start: it stays on curved lines better than a whole step at once.
+function fieldline(start; step = 0.01)
+    points = [start]
+    direction(p) = field(p...) ./ hypot(field(p...)...)
+    for _ in 1:3000
+        p = points[end]
+        push!(points, p .+ step .* direction(p .+ step / 2 .* direction(p)))
+        x, y = points[end]
+        (abs(x) > 3.2 || abs(y) > 2.2 || any(c -> c.q < 0 && hypot(x - c.x, y - c.y) < 0.12, charges)) && break
+    end
+    return points
 end
+
+starts = [(-1.2 + 0.12cos(θ), 0.12sin(θ)) for θ in range(π / 24, 2π + π / 24; length = 25)[1:24]]
+paths = fieldline.(starts)
+fieldlines = [(x = x, y = y, line = i) for (i, path) in enumerate(paths) for (x, y) in path]
+middles = map(paths) do path
+    (x1, y1), (x2, y2) = path[end ÷ 2], path[end ÷ 2 + 1]
+    (x = x1, y = y1, angle = atan(y2 - y1, x2 - x1))
+end
+
+glow(colour) = sum(Style(color = (colour, 0.10)) * CircleMark(r = r) for r in (0.5, 0.38, 0.29))
+bar(from, to) = Style(color = :white, linewidth = 3) * Segment(from, to)
+charge(colour, sign) = glow(colour) + Style(color = colour, strokecolor = :white, strokewidth = 1.5) * CircleMark(r = 0.2) +
+    bar((-0.09, 0), (0.09, 0)) + (sign > 0 ? bar((0, -0.09), (0, 0.09)) : CircleMark(r = 0))
+
+colours = cgrad([colorant"#2563eb", colorant"#1e3a8a", night, colorant"#7f1d1d", colorant"#ef4444"])
+
+electric = @plot mapping() begin
+    data(grid) * mapping(:x, :y, :potential) * visual(Contourf; levels = 24, colormap = colours)
+    data(fieldlines) * mapping(:x, :y; group = :line => nonnumeric) * visual(Lines; color = (:white, 0.55), linewidth = 1)
+    data(middles) * mapping(:x, :y, :angle) *
+        visual((x, y, angle) -> T(x, y) * R(angle) * Style(color = :white, arrowsize = 8) * ArrowMark((-6px, 0), (6px, 0)))
+    T(-1.2, 0) * charge(colorant"#ef4444", +1)
+    T(1.0, 0.9) * charge(colorant"#3b82f6", -1)
+    T(1.0, -0.9) * charge(colorant"#3b82f6", -1)
+    coord(aspect = DataAspect(), x = (; limits = (-3.2, 3.2)), y = (; limits = (-2.2, 2.2)))
+end
+electric * dark(size = (900, 640))
 ````
-![](images/README-65.png)
-
-## Pharmacology: a dose–response curve on log and logit axes
-
-The share of cells that survive a drug falls as an S-shaped curve of the dose. With the dose on a
-logarithmic axis and the share on a logit axis, the logarithm of the odds, the curve of the usual
-model, the Hill equation, becomes a straight line, and two drugs differ by a shift: drug B needs
-ten times the dose of drug A for the same effect. The y ticks are set by hand, since the logit axis
-stretches the ends.
-
-````julia
-hill(dose, half) = 1 / (1 + (dose / half)^1.5)
-
-doses = [(dose = d, survival = hill(d, half), drug = drug)
-         for (drug, half) in (("A", 2.0), ("B", 20.0)) for d in exp10.(range(-1, 3; length = 25))]
-
-data(doses) * mapping(:dose => "Dose (µM)", :survival => "Surviving share"; color = :drug) *
-    visual(ScatterLines) *
-    coord(x = (; scale = log10), y = (; scale = Makie.logit)) *
-    scales(y = (; ticks = [0.01, 0.05, 0.2, 0.5, 0.8, 0.95, 0.99]))
-````
-![](images/README-67.png)
+![](images/README-68.png)
 
