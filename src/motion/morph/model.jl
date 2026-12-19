@@ -80,6 +80,8 @@ function (remember::_RememberChartBlock)(block)
     nothing
 end
 
+_restyles_figure(::_MorphedPlot) = false
+
 function _compile_plot(value::_MorphedPlot, args...; options...)
     state = _ChartMorphState(value.transition, value.progress, args, (; options...),
         WeakRef(nothing), nothing, WeakRef[], Any[], Any[], Any[], nothing, Any[], Any[], false, false)

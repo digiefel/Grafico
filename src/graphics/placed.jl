@@ -55,6 +55,8 @@ function Makie.plot!(pm::PlacedMark)
         value = pm[key][]
         value === nothing || (layer_style[key] = value)
     end
+    ## A colour role gives the mark its colour as a vector of one entry.
+    haskey(layer_style, :color) && (layer_style[:color] = _mark_color(layer_style[:color]))
     common = (; visible=pm.visible, inspectable=pm.inspectable)
     children = Makie.AbstractPlot[]
     listeners = Makie.ObserverFunction[]
@@ -96,6 +98,9 @@ function Makie.plot!(pm::PlacedMark)
     Makie.on(draw!, pm, pm.marks)
     return pm
 end
+
+_mark_color(color) = color
+_mark_color(color::AbstractVector) = only(color)
 
 # The three corners of an arrow head of `size` pixels with its tip at `to`, in data coordinates.
 function _arrow_head(scene::Makie.Scene, from, to, size)

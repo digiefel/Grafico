@@ -21,13 +21,18 @@ function unnest(; columns...)
         error("unnest: each value needs one entry per item; the lengths are $(map(length, values))")
     collected = [Any[] for _ in names]
     for index in 1:count
-        rows = broadcast(tuple, (value[index] for value in values)...)
+        rows = broadcast(tuple, (_entries(value[index]) for value in values)...)
         for row in (rows isa Tuple ? (rows,) : rows), (column, entry) in zip(collected, row)
             push!(column, entry)
         end
     end
     return NamedTuple{Tuple(names)}(Tuple(identity.(column) for column in collected))
 end
+
+# The entries of one value of an item: each element of an array, or else the value itself, such as
+# a polygon, which repeats on each row.
+_entries(value::AbstractArray) = value
+_entries(value) = Ref(value)
 
 # The column of a layer's table that holds the place of each row's item in its input.
 const ITEM = Symbol("#item")
