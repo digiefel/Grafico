@@ -17,16 +17,11 @@ struct AnnotationSpec
     kwargs::NamedTuple
 end
 
+# The text of one value of a result: a number rounded to `digits` significant digits, any other value
+# as it prints.
 function _format_fit_value(val, digits::Int)::String
-    if val isa Measurements.Measurement
-        v = Measurements.value(val)
-        u = Measurements.uncertainty(val)
-        return "$(inspected(v; digits)) ± $(inspected(u; digits = max(2, digits - 1)))"
-    elseif val isa Real && isfinite(val)
-        return inspected(val; digits)
-    else
-        return string(val)
-    end
+    val isa Union{Integer,Base.IEEEFloat} && isfinite(val) && return inspected(val; digits)
+    return string(val)
 end
 
 function _format_fit_result(res; digits::Int=3, title=nothing)::String
@@ -69,7 +64,7 @@ Supported `kind` values:
 - `:rect`: Rectangle region spanning `(xmin, xmax)` by `(ymin, ymax)`.
 - `:hline`: Horizontal reference line at `y`.
 - `:vline`: Vertical reference line at `x`.
-- `:fit_label`: Box of the values of each group of a [`Result`](@ref) passed as `content`, such as the parameters of a [`fit`](@ref).
+- `:fit_label`: Box of the values of each group of a [`Result`](@ref) passed as `content`, such as the parameters of a curve fitted to each group.
 """
 function annotate(
     kind::Symbol,

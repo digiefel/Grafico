@@ -128,10 +128,16 @@ end
     rows[]=(x=[1.,1.,2.,2.],y=[2.,6.,4.,8.])
     @test only(plots_of(fig,Scatter))[1][] ≈ Point2d[(1.,8.),(2.,12.)]
 
-    curve(x;a,b)=a*x+b
+    ## The straight line through the points by least squares, at the first and the last x.
+    function line_fit(x,y)
+        mx,my=sum(x)/length(x),sum(y)/length(y)
+        a=sum((x.-mx).*(y.-my))/sum(abs2,x.-mx)
+        ends=[first(x),last(x)]
+        (; x=ends, y=a.*(ends.-mx).+my)
+    end
     measurements=Observable((x=[1.,2.,3.,4.],y=[3.,5.,7.,9.]))
     fitted=@plot data(measurements)*mapping(:x,:y) begin
-        result=apply([:x,:y]=>fit(curve; a=1., b=1.))
+        result=apply([:x,:y]=>line_fit)
         mapping(result.x,result.y)*visual(Lines)
     end
     fig=figure(fitted)

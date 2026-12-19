@@ -70,15 +70,6 @@ end
     @test colors[1] != colors[2]
 end
 
-@testset "A fit returns its curve and its parameters" begin
-    line(x; a, b) = a * x + b
-    rows = (x = [1.0, 2.0, 3.0, 4.0], y = [3.0, 5.0, 7.0, 9.0])
-    result = fit(line; a = 1.0, b = 0.0, points = 4)(rows.x, rows.y)
-    @test result.x ≈ rows.x
-    @test result.y ≈ rows.y
-    @test Grafico.Measurements.value(result.a) ≈ 2
-end
-
 @testset "A role in scaled reads the elements of the plot type" begin
     rows = (v = [1.0, 1.5, 2.5, 2.6, 2.7],)
     fig = figure(data(rows) * mapping(:v; color = scaled(:y)) * visual(Hist; bins = [1.0, 2.0, 3.0]))
@@ -161,13 +152,13 @@ end
     @test sum(p -> length(p[1][]), _plots(fig, VLines)) == 2
 end
 
-@testset "Without @plot, apply steps chain and a fit draws in the columns it took" begin
+@testset "Without @plot, apply steps chain and a result draws in the columns it names" begin
     counted = data(_trees) * mapping(:species; group = :species) *
         apply(:species => length => :count) * apply(:count => (n -> n ./ sum(n)) => :share) *
         mapping(:share) * visual(BarPlot)
     @test sum(last.(only(_plots(figure(counted), BarPlot))[1][])) ≈ 1
     fitted = data(_trees) * mapping(:diameter, :height; color = :species) *
-        apply([:diameter, :height] => fit((d; a) -> a * d; a = 1.0)) * visual(Lines)
+        apply([:diameter, :height] => ((d, h) -> (; diameter = d, height = sum(h) / sum(d) .* d))) * visual(Lines)
     @test length(_plots(figure(fitted), Lines)) == 2
     removed = data(_trees) * mapping(:diameter, :height; color = :species) * mapping(color = nothing) * visual(Scatter)
     @test length(_plots(figure(removed), Scatter)) == 1

@@ -1,7 +1,3 @@
-using ForwardDiff: ForwardDiff
-using LinearAlgebra: diag, inv
-using Measurements: Measurements, Measurement, measurement
-using NonlinearSolve: LevenbergMarquardt, NonlinearLeastSquaresProblem, SciMLBase, solve
 using Tables: Tables
 
 # Computations on groups of rows: `apply(source => f => name)` runs `f` once for each group of a
@@ -43,66 +39,6 @@ Build the table for a layer over `items`. Packages such as DataBrowserPlots spec
 attach item indices for workspace computations.
 """
 unnest_items(_; columns...) = unnest(; columns...)
-
-"""
-    least_squares(curve, x, y, starts) -> (estimates, errors)
-
-Fit `curve`, a function of x with its parameters as keywords, to the points `x`, `y`. `starts`
-gives a starting value for each parameter. Returns the least-squares estimate of each parameter,
-in the order of `starts`, and one standard error for each, from the covariance scaled by the
-residuals.
-"""
-function least_squares(curve, x::Vector{Float64}, y::Vector{Float64}, starts::NamedTuple)
-    names = keys(starts)
-    residual(p, _) = curve.(x; NamedTuple{names}(Tuple(p))...) .- y
-    problem = NonlinearLeastSquaresProblem(residual, collect(Float64, values(starts)))
-    solution = solve(problem, LevenbergMarquardt())
-    SciMLBase.successful_retcode(solution) || error("the fit did not converge ($(solution.retcode))")
-    free = length(x) - length(names)
-    free > 0 || error("$(length(x)) points cannot fit $(length(names)) parameters")
-    J = ForwardDiff.jacobian(p -> residual(p, nothing), solution.u)
-    covariance = inv(J' * J) * sum(abs2, solution.resid) / free
-    return solution.u, sqrt.(max.(diag(covariance), 0.0))
-end
-
-"""
-    fit(curve; points = 100, starts...)
-
-A function of two columns, x and y, that fits `curve` to their points by least squares, as
-`apply([:diameter, :height] => fit(power; a = 1.0, b = 0.5))` uses it. `curve(x; parameters...)`
-is a function of x with its parameters as keywords, and the keywords `starts` give a first guess of
-each parameter, by the same names. Inside `@plot`, `f = fit(power, :diameter, :height; a = 1.0, b =
-0.5)` writes the same `apply`.
-
-The function returns a named tuple: the fitted curve as the columns `x` and `y`, at `points` values
-of x from the smallest x to the largest, and each parameter as a `Measurement`, the estimate with
-its standard error, such as `b = 0.55 ± 0.01`. In `apply`, the curve takes the names of the two
-columns the fit took, such as `diameter` and `height`, so the result draws on the axes of its rows.
-"""
-struct Fit{C}
-    curve::C
-    starts::NamedTuple
-    points::Int
-end
-fit(curve; points::Integer = 100, starts...) = Fit(curve, NamedTuple(starts), Int(points))
-
-function (fit::Fit)(x::AbstractVector, y::AbstractVector)
-    kept = [i for i in eachindex(x, y) if x[i] isa Real && y[i] isa Real && isfinite(x[i]) && isfinite(y[i])]
-    xs, ys = Float64.(x[kept]), Float64.(y[kept])
-    estimates, errors = try
-        least_squares(fit.curve, xs, ys, fit.starts)
-    catch err
-        error("Fitting $(nameof(fit.curve)): $(sprint(showerror, err))")
-    end
-    parameters = NamedTuple{keys(fit.starts)}(Tuple(measurement.(estimates, errors)))
-    curve_x = collect(range(extrema(xs)...; length = fit.points))
-    curve_y = fit.curve.(curve_x; NamedTuple{keys(fit.starts)}(Tuple(estimates))...)
-    return (; x = curve_x, y = curve_y, parameters...)
-end
-
-# The code of the fit, such as `fit(power; a = 1.0, b = 0.5)`.
-Base.show(io::IO, fit::Fit) = (print(io, "fit("); code(io, fit.curve); print(io, "; ",
-    join(["$k = $(repr(v))" for (k, v) in pairs(fit.starts)], ", "), fit.points == 100 ? "" : ", points = $(fit.points)", ")"))
 
 """
     scaled(aesthetic)
@@ -195,8 +131,7 @@ function Base.show(io::IO, ::MIME"text/plain", result::Result)
     rows = length(result)
     println(io, "Result with $rows rows")
     shown = min(rows, 6)
-    cell(v) = v isa AbstractFloat ? string(round(v; sigdigits = 4)) : v isa Measurement ?
-        string(round(Measurements.value(v); sigdigits = 4), " ± ", round(Measurements.uncertainty(v); sigdigits = 2)) : string(v)
+    cell(v) = v isa Base.IEEEFloat ? string(round(v; sigdigits = 4)) : string(v)
     cells = [[string(name); [cell(table[name][row]) for row in 1:shown]] for name in keys(table)]
     widths = [maximum(length, column) for column in cells]
     for line in 1:(shown + 1)
@@ -209,7 +144,7 @@ end
 Base.show(io::IO, result::Result) = print(io, "Result(", join(keys(getfield(result, :table)), ", "), ")")
 
 # For each group of `result`, the values of its columns that are the same on all of the group's
-# rows, such as a fitted parameter: one named tuple for each group.
+# rows, such as a parameter fitted to the group: one named tuple for each group.
 function group_values(result::Result)::Vector{NamedTuple}
     table, keyed = getfield(result, :table), getfield(result, :keys)
     rows = length(result)
@@ -304,13 +239,6 @@ own_columns(value::NamedTuple) = value
 own_columns(value::AbstractVector{<:NamedTuple}) = Tables.columntable(value)
 own_columns(_) = nothing
 
-# A fit gives its curve in the columns it took, such as `diameter` and `height` for
-# `apply([:diameter, :height] => fit(...))`, so its result keeps the roles of those columns.
-in_source_columns(f::Fit, value::NamedTuple, source::AbstractVector) =
-    (; (k === :x ? source[1] => v : k === :y ? source[2] => v : k => v for (k, v) in pairs(value))...)
-in_source_columns(f::Coded, value, source) = in_source_columns(f.f, value, source)
-in_source_columns(_, value, _) = value
-
 # The table of one group: the values the computations of `step` give for the rows `rows` of
 # `columns`, with the group's `key` columns.
 function group_table(step::Apply, columns, rows::Vector{Int}, key::NamedTuple, positional, named, axes, form)::NamedTuple
@@ -318,7 +246,7 @@ function group_table(step::Apply, columns, rows::Vector{Int}, key::NamedTuple, p
     computed = map(step.computations) do computation
         source, f, name = parts(computation)
         args, back, default = arguments(source, columns, rows, positional, named, axes, form)
-        value = in_source_columns(f, f(args...), source)
+        value = f(args...)
         table = own_columns(value)
         table === nothing || return table
         per_row |= value isa AbstractVector

@@ -273,7 +273,6 @@ macro plot(header, block)
     isempty(drawn) && !isempty(lines) && push!(drawn, :($PlotLine($InputLine($Layer(), nothing, ()), Symbol[], true)))
     ## A setting reads the result of a named line by its name, such as `annotate(:fit_label, f)`.
     plot = quote
-        $(uses(block, :fit) ? :(fit = $fit) : nothing)
         $(uses(block, :apply) ? :(apply = $apply) : nothing)
         $header_value = $(map_mapped(path_value, header))
         $((:($name = $Named($(QuoteNode(name)))) for name in names)...)
@@ -336,8 +335,6 @@ end
 # such as `c * share(:count) => :share`, each such call is an `apply`, and the name goes to the one
 # call of the product.
 function apply_sugar(value)
-    fitted = fit_sugar(value)
-    fitted === nothing || return fitted
     if Meta.isexpr(value, :call) && value.args[1] === :(=>) && length(value.args) == 3
         named, name = value.args[2], value.args[3]
         factors = Meta.isexpr(named, :call) && named.args[1] === :* ? named.args[2:end] : [named]
@@ -355,23 +352,12 @@ function apply_sugar(value)
     return :($(GlobalRef(@__MODULE__, :apply))($source => $f))
 end
 
-# A fit of columns, such as `fit(power, :diameter, :height; a = 1.0, b = 0.5)`, as the `apply` it
-# writes: `apply([:diameter, :height] => fit(power; a = 1.0, b = 0.5))`. Any other value gives `nothing`.
-function fit_sugar(value)
-    Meta.isexpr(value, :call) && value.args[1] === :fit || return nothing
-    parameters = filter(a -> Meta.isexpr(a, :parameters), value.args[2:end])
-    positional = filter(a -> !Meta.isexpr(a, :parameters), value.args[2:end])
-    length(positional) == 3 && all(a -> a isa QuoteNode, positional[2:3]) || return nothing
-    return :($(GlobalRef(@__MODULE__, :apply))($(Expr(:vect, positional[2:3]...)) =>
-        $(Expr(:call, :fit, parameters..., positional[1]))))
-end
-
 # The source and the function of a call on columns, such as `(:diameter, :mean)` for `mean(:diameter)`,
 # or `nothing` for any other value.
 function sugar_parts(value)
     Meta.isexpr(value, :call) && length(value.args) >= 2 || return nothing
     f, arguments = value.args[1], value.args[2:end]
-    f in (:apply, :fit, :mapping, :data, :visual, :scaled, :pixels, :*, :(=>)) && return nothing
+    f in (:apply, :mapping, :data, :visual, :scaled, :pixels, :*, :(=>)) && return nothing
     is_column(a) = a isa QuoteNode && a.value isa Symbol || Meta.isexpr(a, :call) && a.args[1] === :scaled
     all(is_column, arguments) || return nothing
     return (length(arguments) == 1 ? only(arguments) : Expr(:vect, arguments...)), f

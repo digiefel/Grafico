@@ -12,7 +12,6 @@
 #-
 using Grafico, CairoMakie
 using Statistics: mean, std
-using Measurements: value
 
 noise(i) = sin(12.9898i) * 43758.5453 % 1          # a fixed number between -1 and 1 for each i
 
@@ -242,26 +241,35 @@ end
 #
 # ## A curve fitted to each group
 #
-# `power` is the curve to fit: a function of the diameter, with the parameters `a` and `b` as
-# keywords. `fit(power, :diameter, :height; a = 1.0, b = 0.5)` fits `power` to the diameters and
-# heights of each species, by least squares, starting from those values of `a` and `b`. `f` holds, for each
-# species, the fitted curve in the columns `diameter` and `height`, and each parameter with its
-# uncertainty, so `f * visual(Lines)` draws the curve on the same axes as the trees. The
-# legend writes the `b` of each species.
+# A fit is a function of two columns, like any other
+# computation. Here [CurveFit.jl](https://docs.sciml.ai/CurveFit/stable/) fits the power law
+# `power` to the diameters and heights of a group by least squares, starting from a = 1 and
+# b = 0.5. `power_fit` returns the fitted curve at 100 diameters, in the columns `diameter` and
+# `height`, so `f * visual(Lines)` draws it on the same axes as the trees. It also returns the
+# fitted `a` and `b`, and the legend writes the `b` of each species.
 #
 #-
-power(d; a, b) = a * d^b
+using CurveFit: NonlinearCurveFitProblem, solve
+
+power(p, d) = @. p[1] * d^p[2]                    # p holds a and b
+
+function power_fit(diameter, height)
+    curve = solve(NonlinearCurveFitProblem(power, [1.0, 0.5], diameter, height))
+    a, b = curve.u
+    d = range(extrema(diameter)...; length = 100)
+    return (; diameter = d, height = power(curve.u, d), a, b)
+end
 
 fitted = @plot data(trees) * mapping(:diameter, :height; color = :species) begin
     visual(Scatter)
-    f = fit(power, :diameter, :height; a = 1.0, b = 0.5)
+    f = power_fit(:diameter, :height)
     f * visual(Lines)
-    legend(color = "$(:species): b = $(round(value(f.b); digits = 2))")
+    legend(color = "$(:species): b = $(round(f.b; digits = 2))")
 end
 
 ## Without @plot, except the legend, which reads the result `f` and has no equivalent:
 ## data(trees) * mapping(:diameter, :height; color = :species) *
-##     (visual(Scatter) + apply([:diameter, :height] => fit(power; a = 1.0, b = 0.5)) * visual(Lines))
+##     (visual(Scatter) + apply([:diameter, :height] => power_fit) * visual(Lines))
 #-
 #
 # `results(plot)` gives the tables that the lines of a plot computed, by name:
@@ -273,19 +281,17 @@ results(fitted).f
 # ## Points coloured by their group's fitted value
 #
 # `f.b` is the fitted exponent of each species, and each tree takes the exponent of its own species
-# as its colour. The exponent is a `Measurement`, a number with its uncertainty, so `value`, from
-# Measurements.jl, takes the number alone for the colour scale. `"exponent b"` is the title of the
-# colour bar.
+# as its colour. `"exponent b"` is the title of the colour bar.
 #
 #-
 @plot data(trees) * mapping(:diameter, :height; marker = :species) begin
-    f = fit(power, :diameter, :height; a = 1.0, b = 0.5)
-    mapping(color = f.b => value => "exponent b") * visual(Scatter; markersize = 10)
+    f = power_fit(:diameter, :height)
+    mapping(color = f.b => "exponent b") * visual(Scatter; markersize = 10)
 end
 
 ## Without @plot, the exponents come from the fit of the plot `fitted` above, through `results`:
 ## f = results(fitted).f
-## b = Dict(zip(f.species, value.(f.b)))
+## b = Dict(zip(f.species, f.b))
 ## data(trees) * mapping(:diameter, :height; marker = :species,
 ##     color = :species => (s -> b[s]) => "exponent b") * visual(Scatter; markersize = 10)
 #-
