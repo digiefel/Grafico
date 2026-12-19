@@ -140,3 +140,16 @@ end
     end)[:s]
     @test sum(shares.share) ≈ 1
 end
+
+@testset "A position by name takes its own place, and a title after a formula replaces its own" begin
+    @test (mapping(:a) * mapping(:b)).positional == [:a, :b]
+    @test (mapping(:a) * mapping(nothing, :b)).positional == [:a, :b]
+    @test (mapping(:a, :b) * mapping(nothing, :c)).positional == [:a, :c]
+    rows = (answer = ["yes", "maybe"],)
+    plot = @plot data(rows) * mapping(:answer, length(:answer) => :size) begin
+        visual(Scatter)
+    end
+    fig = figure(plot)
+    @test only(_axes(fig)).ylabel[] == "size"
+    @test last.(only(_plots(fig, Scatter))[1][]) == [3, 5]
+end

@@ -130,9 +130,22 @@ mapping(args...; kwargs...) = _hasobs((args,(;kwargs...))) ? _lift_call(mapping,
 function Base.:*(l::Layer, l′::Layer)
     transformation = l.transformation ⨟ l′.transformation
     data = isnothing(l′.data) ? l.data : l′.data
-    positional = vcat(l.positional, l′.positional)
+    positional = combined_positions(l.positional, l′.positional)
     named = merge(l.named, l′.named)
     return Layer(; transformation, data, positional, named)
+end
+
+# The positions of two layers multiplied together. Positions by place add up, so
+# `mapping(:x) * mapping(:y)` maps x and y. A position by name, such as y in `mapping(y = :count)`,
+# which leaves its earlier places empty, takes its own place: `mapping(:x) * mapping(y = :count)` maps
+# x and y, and `mapping(:x, :y) * mapping(y = :count)` replaces y.
+function combined_positions(first::AbstractVector, second::AbstractVector)
+    (isempty(second) || second[1] !== nothing) && return vcat(first, second)
+    positions = Any[first..., fill(nothing, max(0, length(second) - length(first)))...]
+    for (place, value) in enumerate(second)
+        value === nothing || (positions[place] = value)
+    end
+    return positions
 end
 
 ## Format for layer after processing

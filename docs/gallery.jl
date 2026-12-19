@@ -105,7 +105,9 @@ data(trees) * mapping(:height; color = scaled(:y)) * visual(Hist; bins = 12)
 # ## The mean of each group as a line
 #
 # The colour makes a group of each species, so `c = mean(:diameter)` computes the mean diameter of
-# each species. `c` is a table with one row for each species. `c * visual(VLines)` draws it with the
+# each species, with `mean` from Julia's `Statistics`. Inside `@plot`, a line that calls a function on
+# columns is short for `apply`: `c = mean(:diameter)` is `c = apply(:diameter => mean)`, which also
+# works outside `@plot`. `c` is a table with one row for each species. `c * visual(VLines)` draws it with the
 # mapping of the plot: the mean diameter on x, in the colour of its species.
 #
 #-
@@ -130,12 +132,12 @@ end
 #
 # ## The share of each answer within each country
 #
-# The share of an answer in a country is the number of people there who gave it, divided by the
-# number of people asked there. The plot computes it in two lines.
+# To get the share of each answer in each country, count the people who gave each answer, then
+# divide each count by the number of people asked in that country.
 #
-# The first line counts. `length(:answer)` gives the number of rows of each group, and `=> :count`
-# names that column. The colour makes a group of each country, and `group = :answer` splits each
-# country by answer, so `c` holds one row for each country and answer:
+# `c = length(:answer) => :count` counts the rows of each group and puts the count in a column named
+# `count`. The colour splits the rows by country, and `group = :answer` splits them further by
+# answer, so `c` has one row for each country and answer:
 #
 #-
 share(n) = n ./ sum(n)
@@ -143,15 +145,15 @@ share(n) = n ./ sum(n)
 shares = @plot data(survey) * mapping(:answer; color = :country, dodge = :country, group = :answer) begin
     c = length(:answer) => :count
     s = c * share(:count) => :share
-    s * mapping(:share) * visual(BarPlot)
+    s * mapping(y = :share) * visual(BarPlot)
 end
 
 results(shares).c
 #-
 #
-# The second line divides. It computes on `c`, whose groups are the countries alone, because
-# `group` splits rows only for the line that computes. So `share` gets the three counts of a
-# country and divides each by their sum:
+# `s = c * share(:count) => :share` computes on the table `c`. `c` keeps the colour but not `group`,
+# so this time the rows split by country alone, and `share` divides the three counts of each country
+# by their sum:
 #
 #-
 shares
@@ -166,8 +168,8 @@ shares
 #-
 @plot data(survey) * mapping(:answer; color = :answer, col = :country) begin
     c = length(:answer) => :count
-    c * mapping(:count) * visual(BarPlot)
-    c * mapping(:count; text = :count) * visual(Makie.Text; align = (:center, :bottom))
+    c * mapping(y = :count) * visual(BarPlot)
+    c * mapping(y = :count, text = :count) * visual(Makie.Text; align = (:center, :bottom))
 end
 #-
 #
@@ -243,7 +245,8 @@ end
 #
 # `bin` turns a diameter into the middle of its bin of 10 cm, so 23 becomes 25. `group =
 # bin(:diameter)` splits the trees of each species by bin, and `mean(:height)` gives the mean height
-# of each species in each bin, placed at the middle of the bin. The line joins the means in the order
+# of each species in each bin. The diameter of each mean is the value `bin` gave, the middle of the
+# bin. The line joins the means in the order
 # of the rows, so the trees are sorted by diameter first.
 #
 #-

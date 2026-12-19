@@ -306,9 +306,18 @@ end
 function column_formulas(expression)
     expression isa Expr || return expression
     if Meta.isexpr(expression, :call) && expression.args[1] === :mapping
-        mapped(value) = Meta.isexpr(value, :call) && value.args[1] === :(=>) ?
-            Expr(:call, :(=>), mapped(value.args[2]), value.args[3:end]...) :
-            Meta.isexpr(value, :vect) ? Expr(:vect, map(mapped, value.args)...) : column_formula(value)
+        ## A title after a formula, as in `length(:answer) => :count`, replaces the formula's own title.
+        titled(formula, title) = formula isa Expr && formula !== title && Meta.isexpr(formula, :call) && formula.args[1] === :(=>) &&
+            Meta.isexpr(formula.args[3], :call) && formula.args[3].args[1] === :(=>) ?
+            Expr(:call, :(=>), formula.args[2], Expr(:call, :(=>), formula.args[3].args[2], title)) : nothing
+        function mapped(value)
+            if Meta.isexpr(value, :call) && value.args[1] === :(=>)
+                formula = column_formula(value.args[2])
+                length(value.args) == 3 && formula !== value.args[2] && return titled(formula, value.args[3])
+                return Expr(:call, :(=>), mapped(value.args[2]), value.args[3:end]...)
+            end
+            return Meta.isexpr(value, :vect) ? Expr(:vect, map(mapped, value.args)...) : column_formula(value)
+        end
         argument(a) = Meta.isexpr(a, :kw) ? Expr(:kw, a.args[1], mapped(a.args[2])) :
             Meta.isexpr(a, :parameters) ? Expr(:parameters, map(argument, a.args)...) : mapped(a)
         return Expr(:call, :mapping, map(argument, expression.args[2:end])...)
