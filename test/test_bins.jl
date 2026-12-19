@@ -38,7 +38,7 @@ end
     spread(h) = (; h = sum(h) / length(h), e = (maximum(h) - minimum(h)) / 2)
     fig = figure(@plot data(rows) begin
         mapping(:d, :h) * visual(Scatter)
-        m = spread(:h) * mapping(x = binned(:d, 0:5:10))
+        m = apply(:h => spread) * mapping(x = binned(:d, 0:5:10))
         m * mapping(y = :h, error = :e) * visual(Errorbars)
     end)
     bars = only(plots_of(fig, Errorbars))

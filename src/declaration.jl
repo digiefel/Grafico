@@ -256,9 +256,6 @@ macro plot(header, block)
     lines = [hidden ? last(line.args) : line for (line, hidden) in zip(lines, invisible)]
     setting_names = (:scales, :legend, :Theme, :coord, :inspector, :annotate, :inset, :layout, :colorbar)
     is_setting(line) = Meta.isexpr(line, :call) && line.args[1] in setting_names
-    ## A line that calls a function on columns computes, named or not: `mean(:height) * visual(Lines)`.
-    lines = [Meta.isexpr(line, :(=)) ? Expr(:(=), line.args[1], apply_sugar(line.args[2])) :
-             is_setting(line) ? line : apply_sugar(line) for line in lines]
     statements = filter(line -> Meta.isexpr(line, :(=)), lines)
     names = Symbol[first(statement.args) for statement in statements]
     settings = filter(is_setting, lines)
@@ -315,24 +312,12 @@ function undotted(value)
 end
 
 # The mapped values of each `mapping(...)` in `expression`. A dotted call on columns, such as
-# `bin.(:diameter)`, computes a value for each row. A call without the dot, such as
-# `length(:answer)`, gets the whole columns of each group, as `apply` does.
+# `bin.(:diameter)`, computes a value for each row.
 function column_formulas(expression)
     expression isa Expr || return expression
     if Meta.isexpr(expression, :call) && expression.args[1] === :mapping
-        computations = Expr[]
-        function per_group(value, title)
-            parts = sugar_parts(value)
-            (parts === nothing || parts[2] in names(@__MODULE__)) && return nothing
-            source, f = parts
-            name = title isa QuoteNode ? title : QuoteNode(Symbol(replace(string(value), ":" => "")))
-            push!(computations, :($source => $f => $name))
-            return title isa QuoteNode ? name : title === nothing ? name : :($name => $title)
-        end
         function mapped(value)
             if Meta.isexpr(value, :call) && value.args[1] === :(=>)
-                found = per_group(value.args[2], length(value.args) == 3 ? value.args[3] : nothing)
-                found === nothing || return found
                 plain = undotted(value.args[2])
                 if plain !== nothing
                     formula = column_formula(plain)
@@ -342,52 +327,13 @@ function column_formulas(expression)
             end
             Meta.isexpr(value, :vect) && return Expr(:vect, map(mapped, value.args)...)
             plain = undotted(value)
-            plain === nothing || return column_formula(plain)
-            found = per_group(value, nothing)
-            return found === nothing ? value : found
+            return plain === nothing ? value : column_formula(plain)
         end
         argument(a) = Meta.isexpr(a, :kw) ? Expr(:kw, a.args[1], mapped(a.args[2])) :
             Meta.isexpr(a, :parameters) ? Expr(:parameters, map(argument, a.args)...) : mapped(a)
-        rewritten = Expr(:call, :mapping, map(argument, expression.args[2:end])...)
-        isempty(computations) && return rewritten
-        return :($rewritten * $(GlobalRef(@__MODULE__, :apply))($(computations...); rows = true))
+        return Expr(:call, :mapping, map(argument, expression.args[2:end])...)
     end
     return Expr(expression.head, map(column_formulas, expression.args)...)
-end
-
-# A named line that calls a function on columns, such as `c = mean(:diameter)`, as the `apply` it
-# writes: `c = apply(:diameter => mean)`. A function of several columns, such as `peak(:month,
-# :temperature)`, takes them as `apply([:month, :temperature] => peak)`. A name after `=>` names the
-# value, as `c = length(:answer) => :count` writes `apply(:answer => length => :count)`. In a product,
-# such as `c * share(:count) => :share`, each such call is an `apply`, and the name goes to the one
-# call of the product.
-function apply_sugar(value)
-    if Meta.isexpr(value, :call) && value.args[1] === :(=>) && length(value.args) == 3
-        named, name = value.args[2], value.args[3]
-        factors = Meta.isexpr(named, :call) && named.args[1] === :* ? named.args[2:end] : [named]
-        calls = findall(f -> sugar_parts(f) !== nothing, factors)
-        length(calls) == 1 || return value
-        factors = copy(factors)
-        source, f = sugar_parts(factors[only(calls)])
-        factors[only(calls)] = :($(GlobalRef(@__MODULE__, :apply))($source => $f => $name))
-        return length(factors) == 1 ? only(factors) : Expr(:call, :*, map(apply_sugar, factors)...)
-    end
-    Meta.isexpr(value, :call) && value.args[1] === :* && return Expr(:call, :*, map(apply_sugar, value.args[2:end])...)
-    parts = sugar_parts(value)
-    parts === nothing && return value
-    source, f = parts
-    return :($(GlobalRef(@__MODULE__, :apply))($source => $f))
-end
-
-# The source and the function of a call on columns, such as `(:diameter, :mean)` for `mean(:diameter)`,
-# or `nothing` for any other value.
-function sugar_parts(value)
-    Meta.isexpr(value, :call) && length(value.args) >= 2 || return nothing
-    f, arguments = value.args[1], value.args[2:end]
-    f in (:apply, :mapping, :data, :visual, :scaled, :pixels, :*, :(=>)) && return nothing
-    is_column(a) = a isa QuoteNode && a.value isa Symbol || Meta.isexpr(a, :call) && a.args[1] === :scaled
-    all(is_column, arguments) || return nothing
-    return (length(arguments) == 1 ? only(arguments) : Expr(:vect, arguments...)), f
 end
 
 # The plot with its lines over their own data, after their computations, as it is drawn; a plot

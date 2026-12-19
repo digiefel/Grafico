@@ -204,7 +204,7 @@ two_axes
 
 ## Computing on groups of rows
 
-A line such as `m = mean(:temperature)` computes on groups of rows. Binned roles, such as `color = binned(:cup)`, and `group` make the groups: here one group for each cup. `mean` runs once for each group, on that group's whole column `temperature`, and `m` becomes a table with one row for each cup, a *result*. Later lines read its columns by name, such as `m.temperature`. Outside `@plot`, the same line is `apply(:temperature => mean)`.
+A line such as `m = apply(:temperature => mean)` computes on groups of rows. Binned roles, such as `color = binned(:cup)`, and `group` make the groups: here one group for each cup. `mean` runs once for each group, on that group's whole column `temperature`, and `m` becomes a table with one row for each cup, a *result*. Later lines read its columns by name, such as `m.temperature`.
 
 Here a cup of tea and a cup of coffee cool down in a room at 20 °C. `m` holds the mean temperature of each cup, which a horizontal line draws and the legend writes:
 
@@ -229,7 +229,7 @@ cooled = @plot data(cups) * mapping(
     color = binned(:cup),
 ) begin
     visual(Scatter)
-    m = mean(:temperature)
+    m = apply(:temperature => mean)
     mapping(y = m.temperature) * visual(HLines)
     legend(color = "$(:cup): mean $(round(m.temperature; digits = 1)) °C")
 end
@@ -253,7 +253,7 @@ spread(t) = (; temperature = mean(t), sd = std(t))
 
 summary_plot = @plot data(years) *
       mapping(:month, :temperature; color = binned(:city), group = :month) begin
-    s = spread(:temperature)
+    s = apply(:temperature => spread)
     s * visual(ScatterLines)
     mapping(s.month, s.temperature, s.sd) * visual(Errorbars)
 end

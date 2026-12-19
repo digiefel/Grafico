@@ -17,13 +17,11 @@ end
         m = apply(:height => mean)
         r = apply(:height => (h -> h .- mean(h)) => :offset)
         t = apply(:height => (h -> (; low = minimum(h), heights = h)))
-        c = mean(:height)
     end
     found = results(plot)
     ## A single value gives one row for each group, named after its source.
     @test found.m.species == ["oak", "pine"]
     @test found.m.height ≈ [37 / 3, 22.5]
-    @test found.c.height == found.m.height
     ## A vector gives a value for each row, and keeps the other columns of the rows.
     @test found.r.diameter == [10, 20, 40, 10, 30]
     @test found.r.offset ≈ [10, 12, 15, 20, 25] .- [37 / 3, 37 / 3, 37 / 3, 22.5, 22.5]
@@ -61,7 +59,7 @@ end
 
 @testset "A line reads the value of each row's group in a result" begin
     plot = @plot data(_trees) * mapping(:diameter, :height; marker = binned(:species)) begin
-        m = mean(:height)
+        m = apply(:height => mean)
         mapping(color = m.height => "mean") * visual(Scatter)
     end
     ## Each species is one Scatter plot: its trees share the colour of their species' mean.
@@ -116,13 +114,13 @@ end
     @test only(_axes(fig)).ylabel[] == "count / total"
 end
 
-@testset "In a mapping of @plot, a dotted call computes for each row, and a call without the dot for each group" begin
+@testset "A dotted call in a mapping computes for each row, and apply with rows = true for each group" begin
     rows = (x = [1.0, 2.0, 3.0, 4.0], y = [1.0, 3.0, 10.0, 20.0], g = ["a", "a", "b", "b"])
     average(v) = sum(v) / length(v)
     double(v) = 2v
     plot = @plot data(rows) * mapping(:x; color = binned(:g)) begin
         mapping(y = double.(:y)) * visual(Scatter)
-        mapping(y = average(:y)) * visual(Lines)
+        mapping(y = :y) * apply(:y => average; rows = true) * visual(Lines)
     end
     fig = figure(plot)
     @test sort(reduce(vcat, [last.(p[1][]) for p in _plots(fig, Scatter)])) == [2, 6, 20, 40]
@@ -147,7 +145,7 @@ end
     rows = [(g = "a", v = 1.0), (g = "a", v = 2.0), (g = "b", v = 3.0)]
     shape(v) = (; piece = [Makie.Polygon(Point2f[(0, 0), (1, 0), (1, sum(v))])])
     plot = @plot data(rows) * mapping(color = binned(:g)) begin
-        r = shape(:v)
+        r = apply(:v => shape)
         mapping(r.piece) * visual(Poly)
     end
     pieces = results(plot).r.piece
@@ -190,9 +188,9 @@ end
     @test last.(only(_plots(fig, Scatter))[1][]) == [3, 5]
 end
 
-@testset "A drawn line that calls a function on columns computes, as a named one does" begin
+@testset "A drawn line with apply computes, as a named one does" begin
     fig = figure(@plot data(_trees) * mapping(:diameter; color = binned(:species)) begin
-        mean(:diameter) * visual(VLines)
+        apply(:diameter => mean) * visual(VLines)
     end)
     @test sum(p -> length(p[1][]), _plots(fig, VLines)) == 2
 end

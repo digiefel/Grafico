@@ -186,16 +186,15 @@ data(trees) * mapping(:height; color = scaled(:y)) * visual(Hist; bins = 12)
 #
 # ## The mean of each group as a line
 #
-# The colour makes a group of each species, so `mean(:diameter)` computes the mean diameter of each
-# species, with `mean` from Julia's `Statistics`. The result is a table with one row for each
+# The colour makes a group of each species, so `apply(:diameter => mean)` computes the mean diameter
+# of each species, with `mean` from Julia's `Statistics`. The result is a table with one row for each
 # species, and `* visual(VLines)` draws it with the mapping of the plot: the mean diameter on x, in
-# the colour of its species. Inside `@plot`, a call on columns such as `mean(:diameter)` is short for
-# `apply(:diameter => mean)`, which also works outside `@plot`.
+# the colour of its species.
 #
 #-
 @plot data(trees) * mapping(:diameter; color = binned(:species)) begin
     visual(Density; alpha = 0.4)
-    mean(:diameter) * visual(VLines; linestyle = :dash)
+    apply(:diameter => mean) * visual(VLines; linestyle = :dash)
 end
 
 ## Without @plot:
@@ -243,7 +242,7 @@ shares =
         color = binned(:country),
         dodge = :country,
     ) begin
-        s = share(:answer)
+        s = apply(:answer => share)
         s * mapping(binned(:answer), :share) * visual(BarPlot)
     end
 
@@ -258,20 +257,20 @@ shares
 #
 # ## Bars with their count written on top
 #
-# Inside `mapping`, a call without a dot gets the whole column of each group: `length(:answer)`
-# counts the rows of each group, and `=> :count` names the value. The colour makes a group of each
-# answer, and the columns of panels split each answer by country. The text line reads the count by
-# its name.
+# `apply(:answer => length => :count)` counts the rows of each group, and `=> :count` names the
+# value. The colour makes a group of each answer, and the columns of panels split each answer by
+# country. The bars and the text read the count by its name.
 #
 #-
 @plot data(survey) * mapping(
-    binned(:answer),
-    length(:answer) => :count;
+    binned(:answer);
     color = binned(:answer),
     col = :country,
 ) begin
-    visual(BarPlot)
-    mapping(text = :count) * visual(Makie.Text; align = (:center, :bottom))
+    c = apply(:answer => length => :count)
+    c * mapping(:count) * visual(BarPlot)
+    c * mapping(:count; text = :count) *
+    visual(Makie.Text; align = (:center, :bottom))
 end
 
 ## Without @plot:
@@ -296,7 +295,7 @@ spread(t) = (; temperature = mean(t), sd = std(t))
 
 @plot data(weather) *
       mapping(:month, :temperature; color = binned(:city), group = :month) begin
-    s = spread(:temperature)
+    s = apply(:temperature => spread)
     s * visual(Scatter)
     mapping(s.month, s.temperature, s.sd) * visual(Errorbars)
 end
@@ -320,7 +319,7 @@ end
     color = binned(:species),
 ) begin
     visual(Scatter; alpha = 0.4)
-    g = mean(scaled(:y))
+    g = apply(scaled(:y) => mean)
     g * visual(Scatter; marker = :hline, markersize = 40)
     coord(y = (; scale = log10))
 end
@@ -348,7 +347,7 @@ medians =
         :height;
         marker = binned(:species),
     ) begin
-        m = median(:height)
+        m = apply(:height => median)
         mapping(color = m.height => "median height") *
         visual(Scatter; markersize = 10)
     end
@@ -384,7 +383,8 @@ height_spread(h) = (; height = mean(h), sd = std(h))
 
 @plot data(trees) * mapping(:diameter, :height; color = binned(:species)) begin
     visual(Scatter; alpha = 0.3)
-    s = mapping(binned(:diameter, 0:10:60), :height) * height_spread(:height)
+    s = mapping(binned(:diameter, 0:10:60), :height) *
+        apply(:height => height_spread)
     s * visual(Scatter; markersize = 12)
     mapping(s.diameter, s.height, s.sd) * visual(Errorbars)
 end
@@ -408,7 +408,7 @@ end
 #-
 @plot data(trees) * mapping(:diameter, :height; color = binned(:species)) begin
     visual(Scatter; alpha = 0.5)
-    mapping(y = mean(:height)) * visual(Lines)
+    apply(:height => mean; rows = true) * visual(Lines)
 end
 
 ## Without @plot:
@@ -428,7 +428,7 @@ end
 #-
 @plot data(filter(row -> row.year == 2024, weather)) *
       mapping(:month, :rainfall; color = binned(:city)) begin
-    r = cumsum(:rainfall)
+    r = apply(:rainfall => cumsum)
     r * visual(ScatterLines)
 end
 
