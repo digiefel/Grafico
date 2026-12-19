@@ -130,6 +130,13 @@ end
     @test sort(reduce(vcat, [last.(p[1][]) for p in _plots(fig, Lines)])) == [2, 2, 15, 15]
 end
 
+@testset "Three positions draw in a 3D axis" begin
+    rows = (x = [0.0, 1.0, 2.0], y = [1.0, 0.0, 1.0], z = [0.0, 1.0, 4.0])
+    fig = figure(data(rows) * mapping(:x, :y, :z) * visual(Scatter))
+    @test count(block -> block isa Axis3, fig.content) == 1
+    @test isempty(_axes(fig))
+end
+
 @testset "apply(f) passes the group as the kind of table given to data" begin
     tallest(rows) = argmax(row -> row.height, rows)
     result = results(@plot data(_trees) * mapping(:diameter, :height; color = :species) begin

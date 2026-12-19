@@ -427,3 +427,192 @@ data(trees) * mapping(:diameter, :height; color = :species) * visual(Scatter) *
 ````
 ![](images/README-48.png)
 
+# Larger plots
+
+The plots below bring their own data and combine several of the pieces above. Several hide the
+axes, which suits a picture more than a measurement. `blank` is the part of a Makie theme that
+does it, kept here to reuse:
+
+````julia
+blank = (; xgridvisible = false, ygridvisible = false, xticksvisible = false, yticksvisible = false,
+    xticklabelsvisible = false, yticklabelsvisible = false, xlabelvisible = false, ylabelvisible = false,
+    leftspinevisible = false, rightspinevisible = false, topspinevisible = false, bottomspinevisible = false)
+````
+
+````
+(xgridvisible = false, ygridvisible = false, xticksvisible = false, yticksvisible = false, xticklabelsvisible = false, yticklabelsvisible = false, xlabelvisible = false, ylabelvisible = false, leftspinevisible = false, rightspinevisible = false, topspinevisible = false, bottomspinevisible = false)
+````
+
+## Art: a Mondrian
+
+A port of [plotnine's Mondrian](https://plotnine.org/gallery/mondrian.html). `split_canvas` cuts a
+rectangle in two across its longer side, at a place between 30 % and 70 %, and cuts each half
+again until the pieces are small. Each piece is a `Rect2f`, a rectangle in data units, and `Poly`
+draws a column of them. `paint` gives most pieces white and some a primary colour, written as the
+colour itself; `verbatim` tells the colour scale to use the values as they are.
+
+````julia
+function split_canvas(piece, depth, i = 1)
+    w, h = piece.widths
+    (depth == 0 || max(w, h) < 0.15 || abs(noise(53i)) < 0.1) && return [piece]
+    t = 0.3 + 0.4abs(noise(37i))
+    a, b = w > h ?
+        (Rect2f(piece.origin, (t * w, h)), Rect2f(piece.origin + Vec2f(t * w, 0), ((1 - t) * w, h))) :
+        (Rect2f(piece.origin, (w, t * h)), Rect2f(piece.origin + Vec2f(0, t * h), (w, (1 - t) * h)))
+    return vcat(split_canvas(a, depth - 1, 2i), split_canvas(b, depth - 1, 2i + 1))
+end
+
+paint(i) = abs(noise(11i)) < 0.62 ? "white" : ("#d40920", "#1356a2", "#f7d842", "#111111")[1 + i % 4]
+
+canvas = [(piece = piece, paint = paint(i)) for (i, piece) in enumerate(split_canvas(Rect2f(0, 0, 1, 1), 7))]
+
+@plot data(canvas) * mapping(:piece; color = :paint => verbatim) begin
+    visual(Poly; strokecolor = :black, strokewidth = 9)
+    Theme(size = (600, 600), Axis = blank)
+end
+````
+![](images/README-52.png)
+
+## Chemistry: the periodic table, and its melting points
+
+[PeriodicTable.jl](https://github.com/JuliaPhysics/PeriodicTable.jl) holds the elements. Each
+element gets a cell, a square in data units at its place in the table, with row 1 at the top, so
+its row counts down. A second line writes the symbol at the same place. `color = nothing` removes
+the colour role from that line, so the text takes the white of its `visual`.
+
+````julia
+using PeriodicTable
+
+family(category) = replace(category, r"^unknown, (but )?(probably|predicted to be) (an? )?" => "")
+
+elements118 = [elements[n] for n in 1:118]
+cells = [(symbol = e.symbol, family = family(e.category), x = e.xpos, y = -e.ypos,
+          piece = Rect2f(e.xpos - 0.45, -e.ypos - 0.45, 0.9, 0.9)) for e in elements118]
+
+table = @plot data(cells) * mapping(color = :family) begin
+    mapping(:piece) * visual(Poly)
+    mapping(:x, :y; text = :symbol, color = nothing) *
+        visual(Makie.Text; align = (:center, :center), color = RGBf(1, 1, 1), fontsize = 14, font = :bold)
+    scales(color = (; palette = :tab10))
+    Theme(size = (1000, 520), Axis = blank)
+end
+````
+![](images/README-54.png)
+
+The same two lines draw a bar chart when each cell becomes a bar: at the atomic number, as high as
+the melting point in kelvin. `to(fig => bars)` turns the figure of the table into the bar chart: each
+cell moves and stretches into its bar, and each symbol flies to the top of its bar. The peaks are
+carbon and tungsten, and the melting points rise and fall once in each row of the table.
+
+````julia
+melting = [(symbol = e.symbol, family = family(e.category), x = e.number, y = e.melt.val + 150,
+            piece = Rect2f(e.number - 0.45, 0, 0.9, e.melt.val)) for e in elements118 if e.melt !== nothing]
+
+bars = @plot data(melting) * mapping(color = :family) begin
+    mapping(:piece) * visual(Poly)
+    mapping(:x, :y; text = :symbol, color = nothing) *
+        visual(Makie.Text; align = (:center, :center), color = RGBf(0, 0, 0), fontsize = 8, font = :bold, rotation = π / 2)
+    scales(color = (; palette = :tab10))
+    Theme(size = (1000, 520), Axis = blank)
+end
+
+fig = figure(table)
+playback = Grafico.plan(sequence(hold(1), to(fig => bars; duration = 3), hold(2)))
+````
+
+![The cells of the periodic table fly into a bar chart of melting points](images/periodic.gif)
+
+## Climate: a ridge plot
+
+A ridge plot stacks the distribution of each month, one above the other. `daily` holds a
+temperature for each day of the year. `ridge` is the density of one month's temperatures, a sum of a
+bell curve around each temperature, lifted to the month's own height: it returns the curve as three
+columns, the temperature `x`, the baseline `low` and the top `high`. `Band` fills between `low`
+and `high`. The months are colours of a continuous colour map, in calendar order, and the y ticks
+name them.
+
+````julia
+months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+daily = [(month = months[m], index = m, temperature = 6 + 10sin(2π * (m - 4) / 12) + 4noise(31m + d))
+         for m in 1:12 for d in 1:30]
+
+density(t, x; width = 1.5) = sum(exp(-((x - ti) / width)^2 / 2) for ti in t) / (length(t) * width * sqrt(2π))
+
+function ridge(index, temperature)
+    x = range(-10, 25; length = 200)
+    low = 13 - first(index)
+    return (; x, low = fill(low, length(x)), high = low .+ 8 .* density.(Ref(temperature), x))
+end
+
+@plot data(daily) * mapping(color = :month => sorter(months)) begin
+    r = ridge(:index, :temperature)
+    mapping(r.x => "Temperature (°C)", r.low, r.high => "") * visual(Band; alpha = 0.85)
+    scales(color = (; palette = from_continuous(:thermal)), y = (; ticks = (12:-1:1, months)))
+    legend(show = false)
+end
+````
+![](images/README-59.png)
+
+## Dynamics: two million points of an attractor
+
+The Clifford attractor sends a point to a new place with a sine and a cosine of the old one, again
+and again. Two million steps trace a figure that no line or scatter plot could show: the points
+overlap thousands of times. `DataShader`, a Makie plot type, counts the points that fall in each
+pixel and colours the pixel by the count. It takes one column of points.
+
+````julia
+function clifford(n; a = -1.3, b = -1.3, c = -1.8, d = -1.9)
+    x, y = 0.1, 0.1
+    points = Vector{Point2f}(undef, n)
+    for i in 1:n
+        x, y = sin(a * y) + c * cos(a * x), sin(b * x) + d * cos(b * y)
+        points[i] = Point2f(x, y)
+    end
+    return points
+end
+
+data((; point = clifford(2_000_000))) * mapping(:point) * visual(Makie.DataShader; colormap = :inferno) *
+    Theme(size = (600, 600), Axis = blank)
+````
+![](images/README-61.png)
+
+## Physics: the Lorenz attractor in three dimensions
+
+Three positions place each row in three dimensions, and the plot gets a 3D axis. The Lorenz
+equations model air rolling in a heated layer; `lorenz` steps them forward in small steps of time.
+The colour is the time, so the line shows how the state jumps between the two wings.
+
+````julia
+function lorenz(n; step = 0.005)
+    x, y, z = 1.0, 1.0, 1.0
+    return map(1:n) do i
+        x, y, z = x + step * 10(y - x), y + step * (x * (28 - z) - y), z + step * (x * y - 8 / 3 * z)
+        (; x, y, z, time = i * step)
+    end
+end
+
+data(lorenz(20_000)) * mapping(:x, :y, :z; color = :time) * visual(Lines; linewidth = 0.7)
+````
+![](images/README-63.png)
+
+## Pharmacology: a dose–response curve on log and logit axes
+
+The share of cells that survive a drug falls as an S-shaped curve of the dose. With the dose on a
+logarithmic axis and the share on a logit axis, the logarithm of the odds, the curve of the usual
+model, the Hill equation, becomes a straight line, and two drugs differ by a shift: drug B needs
+ten times the dose of drug A for the same effect. The y ticks are set by hand, since the logit axis
+stretches the ends.
+
+````julia
+hill(dose, half) = 1 / (1 + (dose / half)^1.5)
+
+doses = [(dose = d, survival = hill(d, half), drug = drug)
+         for (drug, half) in (("A", 2.0), ("B", 20.0)) for d in exp10.(range(-1, 3; length = 25))]
+
+data(doses) * mapping(:dose => "Dose (µM)", :survival => "Surviving share"; color = :drug) *
+    visual(ScatterLines) *
+    coord(x = (; scale = log10), y = (; scale = Makie.logit)) *
+    scales(y = (; ticks = [0.01, 0.05, 0.2, 0.5, 0.8, 0.95, 0.99]))
+````
+![](images/README-65.png)
+

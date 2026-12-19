@@ -1,5 +1,5 @@
 using Dictionaries: Dictionary, dictionary, set!
-using Makie: Makie, Axis, BarPlot, BoxPlot, CrossBar, Heatmap, HLines, RGBAf, Violin, VLines, automatic, to_value
+using Makie: Makie, Axis, Axis3, BarPlot, BoxPlot, CrossBar, Heatmap, HLines, RGBAf, Violin, VLines, automatic, to_value
 import Accessors
 
 """
@@ -253,6 +253,9 @@ function position_aesthetics(plottype, attributes, arity::Int)
     return out
 end
 
+# Whether the layer has a position on z, so that its axis is an `Axis3`.
+is3d(pl::ProcessedLayer) = any(==(AesZ), position_aesthetics(pl.plottype, pl.attributes, length(pl.positional)))
+
 output_aesthetic(plottype, attributes, arity::Int, idx::Int) =
     get(position_aesthetics(plottype, attributes, arity), idx, nothing)
 
@@ -448,6 +451,8 @@ function compute_axes_grid(d::AbstractDrawable, scales::Scales = scales(); axis 
     facet_size = get(facet, :size, nothing)
 
     processedlayers = ProcessedLayers(d, axis_transforms_from_scales(scales)).layers
+    ## A layer with a position on z, such as three columns for `Scatter` or `Surface`, draws in 3D.
+    any(is3d, processedlayers) && !haskey(axis_dict, :type) && insert!(axis_dict, :type, Axis3)
 
     scale_props = compute_scale_properties(processedlayers, scales)
 

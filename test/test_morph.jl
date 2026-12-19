@@ -95,6 +95,20 @@ end
 
 
 
+@testset "Rectangles move and stretch between two charts" begin
+    source=data((piece=[Rect2f(0,0,1,1),Rect2f(2,0,1,1)],))*mapping(:piece)*visual(Poly)
+    target=data((piece=[Rect2f(0,0,1,4),Rect2f(4,0,1,2)],))*mapping(:piece)*visual(Poly)
+    view=Observable{Any}(source)
+    fig=figure(view)
+    axis=only(filter(block->block isa Axis,fig.content))
+    plan=Grafico.plan(to(view=>target;duration=2,ease=identity))
+    Grafico.seek!(plan,1)
+    ## Halfway, one plot holds rectangles halfway between their two shapes.
+    pieces=only(visible_plots(axis,Poly))[1][]
+    @test pieces[1]≈Rect2f(0,0,1,2.5)
+    @test pieces[2]≈Rect2f(3,0,1,1.5)
+end
+
 @testset "Continuous coordinates from integer measurements" begin
     source = data((x=[1,2,3], y=[1,3,2])) * mapping(:x,:y) * visual(Lines)
     target = data((x=[1,2,3], y=[2,4,3])) * mapping(:x,:y) * visual(Lines)
