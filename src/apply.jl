@@ -66,12 +66,13 @@ function least_squares(curve, x::Vector{Float64}, y::Vector{Float64}, starts::Na
 end
 
 """
-    fit(curve, starts; points = 100)
+    fit(curve; points = 100, starts...)
 
 A function of two columns, x and y, that fits `curve` to their points by least squares, as
-`apply([:diameter, :height] => fit(power, (a = 1.0, b = 0.5)))` uses it. `curve(x; parameters...)`
-is a function of x with its parameters as keywords, and `starts` gives a first guess of each
-parameter.
+`apply([:diameter, :height] => fit(power; a = 1.0, b = 0.5))` uses it. `curve(x; parameters...)`
+is a function of x with its parameters as keywords, and the keywords `starts` give a first guess of
+each parameter, by the same names. Inside `@plot`, `f = fit(power, :diameter, :height; a = 1.0, b =
+0.5)` writes the same `apply`.
 
 The function returns a named tuple: the fitted curve as the columns `x` and `y`, at `points` values
 of x from the smallest x to the largest, and each parameter as a `Measurement`, the estimate with
@@ -83,7 +84,7 @@ struct Fit{C}
     starts::NamedTuple
     points::Int
 end
-fit(curve, starts::NamedTuple; points::Integer = 100) = Fit(curve, starts, Int(points))
+fit(curve; points::Integer = 100, starts...) = Fit(curve, NamedTuple(starts), Int(points))
 
 function (fit::Fit)(x::AbstractVector, y::AbstractVector)
     kept = [i for i in eachindex(x, y) if x[i] isa Real && y[i] isa Real && isfinite(x[i]) && isfinite(y[i])]
@@ -99,9 +100,9 @@ function (fit::Fit)(x::AbstractVector, y::AbstractVector)
     return (; x = curve_x, y = curve_y, parameters...)
 end
 
-# The code of the fit, such as `fit(power, (a = 1.0, b = 0.5))`.
-Base.show(io::IO, fit::Fit) = (print(io, "fit("); code(io, fit.curve); print(io, ", ", fit.starts,
-    fit.points == 100 ? "" : "; points = $(fit.points)", ")"))
+# The code of the fit, such as `fit(power; a = 1.0, b = 0.5)`.
+Base.show(io::IO, fit::Fit) = (print(io, "fit("); code(io, fit.curve); print(io, "; ",
+    join(["$k = $(repr(v))" for (k, v) in pairs(fit.starts)], ", "), fit.points == 100 ? "" : ", points = $(fit.points)", ")"))
 
 """
     scaled(aesthetic)

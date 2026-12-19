@@ -73,7 +73,7 @@ end
 @testset "A fit returns its curve and its parameters" begin
     line(x; a, b) = a * x + b
     rows = (x = [1.0, 2.0, 3.0, 4.0], y = [3.0, 5.0, 7.0, 9.0])
-    result = fit(line, (a = 1.0, b = 0.0); points = 4)(rows.x, rows.y)
+    result = fit(line; a = 1.0, b = 0.0, points = 4)(rows.x, rows.y)
     @test result.x ≈ rows.x
     @test result.y ≈ rows.y
     @test Grafico.Measurements.value(result.a) ≈ 2
@@ -167,7 +167,7 @@ end
         mapping(:share) * visual(BarPlot)
     @test sum(last.(only(_plots(figure(counted), BarPlot))[1][])) ≈ 1
     fitted = data(_trees) * mapping(:diameter, :height; color = :species) *
-        apply([:diameter, :height] => fit((d; a) -> a * d, (a = 1.0,))) * visual(Lines)
+        apply([:diameter, :height] => fit((d; a) -> a * d; a = 1.0)) * visual(Lines)
     @test length(_plots(figure(fitted), Lines)) == 2
     removed = data(_trees) * mapping(:diameter, :height; color = :species) * mapping(color = nothing) * visual(Scatter)
     @test length(_plots(figure(removed), Scatter)) == 1

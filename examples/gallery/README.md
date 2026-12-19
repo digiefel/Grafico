@@ -290,26 +290,25 @@ end
 ## A curve fitted to each group
 
 `power` is the curve to fit: a function of the diameter, with the parameters `a` and `b` as
-keywords. `fit(power, (a = 1.0, b = 0.5))` makes a function that fits `power` to the diameters and
-heights it gets, by least squares, starting from those values of `a` and `b`. `f` holds, for each
+keywords. `fit(power, :diameter, :height; a = 1.0, b = 0.5)` fits `power` to the diameters and
+heights of each species, by least squares, starting from those values of `a` and `b`. `f` holds, for each
 species, the fitted curve in the columns `diameter` and `height`, and each parameter with its
 uncertainty, so `f * visual(Lines)` draws the curve on the same axes as the trees. The
 legend writes the `b` of each species.
 
 ````julia
 power(d; a, b) = a * d^b
-fit_power = fit(power, (a = 1.0, b = 0.5))
 
 fitted = @plot data(trees) * mapping(:diameter, :height; color = :species) begin
     visual(Scatter)
-    f = fit_power(:diameter, :height)
+    f = fit(power, :diameter, :height; a = 1.0, b = 0.5)
     f * visual(Lines)
     legend(color = "$(:species): b = $(round(value(f.b); digits = 2))")
 end
 
 # Without @plot, except the legend, which reads the result `f` and has no equivalent:
 # data(trees) * mapping(:diameter, :height; color = :species) *
-#     (visual(Scatter) + apply([:diameter, :height] => fit_power) * visual(Lines))
+#     (visual(Scatter) + apply([:diameter, :height] => fit(power; a = 1.0, b = 0.5)) * visual(Lines))
 ````
 ![](images/README-34.png)
 
@@ -334,16 +333,22 @@ Result with 300 rows
 
 ## Points coloured by their group's fitted value
 
-`f.b` is the fitted exponent of each species. In `mapping(color = f.b)`, each tree takes the
-exponent of its own species as its colour.
+`f.b` is the fitted exponent of each species, and each tree takes the exponent of its own species
+as its colour. The exponent is a `Measurement`, a number with its uncertainty, so `value`, from
+Measurements.jl, takes the number alone for the colour scale. `"exponent b"` is the title of the
+colour bar.
 
 ````julia
 @plot data(trees) * mapping(:diameter, :height; marker = :species) begin
-    f = fit_power(:diameter, :height)
+    f = fit(power, :diameter, :height; a = 1.0, b = 0.5)
     mapping(color = f.b => value => "exponent b") * visual(Scatter; markersize = 10)
 end
 
-# This one has no equivalent without @plot: a mapping there reads only the columns of the rows.
+# Without @plot, the exponents come from the fit of the plot `fitted` above, through `results`:
+# f = results(fitted).f
+# b = Dict(zip(f.species, value.(f.b)))
+# data(trees) * mapping(:diameter, :height; marker = :species,
+#     color = :species => (s -> b[s]) => "exponent b") * visual(Scatter; markersize = 10)
 ````
 ![](images/README-38.png)
 

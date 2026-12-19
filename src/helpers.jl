@@ -233,8 +233,10 @@ function keep_function_code(@nospecialize(e), names=Symbol[])
         Meta.isexpr(code.args[2], :block, 1) && (code.args[2] = only(code.args[2].args))
         return :($_coded($e, $(QuoteNode(code))))
     end
-    if Meta.isexpr(e, :call) && e.args[1] === :fit && length(e.args) >= 2
-        return Expr(:call, e.args[1], keep(e.args[2]), Any[keep_function_code(a, names) for a in e.args[3:end]]...)
+    if Meta.isexpr(e, :call) && e.args[1] === :fit && any(a -> !Meta.isexpr(a, :parameters), e.args[2:end])
+        ## The curve is the first argument by place, after any keywords written with `;`.
+        curve = findfirst(a -> !Meta.isexpr(a, :parameters), e.args[2:end]) + 1
+        return Expr(:call, Any[i == curve ? keep(a) : i == 1 ? a : keep_function_code(a, names) for (i, a) in enumerate(e.args)]...)
     elseif Meta.isexpr(e, :call, 3) && e.args[1] === :(=>)
         return Expr(:call, :(=>), keep(e.args[2]), keep(e.args[3]))
     end

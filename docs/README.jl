@@ -124,7 +124,7 @@ two_axes
 #
 # A line such as `m = mean(:temperature)` computes on groups of rows. The roles that hold categories, such as `color = :cup`, make the groups: here one group for each cup. `mean` runs once for each group, on that group's whole column `temperature`, and `m` becomes a table with one row for each cup, a *result*. Later lines read its columns by name, such as `m.temperature`. Outside `@plot`, the same line is `apply(:temperature => mean)`.
 #
-# A computation can be any Julia function. `fit(curve, starts)` makes one that fits a curve to the x and y of each group by least squares, starting from the parameter values `starts`. The result holds the fitted curve in the two columns the fit took, here `minute` and `temperature`, so `f * visual(Lines)` draws the curve on the same axes as the points. It also holds each parameter as a `Measurement`, a value with its uncertainty (`±`). Here a cup of tea and a cup of coffee cool down in a room at 20 °C, and `cooling` is the curve to fit:
+# A computation can be any Julia function. `fit(curve, :x, :y; starts...)` fits a curve to the columns `x` and `y` of each group by least squares, starting from the parameter values given as keywords. The result holds the fitted curve in the two columns the fit took, here `minute` and `temperature`, so `f * visual(Lines)` draws the curve on the same axes as the points. It also holds each parameter as a `Measurement`, a value with its uncertainty (`±`). Here a cup of tea and a cup of coffee cool down in a room at 20 °C, and `cooling` is the curve to fit:
 #
 #-
 using Statistics: mean, std
@@ -134,11 +134,10 @@ cups = [(minute = t, temperature = round(20 + drop * exp(-rate * t) + 0.6 * sin(
         for (cup, drop, rate) in (("tea", 70.0, 0.08), ("coffee", 65.0, 0.05)) for t in 0:2:40]
 
 cooling(t; T0, k) = 20 + T0 * exp(-k * t)
-fit_cooling = fit(cooling, (T0 = 60.0, k = 0.1))
 
 fitted = @plot data(cups) * mapping(:minute => "Minute", :temperature => "Temperature (°C)"; color = :cup) begin
     visual(Scatter)
-    f = fit_cooling(:minute, :temperature)
+    f = fit(cooling, :minute, :temperature; T0 = 60.0, k = 0.1)
     f * visual(Lines)
     legend(color = "$(:cup): k = $(round(value(f.k); digits = 3)) ± $(round(uncertainty(f.k); digits = 3)) per minute")
 end

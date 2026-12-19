@@ -131,7 +131,7 @@ end
     curve(x;a,b)=a*x+b
     measurements=Observable((x=[1.,2.,3.,4.],y=[3.,5.,7.,9.]))
     fitted=@plot data(measurements)*mapping(:x,:y) begin
-        result=apply([:x,:y]=>fit(curve,(a=1.,b=1.)))
+        result=apply([:x,:y]=>fit(curve; a=1., b=1.))
         mapping(result.x,result.y)*visual(Lines)
     end
     fig=figure(fitted)

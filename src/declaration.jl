@@ -336,6 +336,8 @@ end
 # such as `c * share(:count) => :share`, each such call is an `apply`, and the name goes to the one
 # call of the product.
 function apply_sugar(value)
+    fitted = fit_sugar(value)
+    fitted === nothing || return fitted
     if Meta.isexpr(value, :call) && value.args[1] === :(=>) && length(value.args) == 3
         named, name = value.args[2], value.args[3]
         factors = Meta.isexpr(named, :call) && named.args[1] === :* ? named.args[2:end] : [named]
@@ -351,6 +353,17 @@ function apply_sugar(value)
     parts === nothing && return value
     source, f = parts
     return :($(GlobalRef(@__MODULE__, :apply))($source => $f))
+end
+
+# A fit of columns, such as `fit(power, :diameter, :height; a = 1.0, b = 0.5)`, as the `apply` it
+# writes: `apply([:diameter, :height] => fit(power; a = 1.0, b = 0.5))`. Any other value gives `nothing`.
+function fit_sugar(value)
+    Meta.isexpr(value, :call) && value.args[1] === :fit || return nothing
+    parameters = filter(a -> Meta.isexpr(a, :parameters), value.args[2:end])
+    positional = filter(a -> !Meta.isexpr(a, :parameters), value.args[2:end])
+    length(positional) == 3 && all(a -> a isa QuoteNode, positional[2:3]) || return nothing
+    return :($(GlobalRef(@__MODULE__, :apply))($(Expr(:vect, positional[2:3]...)) =>
+        $(Expr(:call, :fit, parameters..., positional[1]))))
 end
 
 # The source and the function of a call on columns, such as `(:diameter, :mean)` for `mean(:diameter)`,
