@@ -28,6 +28,11 @@ end
     @test_throws "binned" figure(data(rows) * mapping(:v, :v) * visual(BarPlot))
 end
 
+@testset "Binned columns print as the code that makes them" begin
+    @test repr(binned(:species)) == "binned(:species)"
+    @test repr(binned(:diameter, 0:10:20)) == "binned(:diameter, [0, 10, 20])"
+end
+
 @testset "Bins of numbers sit at their values, beside the rows they come from" begin
     rows = (d = [1.0, 2.0, 6.0, 7.0], h = [1.0, 3.0, 5.0, 7.0])
     spread(h) = (; h = sum(h) / length(h), e = (maximum(h) - minimum(h)) / 2)

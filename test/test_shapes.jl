@@ -114,3 +114,14 @@ Grafico.visual(b::Badge) = visual(CircleMark; r = Grafico.pixels(b.size), color 
     widths = [Makie.widths(Makie.data_limits(p))[1] for p in polys]
     @test widths[1] < widths[2]
 end
+
+@testset "A line of a plot with scaled coordinates sits between categories" begin
+    rows = [(; city = c, t = t) for (c, t) in zip(["a", "b", "c"], [1, 3, 2])]
+    bracket = visual(Lines, [scaled(2), scaled(2), scaled(3), scaled(3)], [3.2, 3.5, 3.5, 3.2])
+    plot = @plot data(rows) * mapping(binned(:city), :t) begin
+        visual(BarPlot)
+        bracket
+    end
+    line = only(only(plots_of(figure(plot), Grafico.PlacedMark)).plots)
+    @test first.(line[1][]) ≈ [2, 2, 3, 3]
+end

@@ -191,6 +191,8 @@ share the axis.
 """
 binned(selector) = Binned(selector, nothing)
 binned(selector, edges) = Binned(selector, collect(edges))
+Base.show(io::IO, b::Binned{<:Any,Nothing}) = _call(io, "binned", (b.selector,))
+Base.show(io::IO, b::Binned) = _call(io, "binned", (b.selector, b.edges))
 
 struct Verbatim{T}
     x::T

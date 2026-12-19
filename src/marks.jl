@@ -161,10 +161,11 @@ with_defaults(m::CompositeMark, attributes::NamedTuple) = CompositeMark(Abstract
 """
     fixed_shape(layer::Layer) -> Union{AbstractMark,Nothing}
 
-The shape that `layer` draws on its own, when it has no data and its visual fixes all the arguments
-of a plot type whose arguments are points, or all the fields of a mark; otherwise `nothing`.
+The shape that `layer` draws on its own, when its visual fixes all the arguments of a plot type
+whose arguments are points, or all the fields of a mark; otherwise `nothing`. Such a layer draws
+no data, so its data does not count.
 """
-fixed_shape(layer::Layer) = layer.data === nothing && fixes_all(layer) ? _fixed_shape(layer.transformation, layer) : nothing
+fixed_shape(layer::Layer) = fixes_all(layer) ? _fixed_shape(layer.transformation, Layer(layer.transformation, nothing, layer.positional, layer.named, false)) : nothing
 _fixed_shape(::Visual, layer::Layer) = _visual_shape(place_arguments(layer))
 _fixed_shape(_, ::Layer) = nothing
 function _visual_shape(placed::Layer)

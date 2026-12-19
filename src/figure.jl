@@ -798,7 +798,7 @@ end
 
 # The scale of each role that `scales(...)` can set.
 const ROLE_SCALES = Dict(:x => :X, :y => :Y, :color => :Color, :marker => :Marker, :linestyle => :LineStyle,
-    :markersize => :Size, :linewidth => :LineWidth, :wrap => :Wrap, :col => :Col, :row => :Row)
+    :markersize => :Size, :size => :Size, :linewidth => :LineWidth, :wrap => :Wrap, :col => :Col, :row => :Row)
 
 # A step that runs before the analyses of a layer and removes its points outside the limits of x and
 # y, as `limits` of their scales does. `limits[i]` are those of position `i`, or `nothing`.
@@ -1126,8 +1126,10 @@ evaluate_analysis(analysis, columns, _) = analysis(columns)
 # logarithmic axis. A layer with several values of y draws them as one y. Other layers stay as they
 # are.
 resolve(::Union{Nothing,Bool}, _, _, _=nothing) = nothing
-function resolve(layer::Layer, items, axes, points=nothing)
-    layer = place_arguments(layer)
+resolve(layer::Layer, items, axes, points=nothing) = _resolve(drawable(layer), items, axes, points)
+# The layers of a shape with units have nothing to compute.
+_resolve(layers::Layers, _, _, _) = layers
+function _resolve(layer::Layer, items, axes, points)
     split = split_y_scales(layer, items, axes, points)
     split === nothing || return split
     named = Pair{Symbol,Any}[role => value for (role, value) in pairs(layer.named)]
@@ -1261,8 +1263,14 @@ end
 
 # A result without a visual draws its rows as points.
 drawable(result::Result) = result * visual(Scatter)
-drawable(layer::Layer) = place_arguments(layer)
-drawable(layers::Layers) = Layers(map(drawable, layers.layers))
+drawable(layer::Layer) = _drawable(layer, fixed_shape(layer))
+drawable(layers::Layers) = Layers(reduce(vcat, (_layers(drawable(layer)) for layer in layers.layers); init = Layer[]))
+# A layer that fixes all its arguments draws its shape, which `PlacedMark` places when a coordinate
+# is in pixels, relative to the panel or scaled.
+_drawable(layer::Layer, ::Nothing) = place_arguments(layer)
+_drawable(layer::Layer, shape) = any(_placed, primitives(shape)) ? mark_layers(shape) : place_arguments(layer)
+_layers(layer::Layer) = Layer[layer]
+_layers(layers::Layers) = layers.layers
 drawable(layers::YScaleLayers) = reduce(+, [drawable(layer) for (_, layer) in layers.layers])
 drawable(layers) = layers
 

@@ -93,6 +93,26 @@ end
 ##     (visual(BoxPlot) + visual(Scatter; alpha = 0.5))
 #-
 #
+# ## A bracket between two boxes
+#
+# On an axis of categories, the categories sit at 1, 2, 3 and so on in the space of its scale, and
+# `scaled(2.5)` is the place halfway between the second and the third. The bracket joins the boxes of
+# the oaks and the pines, the second and the third species in alphabetical order, and the text on
+# it says how much taller the pines are, by their medians. Both are shapes: visuals with all their
+# arguments fixed, drawn once as lines of the plot.
+#
+#-
+heights(species) = [t.height for t in trees if t.species == species]
+taller = round(median(heights("pine")) - median(heights("oak")); digits = 1)
+top = maximum(t.height for t in trees) + 1
+
+@plot data(trees) * mapping(binned(:species), :height) begin
+    visual(BoxPlot)
+    visual(Lines, [scaled(2), scaled(2), scaled(3), scaled(3)], [top - 0.8, top, top, top - 0.8]; color = :gray30)
+    visual(Makie.Text, scaled(2.5), top; text = "+$taller m", align = (:center, :bottom))
+end
+#-
+#
 # ## A histogram of each group, as a density
 #
 # Makie's plot types draw the data, with their own settings: here `Hist` with 12 bins, each scaled
@@ -260,25 +280,26 @@ results(medians).m
 #
 # ## The mean of each bin
 #
-# `bin` turns a diameter into the middle of its bin of 10 cm, so 23 becomes 25. With a dot,
-# `bin.(:diameter)` runs once for each row, as Julia's broadcasting does. `group = bin.(:diameter)`
-# splits the trees of each species by bin, and `mean(:height)`, without a dot, gives the mean height
-# of each species in each bin. The diameter of each mean is the value `bin` gave, the middle of the
-# bin. The line joins the means in the order
-# of the rows, so the trees are sorted by diameter first.
+# `binned(:diameter, 0:10:60)` puts each diameter into its bin of 10 cm, from 0 to 60 cm, and a bin of
+# numbers sits at its middle on the axis, next to the trees it holds. The binned diameter splits the
+# trees of each species into groups, so `spread` gets the heights of one species in one bin, and
+# returns their mean and their standard deviation: a point and an error bar for each bin.
 #
 #-
-bin(d) = 10 * floor(d / 10) + 5
+height_spread(h) = (; height = mean(h), sd = std(h))
 
-@plot data(sort(trees; by = tree -> tree.diameter)) * mapping(:diameter, :height; color = binned(:species)) begin
-    visual(Scatter; alpha = 0.4)
-    mapping(bin.(:diameter), mean(:height); group = bin.(:diameter)) * visual(ScatterLines)
+@plot data(trees) * mapping(:diameter, :height; color = binned(:species)) begin
+    visual(Scatter; alpha = 0.3)
+    s = mapping(binned(:diameter, 0:10:60), :height) * height_spread(:height)
+    s * visual(Scatter; markersize = 12)
+    mapping(s.diameter, s.height, s.sd) * visual(Errorbars)
 end
 
 ## Without @plot:
-## data(sort(trees; by = tree -> tree.diameter)) * mapping(:diameter, :height; color = binned(:species)) *
-##     (visual(Scatter; alpha = 0.4) +
-##      mapping(group = :diameter => bin) * apply(:height => mean) * visual(ScatterLines))
+## data(trees) * mapping(color = binned(:species)) *
+##     (mapping(:diameter, :height) * visual(Scatter; alpha = 0.3) +
+##      mapping(binned(:diameter, 0:10:60), :height) * apply(:height => height_spread) *
+##      (visual(Scatter; markersize = 12) + mapping(:sd) * visual(Errorbars)))
 #-
 #
 # ## A group's mean next to its rows
@@ -507,13 +528,13 @@ samples = [(; pulse = n, time = t, height = h) for n in 1:80 for (t, h) in zip(t
 nothing #hide
 #-
 #
-# Each pulse is drawn as a *mark*, a type of yours that `visual` draws like a plot type. `Pulse`
-# has a field for each role of the mapping: the mapping fills `time` and `height` from its two
-# positions, and `color` from the role of that name, after the colour scale. Its fields `time` and
-# `height` are vectors, so one `Pulse` holds all the rows of a group, as `Lines` does, and
-# `group = :pulse` makes each pulse a group. `visual(p::Pulse)` gives the layers that draw one pulse:
-# a band in the colour of the background, from below the pulse up to it, and a line along its top.
-# `visual(Band, xs, lower, upper)` is a layer with fixed data, the arguments of `Band`.
+# Each pulse is drawn as a *mark*, a struct of yours that `visual` draws as it draws a plot type.
+# The positions of the mapping fill the fields `x` and `y` of `Pulse`, and `color` comes from the
+# role of that name; its type, `ColorChannel`, sends it through the colour scale. The fields `x` and
+# `y` are vectors, so one `Pulse` holds all the rows of a group, as `Lines` does, and
+# `group = :pulse` makes each pulse a group. `visual(p::Pulse)` gives the shapes that draw one
+# pulse: a polygon in the colour of the background, from below the pulse up to it, and a line along
+# its top.
 #
 # The mapping lifts the `n`th pulse to the height `-n`, and the colour scale moves from a cold to a
 # warm white down the stack. The groups are drawn in order, from the back to the front, so each band
@@ -521,15 +542,15 @@ nothing #hide
 #
 #-
 struct Pulse
-    time::Vector
-    height::Vector
-    color
+    x::Vector{XChannel}
+    y::Vector{YChannel}
+    color::ColorChannel
 end
 
 function Grafico.visual(p::Pulse)
-    below = fill(minimum(p.height) - 1, length(p.height))
-    return visual(Band, p.time, below, p.height; color = night) +
-           visual(Lines, p.time, p.height; color = p.color, linewidth = 1.3)
+    below = minimum(p.y) - 1
+    outline = [collect(zip(p.x, p.y)); (last(p.x), below); (first(p.x), below)]
+    return visual(Poly, outline; color = night) + visual(Lines, p.x, p.y; color = p.color, linewidth = 1.3)
 end
 
 pulses = @plot data(samples) begin
@@ -626,19 +647,23 @@ nothing #hide
 #
 # ## Electromagnetism: the field of three charges
 #
-# A *mark* is a shape that Grafico draws as it is written, such as `CircleMark(r = 0.2)`, a circle
-# of radius 0.2 in data units, or `Segment((-0.09, 0), (0.09, 0))`, a line. `T(x, y)` moves a mark
-# by `(x, y)`, `R(angle)` turns it, and `Style(...)` gives it Makie attributes; `*` applies them, and
-# `+` puts marks together. `charge` builds a charge from marks: three faint discs for a glow, a disc
-# with a white edge, and its sign drawn as lines, so that the sign sits exactly at the centre.
+# A visual that fixes all its arguments is a *shape*, such as `visual(Lines, [-0.09, 0.09], [0, 0])`,
+# a short line around the origin, or `visual(CircleMark; r = 0.2)`, a disc of radius 0.2 in data
+# units. `T(x, y)` moves a shape by `(x, y)`, and `+` puts shapes together. `charge` builds a charge
+# from shapes: three faint discs for a glow, a disc with a white edge, and its sign drawn as lines,
+# so that the sign sits exactly at the centre.
 #
-# The plot has three layers of data under the marks. `grid` holds the electric potential on a grid,
-# squashed by a logarithm so that it stays readable near the charges, and `Contourf` paints it in
-# bands: red where the potential is positive, blue where it is negative. `fieldline` follows the
-# field from a point next to the positive charge until it reaches a negative charge or leaves the
-# picture; `fieldlines` holds 24 such lines, and `group` draws each one separately. `middles` holds the
-# middle point of each line and the direction there, and `visual(f)` draws an arrow mark at each,
-# because `visual(f)` draws the mark that `f` returns for each row.
+# The plot has three layers of data under the charges. `grid` holds the electric potential on a
+# grid, squashed by a logarithm so that it stays readable near the charges, and `Contourf` paints
+# it in bands: red where the potential is positive, blue where it is negative. `fieldline` follows
+# the field from a point next to the positive charge until it reaches a negative charge or leaves
+# the picture; `fieldlines` holds 24 such lines, and `group` draws each one separately. `middles`
+# holds the middle point of each line and the direction there.
+#
+# `Arrowhead` is a *mark* of its own: a struct, and a method of `visual` that draws one mark from
+# shapes around the origin. Its arrow is 12 pixels long, turned by the angle of its row, and
+# `mapping(:x, :y; angle = :angle) * visual(Arrowhead)` draws one at each middle point, as `Scatter`
+# draws a marker for each row.
 #
 #-
 charges = [(x = -1.2, y = 0.0, q = 2.0), (x = 1.0, y = 0.9, q = -1.0), (x = 1.0, y = -0.9, q = -1.0)]
@@ -679,18 +704,23 @@ middles = map(paths) do path
     (x = x1, y = y1, angle = atan(y2 - y1, x2 - x1))
 end
 
-glow(colour) = sum(Style(color = (colour, 0.10)) * CircleMark(r = r) for r in (0.5, 0.38, 0.29))
-bar(from, to) = Style(color = :white, linewidth = 3) * Segment(from, to)
-charge(colour, sign) = glow(colour) + Style(color = colour, strokecolor = :white, strokewidth = 1.5) * CircleMark(r = 0.2) +
-    bar((-0.09, 0), (0.09, 0)) + (sign > 0 ? bar((0, -0.09), (0, 0.09)) : CircleMark(r = 0))
+glow(colour) = sum(visual(CircleMark; r, color = (colour, 0.10)) for r in (0.5, 0.38, 0.29))
+bar(xs, ys) = visual(Lines, xs, ys; color = :white, linewidth = 3)
+sign_of(q) = q > 0 ? bar([-0.09, 0.09], [0, 0]) + bar([0, 0], [-0.09, 0.09]) : bar([-0.09, 0.09], [0, 0])
+charge(colour, q) = glow(colour) + visual(CircleMark; r = 0.2, color = colour, strokecolor = :white, strokewidth = 1.5) + sign_of(q)
+
+struct Arrowhead
+    angle::Float64
+end
+Grafico.visual(a::Arrowhead) =
+    R(a.angle) * visual(Arrows2D, pixels(-6), 0, pixels(12), 0; color = :white, tiplength = 8, tipwidth = 8, shaftwidth = 1.5)
 
 colours = cgrad([colorant"#2563eb", colorant"#1e3a8a", night, colorant"#7f1d1d", colorant"#ef4444"])
 
 electric = @plot mapping() begin
     data(grid) * mapping(:x, :y, :potential) * visual(Contourf; levels = 24, colormap = colours)
     data(fieldlines) * mapping(:x, :y; group = :line) * visual(Lines; color = (:white, 0.55), linewidth = 1)
-    data(middles) * mapping(:x, :y, :angle) *
-        visual((x, y, angle) -> T(x, y) * R(angle) * Style(color = :white, arrowsize = 8) * ArrowMark((-6px, 0), (6px, 0)))
+    data(middles) * mapping(:x, :y; angle = :angle) * visual(Arrowhead)
     T(-1.2, 0) * charge(colorant"#ef4444", +1)
     T(1.0, 0.9) * charge(colorant"#3b82f6", -1)
     T(1.0, -0.9) * charge(colorant"#3b82f6", -1)
@@ -710,16 +740,18 @@ electric * dark(size = (900, 640))
 # pressure at the upper right, written as weather maps do: the last three digits of the pressure in
 # tenths of a hectopascal, so 1004.2 hPa reads 042.
 #
-# `symbol` builds the station model of the row: `R(s.from)` turns the barb, and `T(x, y)` moves
-# the whole symbol to the station. The colour role, the wind speed, reaches every part of the mark
-# whose `Style` sets no colour, so the barbs take the colours of the scale and the circles and
-# texts keep theirs.
+# `StationModel` is a mark of its own, with a field for each measurement of a station, and its
+# `visual` method draws one station from shapes around the origin: `R(s.from)` turns the barb. The
+# mapping fills the fields by name, and a station sits at the x and y of its row, because the struct
+# has no fields `x` and `y`. The field `color` is a `ColorChannel`, so the wind speed mapped to it
+# goes through the colour scale: the barbs take the colours of the scale, and the circles and texts
+# keep theirs.
 #
 # The stations sit around a low-pressure system: `pressure` is the pressure in hectopascals, and the
 # wind blows along the isobars, anticlockwise, and a little towards the low. Two *fronts*, where
 # cold and warm air meet, run out of the low: `front` draws a line with triangles or half discs on
-# the side the front moves towards, every 1.1 units along the line. They are marks too, but
-# written once, as lines of the plot without data.
+# the side the front moves towards, every 1.1 units along the line. They are shapes, written once,
+# as lines of the plot without data.
 #
 #-
 low = (x = -1.0, y = 0.5)
@@ -744,48 +776,57 @@ stations = [begin
 ink = colorant"#1f2933"
 paper = colorant"#f7f4ec"
 
-function feathers(knots)
+function feathers(knots, colour)
     knots = 5round(Int, knots / 5)
     pennants, rest = divrem(knots, 50)
     longs, rest = divrem(rest, 10)
-    marks, s = AbstractMark[], 1.0
+    shapes, s = [], 1.0
     for _ in 1:pennants
-        push!(marks, PolygonMark([(s, 0), (s - 0.16, 0), (s + 0.02, 0.32)])); s -= 0.2
+        push!(shapes, visual(Poly, [(s, 0), (s - 0.16, 0), (s + 0.02, 0.32)]; color = colour)); s -= 0.2
     end
     for _ in 1:longs
-        push!(marks, Segment((s, 0), (s + 0.1, 0.32))); s -= 0.13
+        push!(shapes, visual(Lines, [s, s + 0.1], [0, 0.32]; color = colour)); s -= 0.13
     end
-    rest == 5 && push!(marks, Segment((s, 0), (s + 0.05, 0.16)))
-    return marks
+    rest == 5 && push!(shapes, visual(Lines, [s, s + 0.05], [0, 0.16]; color = colour))
+    return shapes
 end
 
 function cloud(cover)
-    ring = Style(color = :white, strokecolor = ink, strokewidth = 1) * CircleMark(r = 0.17, n = 48)
+    ring = visual(CircleMark; r = 0.17, color = :white, strokecolor = ink, strokewidth = 1)
     cover == 0 && return ring
-    cover == 8 && return ring + Style(color = ink) * CircleMark(r = 0.17, n = 48)
-    return ring + Style(color = ink) * SectorMark(0.17, π / 2 - 2π * cover / 8, π / 2)
+    cover == 8 && return ring + visual(CircleMark; r = 0.17, color = ink)
+    return ring + visual(SectorMark; r = 0.17, from = π / 2 - 2π * cover / 8, to = π / 2, color = ink)
 end
 
-function symbol(x, y, i)
-    s = stations[Int(i)]
-    barb = R(s.from) * (Segment((0.17, 0), (1.0, 0)) + sum(feathers(s.knots)))
-    temp = Style(color = ink) * TextMark(string(s.temperature); fontsize = 9, align = (:right, :bottom))
-    pres = Style(color = colorant"#6b7280") * TextMark(lpad(round(Int, 10s.pressure) % 1000, 3, '0'); fontsize = 9, align = (:left, :bottom))
-    return T(x, y) * (barb + cloud(s.cover) + T(-0.2, 0.15) * temp + T(0.2, 0.15) * pres)
+struct StationModel
+    knots::Float64
+    from::Float64
+    cover::Int
+    temperature::Int
+    pressure::Float64
+    color::ColorChannel
 end
 
-cold = PolygonMark([(-0.2, 0), (0.2, 0), (0, 0.34)])
-warm = SectorMark(0.2, 0, π; n = 16)
+function Grafico.visual(s::StationModel)
+    barb = R(s.from) * sum(feathers(s.knots, s.color); init = visual(Lines, [0.17, 1.0], [0, 0]; color = s.color))
+    temp = visual(Makie.Text, -0.2, 0.15; text = string(s.temperature), color = ink, fontsize = 9, align = (:right, :bottom))
+    pres = visual(Makie.Text, 0.2, 0.15; text = lpad(round(Int, 10s.pressure) % 1000, 3, '0'), color = colorant"#6b7280",
+                  fontsize = 9, align = (:left, :bottom))
+    return barb + cloud(s.cover) + temp + pres
+end
+
+cold(colour) = visual(Poly, [(-0.2, 0), (0.2, 0), (0, 0.34)]; color = colour)
+warm(colour) = visual(SectorMark; r = 0.2, from = 0, to = π, color = colour)
 function front(path, symbol, colour; gap = 1.1)
-    line = Style(color = colour, linewidth = 3) * LineMark(path)
+    line = visual(Lines, first.(path), last.(path); color = colour, linewidth = 3)
     lengths = cumsum([0; [hypot((path[i+1] .- path[i])...) for i in 1:length(path)-1]])
     marks = map(range(gap / 2, lengths[end] - gap / 2; step = gap)) do at
         i = searchsortedlast(lengths, at)
         (x1, y1), (x2, y2) = path[i], path[i + 1]
         t = (at - lengths[i]) / (lengths[i + 1] - lengths[i])
-        T(x1 + t * (x2 - x1), y1 + t * (y2 - y1)) * R(atan(y2 - y1, x2 - x1)) * symbol
+        T(x1 + t * (x2 - x1), y1 + t * (y2 - y1)) * R(atan(y2 - y1, x2 - x1)) * symbol(colour)
     end
-    return line + Style(color = colour) * sum(marks)
+    return line + sum(marks)
 end
 curve(f, ts) = [f(t) for t in ts]
 coldfront = curve(t -> (low.x - 1.5t - 1.2t^2, low.y - 6.5t), range(0, 1; length = 60))
@@ -797,8 +838,9 @@ weather = @plot mapping() begin
     data(grid) * mapping(:x, :y, :pressure) * visual(Contour; levels = 984:4:1020, color = (:steelblue, 0.35), linewidth = 1, labels = true)
     front(coldfront, cold, colorant"#2563eb")
     front(warmfront, warm, colorant"#dc2626")
-    T(low.x - 0.6, low.y + 0.6) * Style(color = colorant"#dc2626") * TextMark("L"; fontsize = 40, font = :bold, align = (:center, :center))
-    data(stations) * mapping(:x, :y, :station; color = :knots => "Wind (knots)") * visual(symbol)
+    visual(Makie.Text, low.x - 0.6, low.y + 0.6; text = "L", color = colorant"#dc2626", fontsize = 40, font = :bold, align = (:center, :center))
+    data(stations) * mapping(:x, :y; knots = :knots, from = :from, cover = :cover, temperature = :temperature,
+                             pressure = :pressure, color = :knots => "Wind (knots)") * visual(StationModel)
     scales(color = (; colormap = cgrad([colorant"#3b82f6", colorant"#0d9488", colorant"#d97706", colorant"#b91c1c"])))
     coord(aspect = DataAspect())
 end
@@ -914,40 +956,39 @@ end
 nothing #hide
 #-
 #
-# `BeachBall` is the mark. The mapping fills its fields: `x` and `y` from the two positions, and
-# the others from the roles of the same names. `markersize` and `color` go through their scales
-# first, as they do for `Scatter`, so the magnitude becomes a diameter in pixels and the depth a
-# colour. The other fields reach the mark as they are. Its fields hold single values, so `visual` draws one
-# beach ball for each row.
+# `BeachBall` is the mark. The mapping fills its fields by name, and a ball sits at the longitude and
+# latitude of its row, because the struct has no fields `x` and `y`. The type of each field says
+# which scale its column goes through: `size` is a `SizeChannel`, so the magnitude becomes a size in
+# pixels, and `color` a `ColorChannel`, so the depth becomes a colour. The angles are plain numbers,
+# so they reach the mark as they are. Its fields hold single values, so `visual` draws one beach
+# ball for each row.
 #
-# `visual(b::BeachBall)` gives the layers that draw one ball: a white disk, and on top of it a
-# polygon for each shaded part, in the colour of the depth. `circle(x, y, r)` gives the corners of a
-# circle. `place` puts corners given on a disk of diameter 1 around the earthquake, with one unit
-# spanning `markersize` pixels: `px` is the unit of pixels, so the ball keeps its size on the
-# screen when you zoom, while its centre stays at its place on the map.
+# `visual(b::BeachBall)` gives the shapes of one ball: a white disc, and on top of it a polygon for
+# each shaded part, in the colour of the depth. `pixels` gives each corner in pixels from the centre,
+# so the ball keeps its size on the screen when you zoom, while its centre stays at its place on
+# the map.
 #
 #-
 struct BeachBall
-    x
-    y
-    strike
-    dip
-    rake
-    markersize
-    color
+    strike::Float64
+    dip::Float64
+    rake::Float64
+    size::SizeChannel
+    color::ColorChannel
 end
 
 function Grafico.visual(b::BeachBall)
-    place(corners) = [(b.x + u * b.markersize * px, b.y + v * b.markersize * px) for (u, v) in corners]
-    disk = visual(Poly, place(circle(0, 0, 1 / 2)); color = :white, strokecolor = (:black, 0.6), strokewidth = 0.8)
-    return disk + sum(visual(Poly, place(part); color = b.color) for part in quadrants(b.strike, b.dip, b.rake))
+    disc = visual(CircleMark; r = pixels(b.size / 2), color = :white, strokecolor = (:black, 0.6), strokewidth = 0.8)
+    parts = [visual(Poly, [(pixels(b.size * u), pixels(b.size * v)) for (u, v) in part]; color = b.color)
+             for part in quadrants(b.strike, b.dip, b.rake)]
+    return disc + sum(parts)
 end
 
 @plot data(quakes) begin
     mapping(:lon => "Longitude (°E)", :lat => "Latitude (°N)"; strike = :strike, dip = :dip, rake = :rake,
-            markersize = :magnitude => "Magnitude", color = :depth => "Depth (km)") * visual(BeachBall)
+            size = :magnitude => "Magnitude", color = :depth => "Depth (km)") * visual(BeachBall)
     visual(Lines, trench.(34:43), 34:43; color = :gray50, linestyle = :dash)
-    scales(markersize = (; sizerange = (10, 30)), color = (; colormap = :batlow))
+    scales(size = (; sizerange = (10, 30)), color = (; colormap = :batlow))
     Theme(size = (640, 700))
 end
 #-
@@ -980,8 +1021,9 @@ nothing #hide
 # `Propagator` is the mark: a line from `from` to `to`. Its look depends on the particle, so `path`
 # has a method for each, chosen by `Val(particle)`: a straight line for a fermion, a wave for a
 # photon, and a coil for a gluon. On a fermion line, a triangle in the middle points the way the
-# particle travels. Its corners are in pixels, `px`, from the middle of the line, so it keeps its
-# size when the diagram is drawn larger. A label sits beside the middle of each line.
+# particle travels. Its corners are in `pixels` from the middle of the line, so it keeps its size
+# when the diagram is drawn larger. A label sits beside the middle of each line. The struct has no
+# fields `x` and `y`, and the mapping gives no positions: each line is drawn where its vertices are.
 #
 #-
 function path(::Val{:fermion}, from, to)
@@ -1000,21 +1042,22 @@ function path(::Val{:gluon}, from, to)
 end
 
 struct Propagator
-    from
-    to
-    particle
-    label
+    from::ComplexF64
+    to::ComplexF64
+    particle::Symbol
+    label::String
 end
 
 function Grafico.visual(p::Propagator)
     middle = (p.from + p.to) / 2
     side = im * (p.to - p.from) / abs(p.to - p.from)
     line = visual(Lines, reim.(path(Val(p.particle), p.from, p.to)); color = :black, linewidth = 1.6)
-    label = visual(Makie.Text, reim(middle + 0.2side); text = p.label, align = (:center, :center), fontsize = 20)
+    at = middle + 0.2side
+    label = visual(Makie.Text, real(at), imag(at); text = p.label, align = (:center, :center), fontsize = 20)
     p.particle === :fermion || return line + label
     along = (p.to - p.from) / abs(p.to - p.from)
     head = [7along, -5along + 4im * along, -5along - 4im * along]      # a triangle, in pixels
-    arrow = visual(Poly, [(real(middle) + real(c) * px, imag(middle) + imag(c) * px) for c in head]; color = :black)
+    arrow = visual(Poly, [(real(middle) + pixels(real(c)), imag(middle) + pixels(imag(c))) for c in head]; color = :black)
     return line + arrow + label
 end
 
@@ -1027,7 +1070,7 @@ end
 #
 # ## Climate: a year of temperatures in each city
 #
-# A mark can hold a whole small plot. Each city below sits at its latitude and its mean temperature
+# A mark can draw a small plot of its own. Each city below sits at its latitude and its mean temperature
 # over the year, and draws there the curve of its twelve months, from January on the left to
 # December on the right. The curves show what the two numbers alone hide: the year swings more far
 # from the equator and inside continents, and its cold months move from January in the north to
@@ -1047,36 +1090,34 @@ climate = [(; city, latitude, mean, month = m,
 nothing #hide
 #-
 #
-# `Year` is the mark for one city. Its fields are vectors, so it holds the twelve rows of its group,
-# and `group = :city` makes each city a group. Its body uses the grammar itself: a table of its
-# months, a mapping that shrinks the year into a small box around the city's place, and
-# `visual(Lines)`. A dot marks the place itself, and the name of the city sits under it.
+# `Year` is the mark for one city. Its first field is a vector, so it holds the twelve rows of its
+# group, and `group = :city` makes each city a group. The positions of the mapping fill the fields
+# `x` and `y`, positions on the axes, as their types say; the mark draws its months as a curve that
+# shrinks the year into a small box around the city's place. A dot marks the place itself, and the
+# name of the city sits under it.
 #
 #-
 struct Year
-    latitude::Vector
-    mean::Vector
-    month::Vector
-    temperature::Vector
-    city::Vector
-    color
+    x::Vector{XChannel}
+    y::Vector{YChannel}
+    month::Vector{Int}
+    temperature::Vector{Float64}
+    city::Vector{String}
+    color::ColorChannel
 end
 
-function Grafico.visual(y::Year)
-    x0, y0 = first(y.latitude), first(y.mean)
-    curve = data((; month = y.month, temperature = y.temperature)) *
-            mapping(:month => (m -> x0 + 0.7(m - 6.5)), :temperature => (t -> y0 + 0.2(t - y0))) *
-            visual(Lines; color = y.color, linewidth = 2)
-    place = visual(Poly, circle(x0, y0, 2.5px); color = y.color)
-    bottom = y0 + 0.2(minimum(y.temperature) - y0)
-    name = visual(Makie.Text, x0, bottom - 0.5; text = first(y.city), align = (:center, :top), fontsize = 10,
-                  color = :gray35)
+function Grafico.visual(year::Year)
+    x0, y0 = first(year.x), first(year.y)
+    curve = visual(Lines, x0 .+ 0.7 .* (year.month .- 6.5), y0 .+ 0.2 .* (year.temperature .- y0); color = year.color, linewidth = 2)
+    place = visual(CircleMark; x = x0, y = y0, r = pixels(2.5), color = year.color)
+    bottom = y0 + 0.2(minimum(year.temperature) - y0)
+    name = visual(Makie.Text, x0, bottom - 0.5; text = first(year.city), align = (:center, :top), fontsize = 10, color = :gray35)
     return curve + place + name
 end
 
 @plot data(climate) begin
     mapping(:latitude => "Latitude (°)", :mean => "Mean temperature over the year (°C)"; month = :month,
-            temperature = :temperature, city = :city, color = :hemisphere => "Hemisphere", group = :city) *
+            temperature = :temperature, city = :city, color = binned(:hemisphere) => "Hemisphere", group = :city) *
         visual(Year)
     scales(color = (; palette = ["#c2410c", "#0369a1"]))
     Theme(size = (720, 520))

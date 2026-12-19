@@ -143,8 +143,9 @@ end
 _placed_by_row(M::Type, row::Tuple) = isempty(row) || :x in fieldnames(M) ? MarkTransform() : T(row[1], row[2])
 
 # The settings of `fields` that are no field of `M`, such as a colour: the attributes of its shapes.
+# A role that only splits the rows, such as `group`, draws nothing.
 _mark_attributes(M::Type, fields::NamedTuple, value) =
-    (; (k => value(v) for (k, v) in pairs(fields) if !(k in fieldnames(M)))...)
+    (; (k => value(v) for (k, v) in pairs(fields) if !(k in fieldnames(M)) && hardcoded_mapping(k) === nothing)...)
 
 # The shape of the visual of a mark, which may be a shape, a layer or layers that fix all their
 # arguments.
@@ -191,10 +192,18 @@ _at_origin(::MarkVisual, layer::Layer) =
     layer.data === nothing && fixes_all(layer) ? Layer(layer.transformation, nothing, Any[[0.0], [0.0]], layer.named, false) : nothing
 _fixed_shape(m::MarkVisual, ::Layer) = _mark_shape(m.mark, (), m.constants, identity)
 
-# A mark appears in a legend as a circle with the colour and size of its roles.
-legend_elements(T::Type{MarkPlot}, attributes, scale_args::MixedArguments) =
-    [MarkerElement(color = _get(T, scale_args, attributes, :color, :black), marker = :circle,
-        markersize = _get(T, scale_args, attributes, :markersize, 12))]
+# A mark appears in a legend as a circle, with the colour and the size that the scales of its roles
+# give it, such as those of its fields `color::ColorChannel` and `size::SizeChannel`.
+function legend_elements(T::Type{MarkPlot}, attributes, scale_args::MixedArguments)
+    M = attributes[:mark]
+    function scaled_value(channel, fallback)
+        for (key, value) in pairs(scale_args)
+            key isa Symbol && mark_channel(M, key) === channel && return value
+        end
+        return fallback
+    end
+    return [MarkerElement(color = scaled_value(ColorChannel, :black), marker = :circle, markersize = scaled_value(SizeChannel, 12))]
+end
 
 ## Marks of Grafico
 
@@ -249,4 +258,6 @@ _arc(x, y, r, from, to) =
 
 # A mark sits at the positions of its row, on the axes, as a point of `Scatter` does.
 positional_channels(::Type{<:MarkPlot}, args::Normal...) = pointlike_positionals(length(args))
+# A mark placed by its fields alone, such as a line between two vertices, has no positions.
+positional_channels(::Type{<:MarkPlot}) = Pair{Int,Any}[]
 signatures(::Type{<:MarkPlot}) = POINT_SIGNATURES
