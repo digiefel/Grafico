@@ -64,7 +64,7 @@ end
 """
     scales(; kwargs...)
 
-Create a `Scales` object containing properties for aesthetic scales that can be passed to [`draw`](@ref) and [`draw!`](@ref).
+Create a `Scales` object containing properties for aesthetic scales that can be passed to [`draw`](@ref) and `Grafico.draw!`.
 Each keyword should be the name of a scale in the spec that is being drawn.
 That can either be a default one like `Color`, `Marker` or `LineStyle`, or a custom scale name
 defined in a [`mapping`](@ref) using the `scale` function.
