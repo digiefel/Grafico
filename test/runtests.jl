@@ -237,6 +237,14 @@ end
     @test length(only(legend.entrygroups[])[2]) == 2
 end
 
+@testset "Marks drawn per row take colours from a continuous scale" begin
+    rows = (x = [1.0, 2.0], y = [1.0, 2.0], v = [0.0, 1.0])
+    fig = figure(data(rows) * mapping(:x, :y; color = :v) * visual((x, y) -> T(x, y) * ArrowMark((0, 0), (20px, 0))))
+    colours = [only(mark.color[]) for mark in plots_of(fig, Grafico.PlacedMark)]
+    @test length(colours) == 2 && colours[1] != colours[2]
+    @test count(block -> block isa Colorbar, fig.content) == 1
+end
+
 @testset "A morph ends on a palette index" begin
     x = collect(0.0:0.5:3.0)
     palette = [:navy, :teal, :plum, :tomato]
