@@ -131,7 +131,10 @@ function Base.:*(l::Layer, l′::Layer)
     transformation = l.transformation ⨟ l′.transformation
     data = isnothing(l′.data) ? l.data : l′.data
     positional = combined_positions(l.positional, l′.positional)
+    ## A role set to `nothing`, as in `mapping(color = nothing)`, removes the role.
     named = merge(l.named, l′.named)
+    removed = [k for (k, v) in pairs(l′.named) if v === nothing]
+    isempty(removed) || (named = NamedArguments(filter(k -> !(k in removed), collect(keys(named))), [named[k] for k in keys(named) if !(k in removed)]))
     return Layer(; transformation, data, positional, named)
 end
 

@@ -75,7 +75,8 @@ parameter.
 
 The function returns a named tuple: the fitted curve as the columns `x` and `y`, at `points` values
 of x from the smallest x to the largest, and each parameter as a `Measurement`, the estimate with
-its standard error, such as `b = 0.55 ± 0.01`.
+its standard error, such as `b = 0.55 ± 0.01`. In `apply`, the curve takes the names of the two
+columns the fit took, such as `diameter` and `height`, so the result draws on the axes of its rows.
 """
 struct Fit{C}
     curve::C
@@ -302,6 +303,13 @@ own_columns(value::NamedTuple) = value
 own_columns(value::AbstractVector{<:NamedTuple}) = Tables.columntable(value)
 own_columns(_) = nothing
 
+# A fit gives its curve in the columns it took, such as `diameter` and `height` for
+# `apply([:diameter, :height] => fit(...))`, so its result keeps the roles of those columns.
+in_source_columns(f::Fit, value::NamedTuple, source::AbstractVector) =
+    (; (k === :x ? source[1] => v : k === :y ? source[2] => v : k => v for (k, v) in pairs(value))...)
+in_source_columns(f::Coded, value, source) = in_source_columns(f.f, value, source)
+in_source_columns(_, value, _) = value
+
 # The table of one group: the values the computations of `step` give for the rows `rows` of
 # `columns`, with the group's `key` columns.
 function group_table(step::Apply, columns, rows::Vector{Int}, key::NamedTuple, positional, named, axes, form)::NamedTuple
@@ -309,7 +317,7 @@ function group_table(step::Apply, columns, rows::Vector{Int}, key::NamedTuple, p
     computed = map(step.computations) do computation
         source, f, name = parts(computation)
         args, back, default = arguments(source, columns, rows, positional, named, axes, form)
-        value = f(args...)
+        value = in_source_columns(f, f(args...), source)
         table = own_columns(value)
         table === nothing || return table
         per_row |= value isa AbstractVector
@@ -350,15 +358,17 @@ function Result(step::Apply, columns::NamedTuple, positional::Vector, named::Vec
     names = unique(reduce(vcat, [collect(keys(t)) for t in tables]; init = Symbol[]))
     all(t -> Set(keys(t)) == Set(names), tables) || error("apply: each group gives the same columns")
     table = (; (name => identity.(reduce(vcat, [t[name] for t in tables]; init = Any[])) for name in names)...)
-    ## The result keeps the roles of the columns it has. Positions stop at the first it lacks.
+    ## The result keeps the roles of the columns it has. A role of a column that the rows lack, such
+    ## as `:share` in `apply(:count => share => :share) * mapping(:share)`, waits for a later
+    ## computation to make it. Positions stop at the first column the result dropped.
+    keeps(value) = column(value) isa Symbol && (haskey(table, column(value)) || !haskey(columns, column(value)))
     kept = Any[]
     for value in positional
-        (value !== nothing && column(value) isa Symbol && haskey(table, column(value))) || break
+        (value !== nothing && keeps(value)) || break
         push!(kept, value)
     end
     ## `group` only splits the rows for the computation.
-    carried = Pair{Symbol,Any}[role => value for (role, value) in named
-        if role !== :group && column(value) isa Symbol && haskey(table, column(value))]
+    carried = Pair{Symbol,Any}[role => value for (role, value) in named if role !== :group && keeps(value)]
     return Result(table, kept, carried, keyed)
 end
 

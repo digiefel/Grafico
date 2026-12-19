@@ -108,6 +108,10 @@ data(trees) * mapping(:diameter, :height; color = :species, col = :site) * visua
     visual(BoxPlot)
     visual(Scatter; alpha = 0.5)
 end
+
+# Without @plot:
+# data(trees) * mapping(:species, :height) *
+#     (visual(BoxPlot) + visual(Scatter; alpha = 0.5))
 ````
 ![](images/README-14.png)
 
@@ -144,6 +148,11 @@ the colour of its species. Inside `@plot`, a call on columns such as `mean(:diam
     visual(Density; alpha = 0.4)
     mean(:diameter) * visual(VLines; linestyle = :dash)
 end
+
+# Without @plot:
+# data(trees) * mapping(:diameter; color = :species) *
+#     (visual(Density; alpha = 0.4) +
+#      apply(:diameter => mean) * visual(VLines; linestyle = :dash))
 ````
 ![](images/README-20.png)
 
@@ -157,6 +166,12 @@ end
     visual(Smooth)
     mapping(color = nothing) * visual(Smooth; color = :black, linestyle = :dash)
 end
+
+# Without @plot:
+# data(trees) * mapping(:diameter, :height; color = :species) *
+#     (visual(Scatter; alpha = 0.5) +
+#      visual(Smooth) +
+#      mapping(color = nothing) * visual(Smooth; color = :black, linestyle = :dash))
 ````
 ![](images/README-22.png)
 
@@ -177,6 +192,12 @@ shares = @plot data(survey) * mapping(:answer; color = :country, dodge = :countr
     s = c * share(:count) => :share
     s * mapping(y = :share) * visual(BarPlot)
 end
+
+# Without @plot:
+# data(survey) * mapping(:answer; color = :country, dodge = :country, group = :answer) *
+#     apply(:answer => length => :count) *
+#     apply(:count => share => :share) *
+#     mapping(:share) * visual(BarPlot)
 
 results(shares).c
 ````
@@ -214,6 +235,12 @@ y, and the text writes it above each bar.
     c * mapping(y = :count) * visual(BarPlot)
     c * mapping(y = :count, text = :count) * visual(Makie.Text; align = (:center, :bottom))
 end
+
+# Without @plot:
+# data(survey) * mapping(:answer; color = :answer, col = :country) *
+#     apply(:answer => length => :count) * mapping(:count) *
+#     (visual(BarPlot) +
+#      mapping(text = :count) * visual(Makie.Text; align = (:center, :bottom)))
 ````
 ![](images/README-28.png)
 
@@ -231,6 +258,11 @@ spread(t) = (; temperature = mean(t), sd = std(t))
     s * visual(Scatter)
     mapping(s.month, s.temperature, s.sd) * visual(Errorbars)
 end
+
+# Without @plot:
+# data(weather) * mapping(:month, :temperature; color = :city, group = :month) *
+#     apply(:temperature => spread) *
+#     (visual(Scatter) + mapping(:sd) * visual(Errorbars))
 ````
 ![](images/README-30.png)
 
@@ -246,6 +278,12 @@ logarithms, placed back on the axis, is the geometric mean of the heights.
     g * visual(Scatter; marker = :hline, markersize = 40)
     coord(y = (; scale = log10))
 end
+
+# Without @plot:
+# data(trees) * mapping(:species, :height; color = :species) *
+#     (visual(Scatter; alpha = 0.4) +
+#      apply(scaled(:y) => mean) * visual(Scatter; marker = :hline, markersize = 40)) *
+#     coord(y = (; scale = log10))
 ````
 ![](images/README-32.png)
 
@@ -254,7 +292,8 @@ end
 `power` is the curve to fit: a function of the diameter, with the parameters `a` and `b` as
 keywords. `fit(power, (a = 1.0, b = 0.5))` makes a function that fits `power` to the diameters and
 heights it gets, by least squares, starting from those values of `a` and `b`. `f` holds, for each
-species, the fitted curve as the columns `x` and `y`, and each parameter with its uncertainty. The
+species, the fitted curve in the columns `diameter` and `height`, and each parameter with its
+uncertainty, so `f * visual(Lines)` draws the curve on the same axes as the trees. The
 legend writes the `b` of each species.
 
 ````julia
@@ -264,9 +303,13 @@ fit_power = fit(power, (a = 1.0, b = 0.5))
 fitted = @plot data(trees) * mapping(:diameter, :height; color = :species) begin
     visual(Scatter)
     f = fit_power(:diameter, :height)
-    mapping(f.x, f.y) * visual(Lines)
+    f * visual(Lines)
     legend(color = "$(:species): b = $(round(value(f.b); digits = 2))")
 end
+
+# Without @plot, except the legend, which reads the result `f` and has no equivalent:
+# data(trees) * mapping(:diameter, :height; color = :species) *
+#     (visual(Scatter) + apply([:diameter, :height] => fit_power) * visual(Lines))
 ````
 ![](images/README-34.png)
 
@@ -278,14 +321,14 @@ results(fitted).f
 
 ````
 Result with 300 rows
- species  x      y      a            b            
- ───────  ─────  ─────  ───────────  ─────────────
- oak      14.1   8.456  1.94 ± 0.28  0.557 ± 0.039
- oak      14.51  8.591  1.94 ± 0.28  0.557 ± 0.039
- oak      14.91  8.724  1.94 ± 0.28  0.557 ± 0.039
- oak      15.32  8.855  1.94 ± 0.28  0.557 ± 0.039
- oak      15.72  8.985  1.94 ± 0.28  0.557 ± 0.039
- oak      16.13  9.114  1.94 ± 0.28  0.557 ± 0.039
+ species  diameter  height  a            b            
+ ───────  ────────  ──────  ───────────  ─────────────
+ oak      14.1      8.456   1.94 ± 0.28  0.557 ± 0.039
+ oak      14.51     8.591   1.94 ± 0.28  0.557 ± 0.039
+ oak      14.91     8.724   1.94 ± 0.28  0.557 ± 0.039
+ oak      15.32     8.855   1.94 ± 0.28  0.557 ± 0.039
+ oak      15.72     8.985   1.94 ± 0.28  0.557 ± 0.039
+ oak      16.13     9.114   1.94 ± 0.28  0.557 ± 0.039
  ⋮ 294 more rows
 ````
 
@@ -299,6 +342,8 @@ exponent of its own species as its colour.
     f = fit_power(:diameter, :height)
     mapping(color = f.b => value => "exponent b") * visual(Scatter; markersize = 10)
 end
+
+# This one has no equivalent without @plot: a mapping there reads only the columns of the rows.
 ````
 ![](images/README-38.png)
 
@@ -317,6 +362,11 @@ bin(d) = 10 * floor(d / 10) + 5
     visual(Scatter; alpha = 0.4)
     mean(:height) * mapping(group = bin(:diameter)) * visual(ScatterLines)
 end
+
+# Without @plot:
+# data(sort(trees; by = tree -> tree.diameter)) * mapping(:diameter, :height; color = :species) *
+#     (visual(Scatter; alpha = 0.4) +
+#      mapping(group = :diameter => bin) * apply(:height => mean) * visual(ScatterLines))
 ````
 ![](images/README-40.png)
 
@@ -330,6 +380,10 @@ each month. Because it returns one value for each row, `r` keeps every row, with
     r = cumsum(:rainfall)
     r * visual(ScatterLines)
 end
+
+# Without @plot:
+# data(filter(row -> row.year == 2024, weather)) * mapping(:month, :rainfall; color = :city) *
+#     apply(:rainfall => cumsum) * visual(ScatterLines)
 ````
 ![](images/README-42.png)
 
@@ -351,6 +405,11 @@ oslo_rome = filter(row -> row.year == 2024 && row.city != "Lima", weather)
     p * visual(Scatter)
     p * mapping(text = :city) * visual(Makie.Text; align = (:left, :bottom))
 end
+
+# Without @plot:
+# data(oslo_rome) * mapping(:month, :temperature; color = :city) *
+#     (visual(Lines) +
+#      apply(hottest) * (visual(Scatter) + mapping(text = :city) * visual(Makie.Text; align = (:left, :bottom))))
 ````
 ![](images/README-44.png)
 

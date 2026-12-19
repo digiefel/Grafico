@@ -160,3 +160,15 @@ end
     end)
     @test sum(p -> length(p[1][]), _plots(fig, VLines)) == 2
 end
+
+@testset "Without @plot, apply steps chain and a fit draws in the columns it took" begin
+    counted = data(_trees) * mapping(:species; group = :species) *
+        apply(:species => length => :count) * apply(:count => (n -> n ./ sum(n)) => :share) *
+        mapping(:share) * visual(BarPlot)
+    @test sum(last.(only(_plots(figure(counted), BarPlot))[1][])) ≈ 1
+    fitted = data(_trees) * mapping(:diameter, :height; color = :species) *
+        apply([:diameter, :height] => fit((d; a) -> a * d, (a = 1.0,))) * visual(Lines)
+    @test length(_plots(figure(fitted), Lines)) == 2
+    removed = data(_trees) * mapping(:diameter, :height; color = :species) * mapping(color = nothing) * visual(Scatter)
+    @test length(_plots(figure(removed), Scatter)) == 1
+end

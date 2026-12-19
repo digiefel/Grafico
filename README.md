@@ -116,6 +116,11 @@ climate = @plot data(weather) * mapping(:month, :temperature; color = :city, mar
     legend(color = "$(:city)")
 end
 
+# Without @plot, the same plot is a sum of lines over the header. The hidden line is left out, and
+# the legend text, which reads each entry's city, has no equivalent:
+# data(weather) * mapping(:month, :temperature; color = :city, markersize = :rainfall) *
+#     (visual(Scatter) + visual(Lines))
+
 climate
 ````
 ![](docs/readme/README-8.png)
@@ -179,7 +184,7 @@ two_axes
 
 A line such as `m = mean(:temperature)` computes on groups of rows. The roles that hold categories, such as `color = :cup`, make the groups: here one group for each cup. `mean` runs once for each group, on that group's whole column `temperature`, and `m` becomes a table with one row for each cup, a *result*. Later lines read its columns by name, such as `m.temperature`. Outside `@plot`, the same line is `apply(:temperature => mean)`.
 
-A computation can be any Julia function. `fit(curve, starts)` makes one that fits a curve to the x and y of each group by least squares, starting from the parameter values `starts`. It returns the fitted curve as the columns `x` and `y`, and each parameter as a `Measurement`, a value with its uncertainty (`±`). Here a cup of tea and a cup of coffee cool down in a room at 20 °C, and `cooling` is the curve to fit:
+A computation can be any Julia function. `fit(curve, starts)` makes one that fits a curve to the x and y of each group by least squares, starting from the parameter values `starts`. The result holds the fitted curve in the two columns the fit took, here `minute` and `temperature`, so `f * visual(Lines)` draws the curve on the same axes as the points. It also holds each parameter as a `Measurement`, a value with its uncertainty (`±`). Here a cup of tea and a cup of coffee cool down in a room at 20 °C, and `cooling` is the curve to fit:
 
 ````julia
 using Statistics: mean, std
@@ -194,7 +199,7 @@ fit_cooling = fit(cooling, (T0 = 60.0, k = 0.1))
 fitted = @plot data(cups) * mapping(:minute => "Minute", :temperature => "Temperature (°C)"; color = :cup) begin
     visual(Scatter)
     f = fit_cooling(:minute, :temperature)
-    mapping(f.x, f.y) * visual(Lines)
+    f * visual(Lines)
     legend(color = "$(:cup): k = $(round(value(f.k); digits = 3)) ± $(round(uncertainty(f.k); digits = 3)) per minute")
 end
 
@@ -214,6 +219,11 @@ summary_plot = @plot data(years) * mapping(:month, :temperature; color = :city, 
     s * visual(ScatterLines)
     mapping(s.month, s.temperature, s.sd) * visual(Errorbars)
 end
+
+# Without @plot:
+# data(years) * mapping(:month, :temperature; color = :city, group = :month) *
+#     apply(:temperature => spread) *
+#     (visual(ScatterLines) + mapping(:sd) * visual(Errorbars))
 
 summary_plot
 ````

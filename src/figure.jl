@@ -1101,14 +1101,18 @@ function resolve(layer::Layer, items, axes, points=nothing)
         stacked = mapping(positional...; named...)
         return Layer(layer.transformation, Columns(table), stacked.positional, stacked.named)
     end
-    computes(first(found)) && count(computes, found) == 1 ||
+    computes(first(found)) ||
         error("An apply takes the rows of its line before any visual, as in `apply(:x => mean) * visual(VLines)`")
     layer.data isa Columns || error("An apply needs rows: data and a mapping, such as data(rows) * mapping(:x, :y)")
     analysis = Analysis(first(found), layer.positional, named, axes, points, layer.data.form)
     result = points === nothing ? analysis(layer.data.columns) :
         evaluate_analysis(analysis, layer.data.columns, items)
     after = found[2:end]
-    return isempty(after) ? result : result * Layer(; transformation=foldl(⨟, after))
+    isempty(after) && return result
+    ## A later apply, as in `apply(:answer => length => :count) * apply(:count => share)`, computes on
+    ## the result of the earlier one.
+    rest = result * Layer(; transformation=foldl(⨟, after))
+    return computes(first(after)) ? resolve(rest, items, axes) : rest
 end
 
 function split_y_scales(layer::Layer, items, axes, points)
