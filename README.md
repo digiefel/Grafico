@@ -20,7 +20,7 @@ weather = [
     for m in 1:12
 ]
 
-plt = data(weather) * mapping(:month => "Month", :temperature => "Temperature (°C)"; color = :city) *
+plt = data(weather) * mapping(:month => "Month", :temperature => "Temperature (°C)"; color = binned(:city)) *
       (visual(Scatter; markersize = 8) + visual(Lines))
 
 plt
@@ -47,6 +47,14 @@ for `Band`. `mapping(:a, :b)` gives arguments by place, in the order of their na
 visual(Text; x = 102, text = "mean")` writes at x = 102. Giving an argument both in `mapping` and in
 `visual` is an error.
 
+A column mapped to a scale is continuous: numbers, dates and times. `binned(:column)` puts its
+values into bins, one for each value, and `binned(:column, edges)` one for each range between two
+edges, such as `binned(:diameter, 0:5:50)`. Bins are categories: they split the rows into groups
+and take the colours of a palette. Strings have no place on a line, so they have to be binned:
+`color = :city` fails and asks for `color = binned(:city)`. Bins of numbers sit on a continuous axis
+at their values. A bar plot stands on its binned argument: `mapping(x = binned(:city), y = :rain)`
+draws upright bars, and `mapping(x = :rain, y = binned(:city))` bars that lie along y.
+
 A mapped column reaches the plot through the scale of a *channel*, a kind of visual quantity such
 as the x position or the colour. `show_channels(PlotType)` lists the arguments of each form of a
 plot type and the channel of each argument and attribute:
@@ -72,16 +80,16 @@ With the arguments x, lower, upper:
 `@plot` writes a multi-layer plot block where each line inherits the header's data and mappings. A line that cannot show one of the header's roles leaves that role out; for example, `visual(Lines)` ignores `markersize` when the header maps it. Prefixing a line with `@invisible` keeps the line in the declaration without drawing it:
 
 ````julia
-climate = @plot data(weather) * mapping(:month, :temperature; color = :city, markersize = :rainfall) begin
+climate = @plot data(weather) * mapping(:month, :temperature; color = binned(:city), markersize = :rainfall) begin
     visual(Scatter)
     visual(Lines)
-    @invisible mapping(:month, :rainfall) * visual(BarPlot)
+    @invisible mapping(binned(:month), :rainfall) * visual(BarPlot)
     legend(color = "$(:city)")
 end
 
 # Without @plot, the same plot is a sum of lines over the header. The hidden line is left out, and
 # the legend text, which reads each entry's city, has no equivalent:
-# data(weather) * mapping(:month, :temperature; color = :city, markersize = :rainfall) *
+# data(weather) * mapping(:month, :temperature; color = binned(:city), markersize = :rainfall) *
 #     (visual(Scatter) + visual(Lines))
 
 climate
@@ -99,7 +107,7 @@ items = (
     ),
 )
 
-growth = @plot mapping(:data.day => "Day", :data.height => "Height (cm)"; color = :plant) begin
+growth = @plot mapping(:data.day => "Day", :data.height => "Height (cm)"; color = binned(:plant)) begin
     visual(Scatter)
     visual(Lines)
 end
@@ -111,7 +119,7 @@ data(items) * growth
 An expression such as `maximum(:data.height)` computes one summary number for each item:
 
 ````julia
-tallest = @plot mapping(:plant, maximum(:data.height) => "Final height (cm)") * visual(BarPlot)
+tallest = @plot mapping(binned(:plant), maximum(:data.height) => "Final height (cm)") * visual(BarPlot)
 data(items) * tallest
 ````
 ![](docs/readme/README-12.png)
@@ -145,7 +153,7 @@ two_axes
 
 ## Computing on groups of rows
 
-A line such as `m = mean(:temperature)` computes on groups of rows. The roles that hold categories, such as `color = :cup`, make the groups: here one group for each cup. `mean` runs once for each group, on that group's whole column `temperature`, and `m` becomes a table with one row for each cup, a *result*. Later lines read its columns by name, such as `m.temperature`. Outside `@plot`, the same line is `apply(:temperature => mean)`.
+A line such as `m = mean(:temperature)` computes on groups of rows. Binned roles, such as `color = binned(:cup)`, and `group` make the groups: here one group for each cup. `mean` runs once for each group, on that group's whole column `temperature`, and `m` becomes a table with one row for each cup, a *result*. Later lines read its columns by name, such as `m.temperature`. Outside `@plot`, the same line is `apply(:temperature => mean)`.
 
 Here a cup of tea and a cup of coffee cool down in a room at 20 °C. `m` holds the mean temperature of each cup, which a horizontal line draws and the legend writes:
 
@@ -155,7 +163,7 @@ using Statistics: mean, std
 cups = [(minute = t, temperature = round(20 + drop * exp(-rate * t) + 0.6 * sin(3t + drop); digits = 1), cup = cup)
         for (cup, drop, rate) in (("tea", 70.0, 0.08), ("coffee", 65.0, 0.05)) for t in 0:2:40]
 
-cooled = @plot data(cups) * mapping(:minute => "Minute", :temperature => "Temperature (°C)"; color = :cup) begin
+cooled = @plot data(cups) * mapping(:minute => "Minute", :temperature => "Temperature (°C)"; color = binned(:cup)) begin
     visual(Scatter)
     m = mean(:temperature)
     mapping(y = m.temperature) * visual(HLines)
@@ -173,14 +181,14 @@ years = [(row..., year = y, temperature = row.temperature + 1.5 * sin(3y + row.m
 
 spread(t) = (; temperature = mean(t), sd = std(t))
 
-summary_plot = @plot data(years) * mapping(:month, :temperature; color = :city, group = :month) begin
+summary_plot = @plot data(years) * mapping(:month, :temperature; color = binned(:city), group = :month) begin
     s = spread(:temperature)
     s * visual(ScatterLines)
     mapping(s.month, s.temperature, s.sd) * visual(Errorbars)
 end
 
 # Without @plot:
-# data(years) * mapping(:month, :temperature; color = :city, group = :month) *
+# data(years) * mapping(:month, :temperature; color = binned(:city), group = :month) *
 #     apply(:temperature => spread) *
 #     (visual(ScatterLines) + mapping(:sd) * visual(Errorbars))
 
@@ -218,7 +226,7 @@ Using `anchor`, `above`, and `beside`, you can build a diagram whose parts are p
 bar = anchor(RectMark(w = 0.15, h = 10.0), :bottom)
 scale_bar = above(TextMark("10 °C"; fontsize = 12), bar; spacing = 0.5)
 
-scatter_layer = data(weather) * mapping(:month, :temperature; color = :city) * visual(Scatter)
+scatter_layer = data(weather) * mapping(:month, :temperature; color = binned(:city)) * visual(Scatter)
 scatter_layer + T(6.5, -3.0) * scale_bar
 ````
 ![](docs/readme/README-24.png)
@@ -226,7 +234,7 @@ scatter_layer + T(6.5, -3.0) * scale_bar
 You can also add a mark directly onto any plot with `plt + badge`, or map a function `(x, y, ...) -> mark` over the rows of a layer with `visual(f)`:
 
 ````julia
-glyphs = data(weather) * mapping(:month, :temperature, :wind; color = :city) *
+glyphs = data(weather) * mapping(:month, :temperature, :wind; color = binned(:city)) *
     visual((month, temperature, wind) -> T(month, temperature) * R(wind) * ArrowMark((0, 0), (24px, 0)))
 
 glyphs
@@ -266,9 +274,9 @@ The limits of the axes include a coordinate of a mark only when it is a value on
 Any two plots (or graphic marks) combine side by side with `a | b` (`hcat`), top to bottom with `a / b` (`vcat`), or in a grid with `[a b; c d]`:
 
 ````julia
-left_panel  = data(weather) * mapping(:month, :temperature; color = :city) * visual(Lines)
-right_panel = data(weather) * mapping(:month, :rainfall; color = :city) * visual(Lines)
-bottom_bar  = data(weather) * mapping(:city, :rainfall => "Mean rainfall (mm)"; color = :city) * apply(:rainfall => mean) * visual(BarPlot)
+left_panel  = data(weather) * mapping(:month, :temperature; color = binned(:city)) * visual(Lines)
+right_panel = data(weather) * mapping(:month, :rainfall; color = binned(:city)) * visual(Lines)
+bottom_bar  = data(weather) * mapping(binned(:city), :rainfall => "Mean rainfall (mm)"; color = binned(:city)) * apply(:rainfall => mean) * visual(BarPlot)
 
 (left_panel | right_panel) / bottom_bar
 ````
@@ -280,7 +288,7 @@ Every plot in `Grafico` compiles to a declarative `Makie.SpecApi.GridLayout` thr
 
 ````julia
 live_rows = Observable(weather[1:12])
-live_plot = data(live_rows) * mapping(:month, :temperature; color = :city) * visual(ScatterLines)
+live_plot = data(live_rows) * mapping(:month, :temperature; color = binned(:city)) * visual(ScatterLines)
 fig = figure(live_plot)
 
 # Updating the observable updates `fig` in place:
@@ -295,7 +303,7 @@ For quick interactive exploration, `@manipulate` builds a `Makie.Figure` with sl
 @manipulate for power in 1.0:0.1:3.0, show_scatter in (true, false), palette in [:viridis, :plasma]
     curve_rows = [(x = x, y = c * x^power, group = c) for c in (1.0, 2.0, 3.0) for x in 0.0:0.2:3.0]
     shown = show_scatter ? visual(Lines) + visual(Scatter) : visual(Lines)
-    data(curve_rows) * mapping(:x, :y; color = :group) * shown * scales(color = (; colormap = palette))
+    data(curve_rows) * mapping(:x, :y; color = binned(:group)) * shown * scales(color = (; colormap = palette))
 end
 ````
 ![](docs/readme/README-34.png)
@@ -555,7 +563,7 @@ the same observations. Other statistics need an observation-membership rule.
 `save` writes several plots as the named states of one SVG file, which needs no Julia to open:
 
 ````julia
-plain = @plot data(cups) * mapping(:minute, :temperature; color = :cup) begin
+plain = @plot data(cups) * mapping(:minute, :temperature; color = binned(:cup)) begin
     visual(Scatter)
 end
 save("cooling.svg", :points => plain, :mean => cooled)

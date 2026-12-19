@@ -92,19 +92,30 @@ end
 
 # The column a value of `mapping` names: `:R` in `:R`, in `:R => "R (Ω)"` and in `:R => f => "R"`.
 column(value) = value isa Pair ? column(first(value)) : value
+column(value::Binned) = column(value.selector)
+
+# Whether a value of `mapping` puts its values into bins.
+isbinned(value) = false
+isbinned(value::Binned) = true
+isbinned(value::Pair) = isbinned(first(value))
 
 # The category a group's value gives in a role: the value after the role's transformation, as in
 # `:Chip => uppercase => "chip"` and `(:I => abs) => "|I|"`.
-category(value, raw) = !(value isa Pair) ? raw : first(value) isa Pair ? category(first(value), raw) :
+# A value that has a bin of its own keeps its value in a result, which a later mapping puts into the
+# same bin; a value in a range becomes its bin.
+category(value::Binned, raw) = Binning(value.edges)(category(value.selector, raw))
+category(value::Binned{<:Any,Nothing}, raw) = category(value.selector, raw)
+category(value, raw) = !(value isa Pair) ? raw : first(value) isa Union{Pair,Binned} ? category(first(value), raw) :
     last(value) isa Function ? last(value)(raw) :
     last(value) isa Pair && first(last(value)) isa Function ? first(last(value))(raw) : raw
 
-# The roles of `named` that divide the rows of `columns` into groups: `group`, and the roles of
-# categories, such as `color = :species`. A role of numbers, such as a continuous color, does not
-# divide the rows.
-grouping(named::Vector, columns) = Pair{Symbol,Any}[role => value for (role, value) in named
+# The roles of `named` and the positions that divide the rows of `columns` into groups: `group`,
+# binned ones, such as `x = binned(:diameter, 0:5:50)`, and the roles of categories, such as
+# `wrap = :site`. A role of numbers, such as a continuous color, does not divide the rows.
+grouping(named::Vector, columns, positional::Vector = Any[]) = Pair{Symbol,Any}[role => value
+    for (role, value) in [named; [Symbol(:position, i) => v for (i, v) in enumerate(positional) if isbinned(v)]]
     if column(value) isa Symbol && haskey(columns, column(value)) &&
-       (role === :group || !all(v -> v isa Number || ismissing(v), columns[column(value)]))]
+       (role === :group || isbinned(value) || !all(v -> v isa Number || ismissing(v), columns[column(value)]))]
 
 """
 A table that a line of a plot computed, such as the result of `apply`: its columns, and the
@@ -287,7 +298,7 @@ end
 # The result of `step` over `columns`, a table whose columns `positional` and `named` map: one
 # table for each group of rows, put together. `axes` holds the settings of the x and y scales.
 function Result(step::Apply, columns::NamedTuple, positional::Vector, named::Vector; axes = (;), form = Tables.columntable)::Result
-    roles = grouping(named, columns)
+    roles = grouping(named, columns, positional)
     ## A group is the rows with equal values of the roles, each read as the role reads it: with
     ## `group = :diameter => bin`, the rows of one bin. The key column holds that value.
     keyed = unique(Symbol[column(v) for (_, v) in roles])

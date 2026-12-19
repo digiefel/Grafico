@@ -24,7 +24,7 @@ export Motion, MotionPlan, to, along, sequence, together, stagger, retime, hold
 public plan, seek!, duration
 export Layer, Layers, ProcessedLayer, ProcessedLayers, zerolayer
 export Entry, AxisEntries, FigureGrid
-export renamer, sorter, nonnumeric, verbatim, presorted, cols
+export renamer, sorter, binned, verbatim, presorted, cols
 export visual, subvisual, transformation, data, geodata, dims, mapping
 export datetimeticks
 export draw, facet!, colorbar!, legend!, paginate
@@ -89,7 +89,7 @@ include("save.jl")
     rows = [(x=x, y=2x + offset, chip=chip)
         for (chip, offset) in (("A", 1.0), ("B", 3.0)) for x in (1.0, 2.0, 3.0)]
     @compile_workload begin
-        ordinary = @plot data(rows) * mapping(:x, :y; color=:chip) begin
+        ordinary = @plot data(rows) * mapping(:x, :y; color=binned(:chip)) begin
             visual(Scatter)
             visual(Lines)
             legend(color = "chip $(:chip)")
@@ -99,7 +99,7 @@ include("save.jl")
         edited = set_visible(set_visual(edited, 1, :color, :crimson), 2, false)
         edited = set_legend(set_legend(edited, :position, :inside), :halign, 0.9)
         edited = set_theme(edited; base = :dark, key = :fontsize, value = 16)
-        edited = set_coord(set_mapping(edited, nothing, :x, :chip), :yscale, log10)
+        edited = set_coord(set_mapping(edited, nothing, :x, binned(:chip)), :yscale, log10)
         edited = set_inspector(edited, inspector(:chip; title = "T", digits = 3))
         figure(edited)
         repr(edited)

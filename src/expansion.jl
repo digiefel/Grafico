@@ -51,6 +51,7 @@ function map_mapped(f, expression; chosen=value -> !isempty(paths(value)))
         mapped(value) = Meta.isexpr(value, :call) && value.args[1] === :(=>) ?
             Expr(:call, :(=>), mapped(value.args[2]), value.args[3:end]...) :
             Meta.isexpr(value, :vect) ? Expr(:vect, map(mapped, value.args)...) :
+            Meta.isexpr(value, :call) && value.args[1] === :binned ? Expr(:call, :binned, mapped(value.args[2]), value.args[3:end]...) :
             chosen(value) ? f(value) : value
         argument(a) = Meta.isexpr(a, :kw) ? Expr(:kw, a.args[1], mapped(a.args[2])) :
             Meta.isexpr(a, :parameters) ? Expr(:parameters, map(argument, a.args)...) : mapped(a)
@@ -309,6 +310,7 @@ function map_paths(f, layer::Layer)
     mapped(value::Pair) = mapped(first(value)) => last(value)
     mapped(value::AbstractVector) = any(v -> v isa Union{Pair,Path,Formula}, value) ? map(mapped, value) : value
     mapped(value::Union{Path,Formula}) = f(value)
+    mapped(value::Binned) = Binned(mapped(value.selector), value.edges)
     mapped(value) = value
     return Layer(layer.transformation, layer.data, Any[mapped(v) for v in layer.positional],
         NamedArguments(collect(keys(layer.named)), Any[mapped(v) for v in layer.named]), layer.inherited)

@@ -58,7 +58,7 @@ survey[1:3]
 # ## Points coloured by a category
 #
 #-
-data(trees) * mapping(:diameter, :height; color = :species) * visual(Scatter)
+data(trees) * mapping(:diameter, :height; color = binned(:species)) * visual(Scatter)
 #-
 #
 # ## A value computed for each row
@@ -67,7 +67,7 @@ data(trees) * mapping(:diameter, :height; color = :species) * visual(Scatter)
 # names the value. The name is also the axis title.
 #
 #-
-data(trees) * mapping(:diameter, [:height, :diameter] => ((h, d) -> 100h / d) => :slenderness; color = :species) *
+data(trees) * mapping(:diameter, [:height, :diameter] => ((h, d) -> 100h / d) => :slenderness; color = binned(:species)) *
     visual(Scatter)
 #-
 #
@@ -77,19 +77,19 @@ data(trees) * mapping(:diameter, [:height, :diameter] => ((h, d) -> 100h / d) =>
 # in rows. `wrap` fills a grid with one panel for each value, row after row.
 #
 #-
-data(trees) * mapping(:diameter, :height; color = :species, col = :site) * visual(Scatter)
+data(trees) * mapping(:diameter, :height; color = binned(:species), col = :site) * visual(Scatter)
 #-
 #
 # ## Box plots with the points on top
 #
 #-
-@plot data(trees) * mapping(:species, :height) begin
+@plot data(trees) * mapping(binned(:species), :height) begin
     visual(BoxPlot)
     visual(Scatter; alpha = 0.5)
 end
 
 ## Without @plot:
-## data(trees) * mapping(:species, :height) *
+## data(trees) * mapping(binned(:species), :height) *
 ##     (visual(BoxPlot) + visual(Scatter; alpha = 0.5))
 #-
 #
@@ -99,7 +99,7 @@ end
 # so that the area of each histogram is 1.
 #
 #-
-data(trees) * mapping(:height; color = :species) * visual(Hist; bins = 12, normalization = :pdf, alpha = 0.6)
+data(trees) * mapping(:height; color = binned(:species)) * visual(Hist; bins = 12, normalization = :pdf, alpha = 0.6)
 #-
 #
 # ## Bars coloured by their height
@@ -120,13 +120,13 @@ data(trees) * mapping(:height; color = scaled(:y)) * visual(Hist; bins = 12)
 # `apply(:diameter => mean)`, which also works outside `@plot`.
 #
 #-
-@plot data(trees) * mapping(:diameter; color = :species) begin
+@plot data(trees) * mapping(:diameter; color = binned(:species)) begin
     visual(Density; alpha = 0.4)
     mean(:diameter) * visual(VLines; linestyle = :dash)
 end
 
 ## Without @plot:
-## data(trees) * mapping(:diameter; color = :species) *
+## data(trees) * mapping(:diameter; color = binned(:species)) *
 ##     (visual(Density; alpha = 0.4) +
 ##      apply(:diameter => mean) * visual(VLines; linestyle = :dash))
 #-
@@ -136,14 +136,14 @@ end
 # `mapping(color = nothing)` removes the colour, so the second curve takes all trees as one group.
 #
 #-
-@plot data(trees) * mapping(:diameter, :height; color = :species) begin
+@plot data(trees) * mapping(:diameter, :height; color = binned(:species)) begin
     visual(Scatter; alpha = 0.5)
     visual(Smooth)
     mapping(color = nothing) * visual(Smooth; color = :black, linestyle = :dash)
 end
 
 ## Without @plot:
-## data(trees) * mapping(:diameter, :height; color = :species) *
+## data(trees) * mapping(:diameter, :height; color = binned(:species)) *
 ##     (visual(Scatter; alpha = 0.5) +
 ##      visual(Smooth) +
 ##      mapping(color = nothing) * visual(Smooth; color = :black, linestyle = :dash))
@@ -151,34 +151,23 @@ end
 #
 # ## The share of each answer within each country
 #
-# To get the share of each answer in each country, count the people who gave each answer, then
-# divide each count by the number of people asked in that country.
-#
-# `c = length(:answer) => :count` counts the rows of each group and puts the count in a column named
-# `count`. The colour splits the rows by country, and `group = :answer` splits them further by
-# answer, so `c` has one row for each country and answer:
+# `share` takes the answers of one country and returns a small table: each answer, and the share of
+# the people asked who gave it. The colour splits the rows by country, so `share` runs once for each
+# country, and `s` has one row for each country and answer:
 #
 #-
-share(n) = n ./ sum(n)
+share(answers) = (; answer = unique(answers),
+    share = [count(==(a), answers) for a in unique(answers)] ./ length(answers))
 
-shares = @plot data(survey) * mapping(:answer; color = :country, dodge = :country, group = :answer) begin
-    c = length(:answer) => :count
-    s = c * share(:count) => :share
-    s * mapping(y = :share) * visual(BarPlot)
+shares = @plot data(survey) * mapping(color = binned(:country), dodge = :country) begin
+    s = share(:answer)
+    s * mapping(binned(:answer), :share) * visual(BarPlot)
 end
 
-## Without @plot:
-## data(survey) * mapping(:answer; color = :country, dodge = :country, group = :answer) *
-##     apply(:answer => length => :count) *
-##     apply(:count => share => :share) *
-##     mapping(:share) * visual(BarPlot)
-
-results(shares).c
+results(shares).s
 #-
 #
-# `s = c * share(:count) => :share` computes on the table `c`. `c` keeps the colour but not `group`,
-# so this time the rows split by country alone, and `share` divides the three counts of each country
-# by their sum:
+# The bars stand on the binned answers, one next to the other for each country:
 #
 #-
 shares
@@ -192,13 +181,13 @@ shares
 # its name.
 #
 #-
-@plot data(survey) * mapping(:answer, length(:answer) => :count; color = :answer, col = :country) begin
+@plot data(survey) * mapping(binned(:answer), length(:answer) => :count; color = binned(:answer), col = :country) begin
     visual(BarPlot)
     mapping(text = :count) * visual(Makie.Text; align = (:center, :bottom))
 end
 
 ## Without @plot:
-## data(survey) * mapping(:answer; color = :answer, col = :country) *
+## data(survey) * mapping(binned(:answer); color = binned(:answer), col = :country) *
 ##     apply(:answer => length => :count) * mapping(:count) *
 ##     (visual(BarPlot) +
 ##      mapping(text = :count) * visual(Makie.Text; align = (:center, :bottom)))
@@ -213,14 +202,14 @@ end
 #-
 spread(t) = (; temperature = mean(t), sd = std(t))
 
-@plot data(weather) * mapping(:month, :temperature; color = :city, group = :month) begin
+@plot data(weather) * mapping(:month, :temperature; color = binned(:city), group = :month) begin
     s = spread(:temperature)
     s * visual(Scatter)
     mapping(s.month, s.temperature, s.sd) * visual(Errorbars)
 end
 
 ## Without @plot:
-## data(weather) * mapping(:month, :temperature; color = :city, group = :month) *
+## data(weather) * mapping(:month, :temperature; color = binned(:city), group = :month) *
 ##     apply(:temperature => spread) *
 ##     (visual(Scatter) + mapping(:sd) * visual(Errorbars))
 #-
@@ -231,7 +220,7 @@ end
 # logarithms, placed back on the axis, is the geometric mean of the heights.
 #
 #-
-@plot data(trees) * mapping(:species, :height; color = :species) begin
+@plot data(trees) * mapping(binned(:species), :height; color = binned(:species)) begin
     visual(Scatter; alpha = 0.4)
     g = mean(scaled(:y))
     g * visual(Scatter; marker = :hline, markersize = 40)
@@ -239,7 +228,7 @@ end
 end
 
 ## Without @plot:
-## data(trees) * mapping(:species, :height; color = :species) *
+## data(trees) * mapping(binned(:species), :height; color = binned(:species)) *
 ##     (visual(Scatter; alpha = 0.4) +
 ##      apply(scaled(:y) => mean) * visual(Scatter; marker = :hline, markersize = 40)) *
 ##     coord(y = (; scale = log10))
@@ -251,7 +240,7 @@ end
 # its colour. `"median height"` is the title of the colour bar.
 #
 #-
-medians = @plot data(trees) * mapping(:diameter, :height; marker = :species) begin
+medians = @plot data(trees) * mapping(:diameter, :height; marker = binned(:species)) begin
     m = median(:height)
     mapping(color = m.height => "median height") * visual(Scatter; markersize = 10)
 end
@@ -259,8 +248,8 @@ end
 ## Without @plot, the medians come from the plot `medians`, through `results`:
 ## m = results(medians).m
 ## h = Dict(zip(m.species, m.height))
-## data(trees) * mapping(:diameter, :height; marker = :species,
-##     color = :species => (s -> h[s]) => "median height") * visual(Scatter; markersize = 10)
+## data(trees) * mapping(:diameter, :height; marker = binned(:species),
+##     color = binned(:species) => (s -> h[s]) => "median height") * visual(Scatter; markersize = 10)
 #-
 #
 # `results(plot)` gives the tables that the lines of a plot computed, by name:
@@ -281,13 +270,13 @@ results(medians).m
 #-
 bin(d) = 10 * floor(d / 10) + 5
 
-@plot data(sort(trees; by = tree -> tree.diameter)) * mapping(:diameter, :height; color = :species) begin
+@plot data(sort(trees; by = tree -> tree.diameter)) * mapping(:diameter, :height; color = binned(:species)) begin
     visual(Scatter; alpha = 0.4)
     mapping(bin.(:diameter), mean(:height); group = bin.(:diameter)) * visual(ScatterLines)
 end
 
 ## Without @plot:
-## data(sort(trees; by = tree -> tree.diameter)) * mapping(:diameter, :height; color = :species) *
+## data(sort(trees; by = tree -> tree.diameter)) * mapping(:diameter, :height; color = binned(:species)) *
 ##     (visual(Scatter; alpha = 0.4) +
 ##      mapping(group = :diameter => bin) * apply(:height => mean) * visual(ScatterLines))
 #-
@@ -298,13 +287,13 @@ end
 # species repeats on each of its rows, and the line runs across the whole species at that height.
 #
 #-
-@plot data(trees) * mapping(:diameter, :height; color = :species) begin
+@plot data(trees) * mapping(:diameter, :height; color = binned(:species)) begin
     visual(Scatter; alpha = 0.5)
     mapping(y = mean(:height)) * visual(Lines)
 end
 
 ## Without @plot:
-## data(trees) * mapping(:diameter, :height; color = :species) *
+## data(trees) * mapping(:diameter, :height; color = binned(:species)) *
 ##     (visual(Scatter; alpha = 0.5) + apply(:height => mean; rows = true) * visual(Lines))
 #-
 #
@@ -314,13 +303,13 @@ end
 # each month. Because it returns one value for each row, `r` keeps every row, with its month.
 #
 #-
-@plot data(filter(row -> row.year == 2024, weather)) * mapping(:month, :rainfall; color = :city) begin
+@plot data(filter(row -> row.year == 2024, weather)) * mapping(:month, :rainfall; color = binned(:city)) begin
     r = cumsum(:rainfall)
     r * visual(ScatterLines)
 end
 
 ## Without @plot:
-## data(filter(row -> row.year == 2024, weather)) * mapping(:month, :rainfall; color = :city) *
+## data(filter(row -> row.year == 2024, weather)) * mapping(:month, :rainfall; color = binned(:city)) *
 ##     apply(:rainfall => cumsum) * visual(ScatterLines)
 #-
 #
@@ -336,7 +325,7 @@ hottest(rows) = argmax(row -> row.temperature, rows)
 
 oslo_rome = filter(row -> row.year == 2024 && row.city != "Lima", weather)
 
-@plot data(oslo_rome) * mapping(:month, :temperature; color = :city) begin
+@plot data(oslo_rome) * mapping(:month, :temperature; color = binned(:city)) begin
     visual(Lines)
     p = apply(hottest)
     p * visual(Scatter)
@@ -344,7 +333,7 @@ oslo_rome = filter(row -> row.year == 2024 && row.city != "Lima", weather)
 end
 
 ## Without @plot:
-## data(oslo_rome) * mapping(:month, :temperature; color = :city) *
+## data(oslo_rome) * mapping(:month, :temperature; color = binned(:city)) *
 ##     (visual(Lines) +
 ##      apply(hottest) * (visual(Scatter) + mapping(text = :city) * visual(Makie.Text; align = (:left, :bottom))))
 #-
@@ -357,7 +346,7 @@ end
 #-
 darker(c) = RGBAf(0.6c.r, 0.6c.g, 0.6c.b, c.alpha)
 
-data(trees) * mapping(:diameter, :height; color = :species, strokecolor = pixels(:color => darker)) *
+data(trees) * mapping(:diameter, :height; color = binned(:species), strokecolor = pixels(:color => darker)) *
     visual(Scatter; markersize = 12, strokewidth = 2)
 #-
 #
@@ -366,7 +355,7 @@ data(trees) * mapping(:diameter, :height; color = :species, strokecolor = pixels
 # Multiplying a plot by a Makie `Theme` sets its appearance.
 #
 #-
-data(trees) * mapping(:diameter, :height; color = :species) * visual(Scatter) *
+data(trees) * mapping(:diameter, :height; color = binned(:species)) * visual(Scatter) *
     Theme(fontsize = 18, Axis = (; xgridvisible = false, ygridvisible = false))
 #-
 #
@@ -699,7 +688,7 @@ colours = cgrad([colorant"#2563eb", colorant"#1e3a8a", night, colorant"#7f1d1d",
 
 electric = @plot mapping() begin
     data(grid) * mapping(:x, :y, :potential) * visual(Contourf; levels = 24, colormap = colours)
-    data(fieldlines) * mapping(:x, :y; group = :line => nonnumeric) * visual(Lines; color = (:white, 0.55), linewidth = 1)
+    data(fieldlines) * mapping(:x, :y; group = :line) * visual(Lines; color = (:white, 0.55), linewidth = 1)
     data(middles) * mapping(:x, :y, :angle) *
         visual((x, y, angle) -> T(x, y) * R(angle) * Style(color = :white, arrowsize = 8) * ArrowMark((-6px, 0), (6px, 0)))
     T(-1.2, 0) * charge(colorant"#ef4444", +1)
@@ -835,7 +824,7 @@ end
 
 pattern = [(angle = θ, gain = gain(θ, n), antennas = n) for n in (2, 4, 8) for θ in range(0, 2π; length = 721)]
 
-beams = @plot data(pattern) * mapping(:angle, :gain; color = :antennas => nonnumeric => "Antennas") begin
+beams = @plot data(pattern) * mapping(:angle, :gain; color = binned(:antennas) => "Antennas") begin
     visual(Lines; linewidth = 1.6)
     coord(PolarAxis; rlimits = (-40, 0), radius_at_origin = -40)
     scales(color = (; palette = ["#63e6be", "#4dabf7", "#f783ac"]))

@@ -1223,6 +1223,7 @@ end
 
 # The title of a value of `mapping`: the title after `=>`, as in `:I => "V > 0"` and
 # `:I => abs => "V < 0"`, or the column's name.
+title(value::Binned) = title(value.selector)
 title(value) = !(value isa Pair) ? string(column(value)) : last(value) isa AbstractString ? last(value) :
     last(value) isa Pair && last(last(value)) isa AbstractString ? last(last(value)) : string(column(value))
 

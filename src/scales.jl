@@ -123,16 +123,17 @@ apply_palette(::Automatic, uv) = eachindex(uv)
 apply_palette(f::Function, uv) = f(uv)
 apply_palette(fc::FromContinuous, uv) = cgrad(Makie.to_colormap(fc.continuous), length(uv); categorical = true)
 function apply_palette(fc::FromContinuous, uv::AbstractVector{<:Bin})
-    @assert issorted(uv, by = x -> x.range[1])
+    all(isrange, uv) || return cgrad(Makie.to_colormap(fc.continuous), length(uv); categorical = true)
+    @assert issorted(uv, by = x -> x.low)
     cmap = Makie.to_colormap(fc.continuous)
     if fc.relative
         # Bins may carry units (since `Bin` became parametric); strip before mixing into
         # `interpolated_getindex` which only accepts plain floats.
-        lo = to_unitless_numerical(uv[1].range[2])
-        hi = to_unitless_numerical(uv[end].range[1])
+        lo = to_unitless_numerical(uv[1].high)
+        hi = to_unitless_numerical(uv[end].low)
         width = hi - lo
         fractions = map(uv[2:(end - 1)]) do bin
-            midpoint = (to_unitless_numerical(bin.range[1]) + to_unitless_numerical(bin.range[2])) / 2
+            midpoint = (to_unitless_numerical(bin.low) + to_unitless_numerical(bin.high)) / 2
             return (midpoint - lo) / width
         end
 
@@ -230,11 +231,11 @@ struct Clipped{C}
 end
 
 function apply_palette(c::Clipped, uv::AbstractVector{<:Bin})
-    @assert issorted(uv, by = x -> x.range[1])
+    @assert issorted(uv, by = x -> x.low)
 
-    lowclip = c.low !== nothing && !isfinite(uv[1].range[1])
+    lowclip = c.low !== nothing && !isfinite(uv[1].low)
     inner_start = lowclip ? 2 : 1
-    highclip = c.high !== nothing && !isfinite(uv[end].range[2])
+    highclip = c.high !== nothing && !isfinite(uv[end].high)
     inner_end = highclip ? length(uv) - 1 : length(uv)
 
     colors = apply_palette(c.palette, @view uv[inner_start:inner_end])

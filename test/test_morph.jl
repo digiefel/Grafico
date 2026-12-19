@@ -111,7 +111,7 @@ end
 
 @testset "Turned text and legends move between two charts" begin
     rows(y) = (x = [1., 2.], y = y, label = ["a", "b"], kind = ["p", "q"])
-    chart(y, angle) = data(rows(y)) * mapping(:x, :y; text = :label, color = :kind) * visual(Makie.Text; rotation = angle)
+    chart(y, angle) = data(rows(y)) * mapping(:x, :y; text = :label, color = binned(:kind)) * visual(Makie.Text; rotation = angle)
     view = Observable{Any}(chart([1., 2.], 0))
     fig = figure(view)
     plan = Grafico.plan(to(view => chart([3., 4.], π / 2); duration = 2, ease = identity))

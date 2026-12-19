@@ -13,7 +13,7 @@ function _plots(fig, T)
 end
 
 @testset "apply gives a new table, shaped by what its function returns" begin
-    plot = @plot data(_trees) * mapping(:diameter, :height; color = :species) begin
+    plot = @plot data(_trees) * mapping(:diameter, :height; color = binned(:species)) begin
         m = apply(:height => mean)
         r = apply(:height => (h -> h .- mean(h)) => :offset)
         t = apply(:height => (h -> (; low = minimum(h), heights = h)))
@@ -30,10 +30,10 @@ end
     ## A named tuple gives its own columns, and a single value repeats on each row.
     @test found.t.low == [10, 10, 10, 20, 20]
     ## A result keeps the roles of the columns it has.
-    @test getfield(found.m, :named) == [:color => :species]
+    @test getfield(found.m, :named) == [:color => binned(:species)]
     @test getfield(found.m, :positional) == []
     @test getfield(found.r, :positional) == [:diameter, :height]
-    @test_throws Exception results(@plot data(_trees) * mapping(:diameter, :height; color = :species) begin
+    @test_throws Exception results(@plot data(_trees) * mapping(:diameter, :height; color = binned(:species)) begin
         bad = apply(:height => (h -> [1.0]))
     end)
 end
@@ -52,7 +52,7 @@ end
 end
 
 @testset "scaled(:y) computes on the axis, and the result goes back to the data" begin
-    plot = @plot data(_trees) * mapping(:species, :height; color = :species) begin
+    plot = @plot data(_trees) * mapping(binned(:species), :height; color = binned(:species)) begin
         g = apply(scaled(:y) => mean)
         coord(y = (; scale = log10))
     end
@@ -60,7 +60,7 @@ end
 end
 
 @testset "A line reads the value of each row's group in a result" begin
-    plot = @plot data(_trees) * mapping(:diameter, :height; marker = :species) begin
+    plot = @plot data(_trees) * mapping(:diameter, :height; marker = binned(:species)) begin
         m = mean(:height)
         mapping(color = m.height => "mean") * visual(Scatter)
     end
@@ -80,7 +80,7 @@ end
 
 @testset "A role in pixels reads another role as it is drawn" begin
     darker(c) = RGBAf(0.5c.r, 0.5c.g, 0.5c.b, c.alpha)
-    fig = figure(data(_trees) * mapping(:diameter, :height; color = :species,
+    fig = figure(data(_trees) * mapping(:diameter, :height; color = binned(:species),
         strokecolor = pixels(:color => darker)) * visual(Scatter))
     for points in _plots(fig, Scatter)
         fill = Makie.to_color(points.color[])
@@ -94,7 +94,7 @@ end
 end
 
 @testset "Smooth draws a curve for each group" begin
-    fig = figure(data(_trees) * mapping(:diameter, :height; color = :species) * visual(Smooth; span = 1.0, degree = 1))
+    fig = figure(data(_trees) * mapping(:diameter, :height; color = binned(:species)) * visual(Smooth; span = 1.0, degree = 1))
     @test length(_plots(fig, Smooth)) == 2
 end
 
@@ -108,7 +108,7 @@ end
 
 @testset "In @plot, dotted operators on columns compute a value for each row" begin
     rows = (count = [2, 3], total = [4, 12], answer = ["yes", "no"])
-    plot = @plot data(rows) * mapping(:answer, :count ./ :total) begin
+    plot = @plot data(rows) * mapping(binned(:answer), :count ./ :total) begin
         visual(BarPlot)
     end
     fig = figure(plot)
@@ -120,7 +120,7 @@ end
     rows = (x = [1.0, 2.0, 3.0, 4.0], y = [1.0, 3.0, 10.0, 20.0], g = ["a", "a", "b", "b"])
     average(v) = sum(v) / length(v)
     double(v) = 2v
-    plot = @plot data(rows) * mapping(:x; color = :g) begin
+    plot = @plot data(rows) * mapping(:x; color = binned(:g)) begin
         mapping(y = double.(:y)) * visual(Scatter)
         mapping(y = average(:y)) * visual(Lines)
     end
@@ -146,7 +146,7 @@ end
 @testset "A value of a result that is not an array repeats on each row" begin
     rows = [(g = "a", v = 1.0), (g = "a", v = 2.0), (g = "b", v = 3.0)]
     shape(v) = (; piece = [Makie.Polygon(Point2f[(0, 0), (1, 0), (1, sum(v))])])
-    plot = @plot data(rows) * mapping(color = :g) begin
+    plot = @plot data(rows) * mapping(color = binned(:g)) begin
         r = shape(:v)
         mapping(r.piece) * visual(Poly)
     end
@@ -156,16 +156,16 @@ end
 
 @testset "apply(f) passes the group as the kind of table given to data" begin
     tallest(rows) = argmax(row -> row.height, rows)
-    result = results(@plot data(_trees) * mapping(:diameter, :height; color = :species) begin
+    result = results(@plot data(_trees) * mapping(:diameter, :height; color = binned(:species)) begin
         t = apply(tallest)
         t * visual(Scatter)
     end)[:t]
     @test length(result.height) == 2
     kinds = unique(row.species for row in _trees)
     share(rows) = [(species = s, share = count(r -> r.species == s, rows) / length(rows)) for s in kinds]
-    shares = results(@plot data(_trees) * mapping(:species) begin
+    shares = results(@plot data(_trees) begin
         s = apply(share)
-        s * mapping(:share) * visual(BarPlot)
+        s * mapping(binned(:species), :share) * visual(BarPlot)
     end)[:s]
     @test sum(shares.share) ≈ 1
 end
@@ -182,7 +182,7 @@ end
     @test_throws ErrorException placed(mapping(:a, :b) * visual(Makie.Text; x = 1))
     @test_throws ErrorException placed(mapping(x = :a) * visual(Scatter))
     rows = (answer = ["yes", "maybe"],)
-    plot = @plot data(rows) * mapping(:answer, length.(:answer) => :size) begin
+    plot = @plot data(rows) * mapping(binned(:answer), length.(:answer) => :size) begin
         visual(Scatter)
     end
     fig = figure(plot)
@@ -191,20 +191,21 @@ end
 end
 
 @testset "A drawn line that calls a function on columns computes, as a named one does" begin
-    fig = figure(@plot data(_trees) * mapping(:diameter; color = :species) begin
+    fig = figure(@plot data(_trees) * mapping(:diameter; color = binned(:species)) begin
         mean(:diameter) * visual(VLines)
     end)
     @test sum(p -> length(p[1][]), _plots(fig, VLines)) == 2
 end
 
 @testset "Without @plot, apply steps chain and a result draws in the columns it names" begin
-    counted = data(_trees) * mapping(:species; group = :species) *
-        apply(:species => length => :count) * apply(:count => (n -> n ./ sum(n)) => :share) *
-        mapping(:share) * visual(BarPlot)
+    ## A binned position splits the rows of an apply, so the bars map a column that the apply makes.
+    counted = data(_trees) * mapping(group = :species) *
+        apply(:species => (s -> (; kind = first(s), count = length(s)))) * apply([:kind, :count] => ((k, n) -> (; name = k, share = n ./ sum(n)))) *
+        mapping(binned(:name), :share) * visual(BarPlot)
     @test sum(last.(only(_plots(figure(counted), BarPlot))[1][])) ≈ 1
-    fitted = data(_trees) * mapping(:diameter, :height; color = :species) *
+    fitted = data(_trees) * mapping(:diameter, :height; color = binned(:species)) *
         apply([:diameter, :height] => ((d, h) -> (; diameter = d, height = sum(h) / sum(d) .* d))) * visual(Lines)
     @test length(_plots(figure(fitted), Lines)) == 2
-    removed = data(_trees) * mapping(:diameter, :height; color = :species) * mapping(color = nothing) * visual(Scatter)
+    removed = data(_trees) * mapping(:diameter, :height; color = binned(:species)) * mapping(color = nothing) * visual(Scatter)
     @test length(_plots(figure(removed), Scatter)) == 1
 end

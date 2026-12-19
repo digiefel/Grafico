@@ -183,7 +183,7 @@ function entry_text(entry::LegendEntry, rows::LegendRows, index::Int)::String
     shown = [role => value for (role, value) in rows.roles if column(value) === name]
     value_in(row) = isempty(shown) ? table[name][row] : category(last(first(shown)), table[name][row])
     entry_rows = filter(eachindex(table[name])) do row
-        all(((role, value),) -> !haskey(entry.values, role) || category(value, table[column(value)][row]) == entry.values[role],
+        all(((role, value),) -> !haskey(entry.values, role) || unwrap_isequal(category(value, table[column(value)][row]), entry.values[role]),
             rows.roles)
     end
     found = unique(value_in.(entry_rows))
@@ -200,7 +200,7 @@ function entry_values(result::Result, entry::LegendEntry)::NamedTuple
     table = getfield(result, :table)
     rows = filter(1:length(result)) do row
         all(getfield(result, :named)) do (role, value)
-            !haskey(entry.values, role) || category(value, table[column(value)][row]) == entry.values[role]
+            !haskey(entry.values, role) || unwrap_isequal(category(value, table[column(value)][row]), entry.values[role])
         end
     end
     isempty(rows) && error("The legend entry $(describe(entry)) matches no row of a result")

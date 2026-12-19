@@ -224,7 +224,7 @@ end
 
 @testset "Bars coloured by their own categories have a legend" begin
     rows = [(chip = c, I = v) for c in ("A", "B") for v in (1.0, 2.0)]
-    fig = figure(data(rows) * mapping(:chip, :I; color = :chip) * apply(:I => sum) * visual(BarPlot))
+    fig = figure(data(rows) * mapping(binned(:chip), :I; color = binned(:chip)) * apply(:I => sum) * visual(BarPlot))
     legend = only(filter(block -> block isa Legend, fig.content))
     @test length(only(legend.entrygroups[])[2]) == 2
 end
@@ -244,7 +244,7 @@ end
 
 @testset "Marks with units drawn per row have a legend" begin
     rows = (x = [1.0, 2.0], y = [1.0, 2.0], group = ["a", "b"])
-    fig = figure(data(rows) * mapping(:x, :y; color = :group) * visual((x, y) -> T(x, y) * ArrowMark((0, 0), (20px, 0))))
+    fig = figure(data(rows) * mapping(:x, :y; color = binned(:group)) * visual((x, y) -> T(x, y) * ArrowMark((0, 0), (20px, 0))))
     legend = only(filter(block -> block isa Legend, fig.content))
     @test length(only(legend.entrygroups[])[2]) == 2
 end
@@ -332,10 +332,11 @@ include("test_plotmarks.jl")
 include("test_annotations.jl")
 include("test_apply.jl")
 include("test_arguments.jl")
+include("test_bins.jl")
 
 @testset "A plot takes its items from data(items) and displays as its figure" begin
     items = (plant = ["basil", "mint"], data = (day = [[0, 7], [0, 7]], height = [[2.0, 5.5], [3.0, 7.0]]))
-    growth = @plot mapping(:data.day, :data.height; color = :plant) begin
+    growth = @plot mapping(:data.day, :data.height; color = binned(:plant)) begin
         visual(Scatter)
         visual(Lines)
     end

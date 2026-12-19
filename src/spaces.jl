@@ -74,11 +74,12 @@ function drawn_values(channel::Symbol, value, named)
 end
 
 # The elements that a plot type makes from its rows, as a table, and the plot type that draws them:
-# for `Hist`, its bars, with `x` at the middle of each bar, `y` its height and `width` its width.
+# for `Hist`, its bars, with `x` the bin of each bar, `y` its height and `width` its width.
 function elements(::Type{<:Makie.Hist}, values::AbstractVector, attributes::Dict{Symbol,Any})
     p = Makie.plot!(Makie.Scene(), Makie.Hist((values,), attributes))
     points = p.points[]
-    return (; x = first.(points), y = last.(points), width = p.widths[]), Makie.BarPlot
+    bins = [Bin(Float64(x), Float64(x - w / 2), Float64(x + w / 2)) for (x, w) in zip(first.(points), p.widths[])]
+    return (; x = bins, y = last.(points), width = p.widths[]), Makie.BarPlot
 end
 elements(P, _, _) = error("scaled(...) in a named role reads the elements of the plot type, and Grafico does not know those of $P")
 

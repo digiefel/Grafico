@@ -171,7 +171,8 @@ function place_arguments(layer::Layer)
     ## An `apply` computes on the positions of the rows, x, y and z; the visual after it draws the
     ## result, whose arguments are placed when it is drawn.
     computes = any(step -> step isa Apply, steps(layer.transformation))
-    plottype = computes ? nothing : drawn_plottype(layer)
+    computes && return _positions_placed(layer)
+    plottype = drawn_plottype(layer)
     forms = plottype === nothing ? POINT_SIGNATURES : signatures(plottype)
     visuals = computes ? Visual[] : filter(step -> step isa Visual, steps(layer.transformation))
     fixed = foldl(merge, (v.fixed for v in visuals); init = NamedArguments())
@@ -227,10 +228,26 @@ function place_arguments(layer::Layer)
     return _placed(layer, plottype, positional, rest, plottype === nothing ? (;) : form_attributes(plottype, form_chosen))
 end
 
+# The layer with x, y and z by name in the first three places, for an `apply` to compute on. A
+# place that nothing fills stays empty, `nothing`.
+function _positions_placed(layer::Layer)
+    any(in((:x, :y, :z)), keys(layer.named)) || return layer
+    positional = Any[layer.positional...]
+    for (place, name) in enumerate((:x, :y, :z))
+        haskey(layer.named, name) || continue
+        if place <= length(positional) && positional[place] !== nothing
+            layer.inherited || error("`mapping` gives $name both by place and by name. Give it in one of them.")
+        end
+        append!(positional, fill(nothing, max(0, place - length(positional))))
+        positional[place] = layer.named[name]
+    end
+    named = filterkeys(!in((:x, :y, :z)), layer.named)
+    return Layer(layer.transformation, layer.data, positional, named, false)
+end
+
 # The layer with `positional` and `named`, its visuals without fixed arguments, and the attributes
 # that its form implies, unless a visual sets them.
 function _placed(layer::Layer, plottype, positional, named, implied::NamedTuple)
-    any(step -> step isa Apply, steps(layer.transformation)) && return Layer(layer.transformation, layer.data, positional, named, false)
     unfixed(step) = step isa Visual ? Visual(step; arguments = Any[], fixed = NamedArguments()) : step
     found = map(unfixed, steps(layer.transformation))
     set = Set(k for step in found if step isa Visual for k in keys(step.attributes))
@@ -344,7 +361,10 @@ _default_categorical_palette(::Type{StackChannel}) = Makie.automatic
 _default_categorical_palette(::Type{ViolinSideChannel}) = [:left, :right]
 _default_categorical_palette(::Type{LineWidthChannel}) = Makie.automatic
 
+# Bins of ranges of numbers take colours from the colormap, in order; other categories take the
+# colours of the palette.
 function _default_categorical_colors(categories::AbstractVector{<:Bin})
+    all(isrange, categories) || return Cycler(to_value(Makie.current_default_theme()[:palette][:color])).(categories)
     cmap = to_value(Makie.current_default_theme()[:colormap])
     return apply_palette(from_continuous(cmap), categories)
 end
@@ -518,7 +538,7 @@ function continuousscales(processedlayer::ProcessedLayer, scale_props)
     continuousscales = similar(keys(continuous), ContinuousScale)
     map!(continuousscales, keys(continuous), continuous) do key, val
         if hardcoded_mapping(key) !== nothing
-            error("The `$key` mapping was used with continuous data but can only be used with categorical data. Consider using the `=> nonnumeric` modifier to turn numerical data into categorical.")
+            error("The `$key` mapping was used with continuous data but can only be used with categorical data. Put the values into bins with `binned(:column)`.")
         end
         channel = mapped_channels[key]
         scale_id = get(processedlayer.scale_mapping, key, nothing)

@@ -85,7 +85,7 @@ function continuous_colorbar(colorscale::ContinuousScale)
 end
 
 function is_binned(scale::CategoricalScale)
-    return all(x -> x isa Bin, datavalues(scale))
+    return all(x -> x isa Bin && isrange(x), datavalues(scale))
 end
 
 function categorical_colorbar(scale::CategoricalScale)
@@ -94,24 +94,24 @@ function categorical_colorbar(scale::CategoricalScale)
     label = getlabel(scale)
 
     if is_binned(scale)
-        bins = sort(dv, by = x -> x.range[2])
+        bins = sort(dv, by = x -> x.high)
         colors = RGBAf[]
-        values = eltype(bins[1].range)[]
+        values = typeof(bins[1].low)[]
         for i in eachindex(bins)
             bin = bins[i]
             if i == 1
-                push!(values, bin.range...)
+                push!(values, bin.low, bin.high)
                 push!(colors, pv[i])
             else
                 prev_bin = bins[i - 1]
                 # if bins don't touch, we have to insert transparent gaps in between
-                if prev_bin.range[2] > bin.range[1]
-                    error("Overlapping bins in categorical colorscale: $(prev_bin.range) and $(bin.range).")
-                elseif prev_bin.range[2] < bin.range[1]
-                    push!(values, bin.range[1])
+                if prev_bin.high > bin.low
+                    error("Overlapping bins in categorical colorscale: $(prev_bin) and $(bin).")
+                elseif prev_bin.high < bin.low
+                    push!(values, bin.low)
                     push!(colors, RGBAf(0, 0, 0, 0))
                 end
-                push!(values, bin.range[2])
+                push!(values, bin.high)
                 push!(colors, pv[i])
             end
         end
