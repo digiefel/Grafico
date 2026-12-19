@@ -1,7 +1,7 @@
 # Automatic aesthetic mapping from Makie plot types and their attributes.
 
 using Dictionaries: dictionary
-using Makie: Makie, ABLines, Annotation, Arrows2D, Band, BarPlot, BoxPlot, Contour, CrossBar, Density, ECDFPlot, Errorbars, Heatmap, Hist, HLines, HSpan, Plot, RainClouds, Rangebars, Surface, Violin, VLines, VSpan
+using Makie: Makie, ABLines, Annotation, Arrows2D, Band, BarPlot, BoxPlot, Contour, Contourf, CrossBar, Density, ECDFPlot, Errorbars, Heatmap, Hist, HLines, HSpan, Plot, RainClouds, Rangebars, Surface, Violin, VLines, VSpan
 
 function mandatory_attributes(T::Type{<:Plot})
     attrs = Makie.attribute_names(T)
@@ -152,7 +152,7 @@ positional_aesthetics(::Type{Errorbars}, ::Normal, ::Normal, ::Normal, ::Normal)
     4 => (:direction => dictionary([:x => AesDeltaX, :y => AesDeltaY])),
 ]
 
-positional_aesthetics(::Type{Contour}, ::Normal, ::Normal, ::Normal) = [1 => AesX, 2 => AesY, 3 => AesContourColor]
+positional_aesthetics(::Type{<:Union{Contour, Contourf}}, ::Normal, ::Normal, ::Normal) = [1 => AesX, 2 => AesY, 3 => AesContourColor]
 positional_aesthetics(::Type{Arrows2D}, ::Normal, ::Normal, ::Normal, ::Normal) = [1 => AesX, 2 => AesY, 3 => AesDeltaX, 4 => AesDeltaY]
 positional_aesthetics(::Type{Band}, ::Normal, ::Normal, ::Normal) = [
     1 => (:direction => dictionary([:x => AesX, :y => AesY])),
