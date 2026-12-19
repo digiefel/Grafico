@@ -521,21 +521,26 @@ function (mt::MarkTransformation)(input::ProcessedLayer)
             primary_group[k] = v[idx:idx]
         end
         npoints = length(first(pos_group))
-        combined = CompositeMark(PrimitiveMark[])
+        ## Each primitive with the row that drew it, so the row's named roles, such as a colour, reach it.
+        drawn = Tuple{PrimitiveMark,Int}[]
         for row in 1:npoints
-            args = [col[row] for col in pos_group]
-            kwargs = NamedTuple(k => (col isa AbstractVector ? col[row] : col) for (k, col) in pairs(named_group))
-            m = isempty(kwargs) ? mt.f(args...) : mt.f(args...; kwargs...)
-            m isa AbstractMark && push!(combined.marks, m)
+            m = mt.f((col[row] for col in pos_group)...)
+            m isa AbstractMark && append!(drawn, ((p, row) for p in primitives(m)))
         end
-        for p in primitives(combined)
+        ## The named roles of `row` for a primitive of `count` points, except those its style sets.
+        function roles(p, row, count)
+            kept = [k => [fill(col isa AbstractVector ? col[row] : col, count)]
+                    for (k, col) in pairs(named_group) if !haskey(p.transform.style, k)]
+            return dictionary(Pair{Symbol,Any}[kept...])
+        end
+        for (p, row) in drawn
             if _placed(p)
                 push!(out_layers, ProcessedLayer(
                     input;
                     plottype=PlacedMark,
                     positional=Any[[[verbatim(p)]]],
                     primary=primary_group,
-                    named=dictionary(Pair{Symbol,Any}[]),
+                    named=roles(p, row, 1),
                     attributes=input.attributes,
                 ))
                 continue
@@ -547,7 +552,7 @@ function (mt::MarkTransformation)(input::ProcessedLayer)
                     plottype=Poly,
                     positional=Any[[[Polygon(pts)]]],
                     primary=primary_group,
-                    named=dictionary(Pair{Symbol,Any}[]),
+                    named=roles(p, row, 1),
                     attributes=merge(input.attributes, dictionary(pairs(p.transform.style))),
                 ))
             elseif p.kind === :lines
@@ -556,7 +561,7 @@ function (mt::MarkTransformation)(input::ProcessedLayer)
                     plottype=Lines,
                     positional=Any[[Float64[pt[1] for pt in pts]], [Float64[pt[2] for pt in pts]]],
                     primary=primary_group,
-                    named=dictionary(Pair{Symbol,Any}[]),
+                    named=roles(p, row, length(pts)),
                     attributes=merge(input.attributes, dictionary(pairs(p.transform.style))),
                 ))
             elseif p.kind === :text
@@ -566,7 +571,7 @@ function (mt::MarkTransformation)(input::ProcessedLayer)
                     plottype=Makie.Text,
                     positional=Any[[Float64[pts[1][1]]], [Float64[pts[1][2]]]],
                     primary=primary_group,
-                    named=dictionary(Pair{Symbol,Any}[]),
+                    named=roles(p, row, 1),
                     attributes=merge(input.attributes, dictionary([:text => p.text, :rotation => θ, pairs(p.transform.style)...])),
                 ))
             end
@@ -579,7 +584,8 @@ end
     visual(f)
 
 Draw each row as the mark that `f` returns, such as
-`visual((x, y) -> T(x, y) * CircleMark(r=0.2))`. `f` takes the positional mappings of the row, and
-its named mappings as keywords.
+`visual((x, y) -> T(x, y) * CircleMark(r=0.2))`. `f` takes the positional mappings of the row. The
+named mappings of the row, such as `color = :strength`, go through their scales to each part of its
+mark, as they do for a plot type, except a part whose `Style` sets that attribute itself.
 """
 visual(f::Function) = transformation(MarkTransformation(f))
