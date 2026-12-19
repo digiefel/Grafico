@@ -13,7 +13,7 @@ end
 """
     colorbar!(figpos, grid; kwargs...)::Vector{Colorbar}
 
-Compute zero or more colorbars for `grid` (which should be the output of [`draw!`](@ref)) and draw them in a
+Compute zero or more colorbars for `grid` (which should be the output of `Grafico.draw!`) and draw them in a
 nested `GridLayout` in position `figpos`. One colorbar will be drawn for each applicable scale.
 Attributes allowed in `kwargs` are the same as `MakieLayout.Colorbar`.
 

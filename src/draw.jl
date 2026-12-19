@@ -65,7 +65,7 @@ The output can be customized by passing named tuples or dictionaries with settin
 Legend and colorbar are drawn automatically unless `show = false` is passed to the keyword
 arguments of either `legend` or `colorbar`.
 
-For finer control, use [`draw!`](@ref),
+For finer control, use `Grafico.draw!`,
 [`legend!`](@ref), and [`colorbar!`](@ref) independently.
 
 ## Figure options
@@ -375,7 +375,7 @@ f
 df[] = random_frame()
 ```
 
-See also [`draw`](@ref), [`draw!`](@ref).
+See also [`draw`](@ref), `Grafico.draw!`.
 """
 function draw_to_spec(spec, scales = scales(); facet = (;), axis = (;))
     agrid = compute_axes_grid(spec, scales; axis)

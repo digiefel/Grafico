@@ -380,6 +380,7 @@ data(trees) * mapping(:diameter, :height; color = :species) * visual(Scatter) *
 blank = (; xgridvisible = false, ygridvisible = false, xticksvisible = false, yticksvisible = false,
     xticklabelsvisible = false, yticklabelsvisible = false, xlabelvisible = false, ylabelvisible = false,
     leftspinevisible = false, rightspinevisible = false, topspinevisible = false, bottomspinevisible = false)
+nothing #hide
 #-
 #
 # ## Art: a Mondrian
