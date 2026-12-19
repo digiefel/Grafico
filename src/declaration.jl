@@ -305,8 +305,57 @@ function column_formula(value)
     return :($source => (($(arguments...),) -> $(replaced(value, arguments))) => $(string(replaced(value, found))))
 end
 
-# The mapped values of each `mapping(...)` in `expression`, with `column_formula` applied.
+# A dotted call on columns, such as `bin.(:diameter)` or `:count ./ :total`, as the call without the
+# dot, or `nothing` for any other value.
+function undotted(value)
+    Meta.isexpr(value, :., 2) && Meta.isexpr(value.args[2], :tuple) && return Expr(:call, value.args[1], value.args[2].args...)
+    Meta.isexpr(value, :call) && value.args[1] isa Symbol && startswith(String(value.args[1]), ".") &&
+        Base.isoperator(Symbol(String(value.args[1])[2:end])) && return Expr(:call, Symbol(String(value.args[1])[2:end]), value.args[2:end]...)
+    return nothing
+end
+
+# The mapped values of each `mapping(...)` in `expression`. A dotted call on columns, such as
+# `bin.(:diameter)`, computes a value for each row. A call without the dot, such as
+# `length(:answer)`, gets the whole columns of each group, as `apply` does.
 function column_formulas(expression)
+    expression isa Expr || return expression
+    if Meta.isexpr(expression, :call) && expression.args[1] === :mapping
+        computations = Expr[]
+        function per_group(value, title)
+            parts = sugar_parts(value)
+            (parts === nothing || parts[2] in names(@__MODULE__)) && return nothing
+            source, f = parts
+            name = title isa QuoteNode ? title : QuoteNode(Symbol(replace(string(value), ":" => "")))
+            push!(computations, :($source => $f => $name))
+            return title isa QuoteNode ? name : title === nothing ? name : :($name => $title)
+        end
+        function mapped(value)
+            if Meta.isexpr(value, :call) && value.args[1] === :(=>)
+                found = per_group(value.args[2], length(value.args) == 3 ? value.args[3] : nothing)
+                found === nothing || return found
+                plain = undotted(value.args[2])
+                if plain !== nothing
+                    formula = column_formula(plain)
+                    return Expr(:call, :(=>), formula.args[2], Expr(:call, :(=>), formula.args[3].args[2], value.args[3]))
+                end
+                return Expr(:call, :(=>), mapped(value.args[2]), value.args[3:end]...)
+            end
+            Meta.isexpr(value, :vect) && return Expr(:vect, map(mapped, value.args)...)
+            plain = undotted(value)
+            plain === nothing || return column_formula(plain)
+            found = per_group(value, nothing)
+            return found === nothing ? value : found
+        end
+        argument(a) = Meta.isexpr(a, :kw) ? Expr(:kw, a.args[1], mapped(a.args[2])) :
+            Meta.isexpr(a, :parameters) ? Expr(:parameters, map(argument, a.args)...) : mapped(a)
+        rewritten = Expr(:call, :mapping, map(argument, expression.args[2:end])...)
+        isempty(computations) && return rewritten
+        return :($rewritten * $(GlobalRef(@__MODULE__, :apply))($(computations...); rows = true))
+    end
+    return Expr(expression.head, map(column_formulas, expression.args)...)
+end
+
+function column_formulas_old(expression)
     expression isa Expr || return expression
     if Meta.isexpr(expression, :call) && expression.args[1] === :mapping
         ## A title after a formula, as in `length(:answer) => :count`, replaces the formula's own title.

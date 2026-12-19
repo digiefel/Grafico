@@ -194,8 +194,12 @@ splits the rows: the result draws as a layer with them, as `c * visual(VLines)`.
 """
 struct Apply
     computations::Vector{Any}
+    ## Whether a single value repeats on each row of its group when the layer maps a column that
+    ## varies within the group, as `mapping(:diameter, mean(:height))` does in `@plot`.
+    rows::Bool
 end
-apply(computations...) = Apply(collect(Any, computations))
+Apply(computations) = Apply(computations, false)
+apply(computations...; rows::Bool = false) = Apply(collect(Any, computations), rows)
 
 Base.show(io::IO, a::Apply) = (print(io, "apply("); join(io, (sprint(code_of_computation, c) for c in a.computations), ", "); print(io, ")"))
 code_of_computation(io, c::Pair) = (code_of_computation(io, first(c)); print(io, " => "); code_of_computation(io, last(c)))
@@ -249,8 +253,8 @@ own_columns(_) = nothing
 
 # The table of one group: the values the computations of `step` give for the rows `rows` of
 # `columns`, with the group's `key` columns.
-function group_table(step::Apply, columns, rows::Vector{Int}, key::NamedTuple, positional, named, axes, form)::NamedTuple
-    per_row = false
+function group_table(step::Apply, columns, rows::Vector{Int}, key::NamedTuple, positional, named, axes, form, repeat::Bool = false)::NamedTuple
+    per_row = repeat
     computed = map(step.computations) do computation
         source, f, name = parts(computation)
         args, back, default = arguments(source, columns, rows, positional, named, axes, form)
@@ -289,7 +293,10 @@ function Result(step::Apply, columns::NamedTuple, positional::Vector, named::Vec
     count = isempty(columns) ? 0 : length(first(columns))
     keys_of(row) = NamedTuple{Tuple(keyed)}(Tuple(category(v, columns[k][row]) for (k, v) in zip(keyed, readers)))
     row_keys = keys_of.(1:count)
-    tables = [group_table(step, columns, rows, row_keys[first(rows)], positional, named, axes, form)
+    ## A single value repeats on each row when the layer maps a column that varies within a group.
+    varies(value) = column(value) isa Symbol && haskey(columns, column(value)) && !(column(value) in keyed)
+    repeat = step.rows && (any(varies, filter(!isnothing, positional)) || any(((r, v),) -> r !== :group && varies(v), named))
+    tables = [group_table(step, columns, rows, row_keys[first(rows)], positional, named, axes, form, repeat)
               for rows in group_rows(row_keys)]
     names = unique(reduce(vcat, [collect(keys(t)) for t in tables]; init = Symbol[]))
     all(t -> Set(keys(t)) == Set(names), tables) || error("apply: each group gives the same columns")
