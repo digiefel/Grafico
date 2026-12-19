@@ -222,7 +222,7 @@ function _axis_spec(axis,plots)
         kw[key] = Makie.to_value(_unobserve(value))
     end
     plot_vec = plots isa Vector{Makie.PlotSpec} ? plots : Makie.PlotSpec[p for p in plots]
-    block = Makie.BlockSpec(axis.type === Axis3 ? :Axis3 : :Axis, kw, plot_vec)
+    block = Makie.BlockSpec(nameof(axis.type), kw, plot_vec)
     for (key, value) in pairs(axis.attributes)
         _hasobs(value) || continue
         block.then(_AxisBinding(key, _axis_obs(value)))

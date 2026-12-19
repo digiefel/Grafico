@@ -5,11 +5,22 @@ import Makie.SpecApi as S
 
 """
     coord([f]; x=(;), y=(;), aspect=nothing)
+    coord(axis; settings...)
 
-Coordinate settings and point transformation for a plot. `x` and `y` accept `scale`,
-`limits`, and `reversed`. Labels belong in `mapping` or `scales`; appearance belongs in a
-Makie `Theme`, as `plot * Theme(...)`. Can be used inside [`@plot`](@ref), or multiplied with a
-plot, as in `plot * coord(...)`.
+The *coordinate system* of a plot: the rule that turns the positions of a row into a place on the
+page. `x` and `y` accept `scale`, `limits`, and `reversed`, and `f` is a function that moves each
+point, such as `coord((x, y) -> (y, x))`.
+
+`axis` is the Makie axis type that draws the plot. `Axis` is the default, and `Axis3` the default
+for three positions. `PolarAxis` reads x as an angle in radians and y as a distance from the
+centre, as in `coord(PolarAxis; direction = -1, theta_0 = π / 2)`, which starts at the top and
+turns clockwise. Each type takes its own settings: `PolarAxis` takes `rlimits`, `thetalimits`,
+`direction`, `theta_0` and `radius_at_origin`, and `Axis3` takes `azimuth`, `elevation`,
+`perspectiveness`, `aspect` and `viewmode`.
+
+Labels belong in `mapping` or `scales`; appearance belongs in a Makie `Theme`, as
+`plot * Theme(...)`, or `Theme(PolarAxis = (; rgridcolor = :grey))` for a polar axis. Can be used
+inside [`@plot`](@ref), or multiplied with a plot, as in `plot * coord(...)`.
 Observable axis settings update the display without repeating analyses. An Observable point
 transformation updates the plotted coordinates after the analyses.
 """
@@ -17,22 +28,32 @@ struct CoordSpec
     step::NamedTuple
 end
 
-function coord(points=nothing; kwargs...)
-    step = points === nothing ? NamedTuple(kwargs) : (; points, kwargs...)
-    _validate_coord(step)
-    return CoordSpec(step)
-end
+coord(points=nothing; kwargs...) = CoordSpec(_coord_step(points; kwargs...))
+coord(axis::Type{<:Makie.Block}; kwargs...) = CoordSpec(_coord_step(axis; kwargs...))
+
+_coord_step(::Nothing = nothing; kwargs...) = _validated_coord(NamedTuple(kwargs))
+_coord_step(points; kwargs...) = _validated_coord((; points, kwargs...))
+_coord_step(axis::Type{<:Makie.Block}; kwargs...) = _validated_coord((; axis, kwargs...))
+_validated_coord(step) = (_validate_coord(step); step)
+
+# The settings that each axis type takes in `coord`, besides `x`, `y` and a function of the points.
+coord_settings(::Type{Makie.Axis}) = (:aspect,)
+coord_settings(::Type{Makie.Axis3}) = (:azimuth, :elevation, :perspectiveness, :aspect, :viewmode)
+coord_settings(::Type{Makie.PolarAxis}) = (:rlimits, :thetalimits, :direction, :theta_0, :radius_at_origin)
+coord_settings(axis::Type) = throw(ArgumentError("coord takes the axis types Axis, Axis3 and PolarAxis, not $axis."))
 
 function _validate_coord(step)
+    allowed = coord_settings(get(step, :axis, Makie.Axis))
     for (key, value) in pairs(step)
+        key in allowed && continue
         if key in (:x, :y)
             for setting in keys(value)
                 setting in (:scale, :limits, :reversed) && continue
                 owner = setting === :label ? "mapping or scales" : "a Theme"
                 throw(ArgumentError("coord does not set $key.$setting; use $owner."))
             end
-        elseif key ∉ (:points, :aspect)
-            throw(ArgumentError("coord accepts point transforms, x/y coordinates, and aspect; use mapping or scales for labels and a Theme for appearance."))
+        elseif key ∉ (:points, :axis)
+            throw(ArgumentError("coord with $(get(step, :axis, Makie.Axis)) accepts a function of the points, x and y, and $(join(allowed, ", ")), not $key; use mapping or scales for labels and a Theme for appearance."))
         end
     end
     nothing

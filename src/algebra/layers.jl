@@ -1,5 +1,5 @@
 using Dictionaries: Dictionary, dictionary, set!
-using Makie: Makie, Axis, Axis3, BarPlot, BoxPlot, CrossBar, Heatmap, HLines, RGBAf, Violin, VLines, automatic, to_value
+using Makie: Makie, Axis, Axis3, PolarAxis, BarPlot, BoxPlot, CrossBar, Heatmap, HLines, RGBAf, Violin, VLines, automatic, to_value
 import Accessors
 
 """
@@ -639,7 +639,21 @@ function compute_axes_grid(d::AbstractDrawable, scales::Scales = scales(); axis 
         end
     end
 
+    foreach(ae -> axis_attributes!(ae.axis.type, ae.axis.attributes), axes_grid)
     return axes_grid
+end
+
+# The axis settings above name the positions x, y and z. A polar axis calls x the angle, theta, and
+# y the distance from the centre, r, and has no axis labels or scales.
+axis_attributes!(::Type, attributes) = attributes
+function axis_attributes!(type::Type{PolarAxis}, attributes)
+    known = keys(Makie.default_attribute_values(type, nothing))
+    renamed = [Symbol(replace(string(key), r"^x" => "theta", r"^y" => "r")) => value for (key, value) in pairs(attributes)]
+    empty!(attributes)
+    for (key, value) in renamed
+        key in known && value !== automatic && set!(attributes, key, value)
+    end
+    return attributes
 end
 
 function categorical_limits_pseudo_entry!(ae::AxisSpecEntries, aes, scale::CategoricalScale)
