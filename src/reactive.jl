@@ -304,6 +304,10 @@ function _compile_plain_plot(plot,args...;kwargs...)
     node
 end
 
+# Whether a new value of a figure's plot sets the figure's theme. A plot between two others in a
+# morph keeps the theme of the figure, so that its axes stay as they were.
+_restyles_figure(value) = true
+
 function _compile_plot(source::Makie.Observable,args...;kwargs...)
     child = _compile_plot(source[],args...;kwargs...)
     node = _CompiledPlot(child.specification[]; declaration = source)
@@ -330,7 +334,7 @@ function _compile_plot(source::Makie.Observable,args...;kwargs...)
         current.specification[] = replacement.specification[]
         _render_compilation!(replacement)
         fig = current.figure.value
-        if fig !== nothing
+        if fig !== nothing && _restyles_figure(value)
             th = value isa Graphic ? value.theme : nothing
             if th !== nothing || (haskey(fig.attributes, :_grafico_themed) && fig.attributes[:_grafico_themed][])
                 leg = value isa Graphic ? value.legend : (;)

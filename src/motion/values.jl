@@ -40,6 +40,15 @@ function _motion_mix(a::Makie.Rect, b::Makie.Rect, u)
     typeof(a)(_motion_mix(a.origin, b.origin, u), _motion_mix(a.widths, b.widths, u))
 end
 
+# A rotation turns along the shorter way between its two ends: the mix of the four numbers of each
+# quaternion, scaled back to length one.
+function _motion_mix(a::Makie.Quaternion, b::Makie.Quaternion, u)
+    x, y = collect(a.data), collect(b.data)
+    sum(x .* y) < 0 && (y = -y)
+    q = (1 - u) .* x .+ u .* y
+    typeof(a)((q ./ sqrt(sum(abs2, q)))...)
+end
+
 function _motion_seconds(value; positive = false, name = "duration")
     value = Float64(value)
     isfinite(value) && (positive ? value > 0 : value >= 0) ||

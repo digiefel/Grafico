@@ -1,6 +1,7 @@
 _chart_compatible(a, b) = isequal(a, b)
 _chart_compatible(a::Number, b::Number) = a isa Bool || b isa Bool ? isequal(a,b) : true
 _chart_compatible(a::Makie.Colorant, b::Makie.Colorant) = true
+_chart_compatible(a::Makie.Quaternion, b::Makie.Quaternion) = true
 _chart_compatible(a::Makie.Rect, b::Makie.Rect) = length(a.origin) == length(b.origin)
 function _chart_compatible(a::Tuple, b::Tuple)
     length(a) == length(b) && all(_chart_compatible(x,y) for (x,y) in zip(a,b))
@@ -14,8 +15,19 @@ _chart_numerical(T) = T <: Union{Number,Makie.Colorant,Makie.Point,Makie.Vec,Mak
 
 function _chart_compatible(a::AbstractArray, b::AbstractArray)
     isequal(a,b) && return true
-    axes(a) == axes(b) && _chart_numerical(eltype(a)) && _chart_numerical(eltype(b))
+    axes(a) == axes(b) || return false
+    _chart_numerical(eltype(a)) && _chart_numerical(eltype(b)) && return true
+    all(_chart_compatible(x,y) for (x,y) in zip(a,b))
 end
+
+# Legend entries hold their settings in `Attributes`, which compare by identity: two legends with the
+# same entries are compatible when their settings have the same values.
+_chart_compatible(a::Makie.LegendEntry, b::Makie.LegendEntry) = isequal(_legend_values(a), _legend_values(b))
+_legend_values(entry::Makie.LegendEntry) = (map(_legend_values, entry.elements), _legend_values(entry.attributes))
+_legend_values(element::Makie.LegendElement) = (typeof(element), _legend_values(element.attributes))
+_legend_values(attributes::Makie.Attributes) =
+    Dict(key => _legend_values(Makie.to_value(value)) for (key, value) in attributes)
+_legend_values(value) = value
 
 function _fade_chart_plot(plot, opacity)
     kwargs = copy(plot.kwargs)
