@@ -13,6 +13,18 @@ function plots_of(fig,T)
     found
 end
 
+@testset "A plot that follows an Observable takes its theme when the figure is built" begin
+    rows = Observable((x = [1., 2.], y = [1., 2.], z = [1., 2.]))
+    plot = @plot data(rows) begin
+        mapping(:x, :y, :z) * visual(Lines)
+        Theme(size = (321, 234), Axis3 = (; azimuth = 0.3))
+    end
+    @test plot isa Observable
+    fig = figure(plot)
+    @test size(fig.scene) == (321, 234)
+    @test only(filter(block -> block isa Axis3, fig.content)).azimuth[] == 0.3
+end
+
 @testset "Observable data and mappings" begin
     rows=Observable((x=[1.,2.,3.],y=[2.,4.,6.],z=[3.,6.,9.]))
     selected=Observable(:y)

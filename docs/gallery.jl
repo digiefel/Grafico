@@ -568,33 +568,37 @@ end
 states = lorenz(30_000)
 speedcolours = cgrad(:plasma)[range(0, 0.85; length = 64)]
 shadow = (; color = (:black, 0.08), linewidth = 0.5)
+nothing #hide
+#-
+#
+# `moment` is the step of time that a frame shows. It is a Makie `Observable`, a value that
+# tells the plots made from it when it changes. `tail` holds the last 300 states up to that moment
+# and `now` holds the state at that moment, so the plot draws them as a thick line and a dot.
+# Since all three lines map `:speed` to colour, the dot and its tail take the colour of the path
+# where they are.
+#
+#-
+moment = Observable(301)
+tail = @lift states[$moment-299:$moment]
+now = @lift states[$moment:$moment]
 
 attractor = @plot data(states) begin
     mapping(:x, :y, :z; color = :speed => "Speed") * visual(Lines; linewidth = 0.6, alpha = 0.35)
     mapping(:x, :y, :z => (z -> 0.0)) * visual(Lines; shadow...)
     mapping(:x, :y => (y -> 32.0), :z) * visual(Lines; shadow...)
+    data(tail) * mapping(:x, :y, :z; color = :speed => "Speed") * visual(Lines; linewidth = 4)
+    data(now) * mapping(:x, :y, :z; color = :speed => "Speed") *
+        visual(Scatter; markersize = 18, strokecolor = :white, strokewidth = 2)
     scales(color = (; colormap = speedcolours))
     Theme(size = (640, 520), Axis3 = (; azimuth = 1.62π, elevation = 0.08π))
 end
 nothing #hide
 #-
 #
-# `figure` returns a Makie figure, so Makie code can animate it. `moment` is the step of time that
-# a frame shows, and the dot moves 30 steps in each frame. The dot and a tail of the last 300 steps
-# follow the state, coloured like the path where they are: `colorrange` gives them the same range of
-# speeds as the colour scale of the plot.
+# `figure` draws the plot, and the figure follows `moment`: each frame moves the dot 30 steps.
 #
 #-
 fig = figure(attractor)
-axis = only(filter(block -> block isa Axis3, fig.content))
-path = [Point3f(s.x, s.y, s.z) for s in states]
-speeds = [s.speed for s in states]
-around = (colormap = speedcolours, colorrange = extrema(speeds))
-moment = Observable(301)
-lines!(axis, @lift(path[$moment-299:$moment]); color = @lift(speeds[$moment-299:$moment]), around..., linewidth = 4)
-scatter!(axis, @lift([path[$moment]]); color = @lift([speeds[$moment]]), around..., markersize = 18,
-    strokecolor = :white, strokewidth = 2)
-
 file = "lorenz.gif"
 file = joinpath(images, file) #hide
 record(fig, file, 1:240; framerate = 20) do frame
