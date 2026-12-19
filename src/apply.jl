@@ -46,9 +46,9 @@ attach item indices for workspace computations.
 unnest_items(_; columns...) = unnest(; columns...)
 
 """
-    scaled(aesthetic)
+    scaled(channel)
 
-The value of an aesthetic, such as `:x`, `:y` or `:color`, inside its scale: the logarithm of y on a
+The value of an channel, such as `:x`, `:y` or `:color`, inside its scale: the logarithm of y on a
 logarithmic axis, the place of a value in the colour map. `apply(scaled(:y) => mean)` takes the
 mean of the y values as the axis places them, and its result is placed back on the axis: on a
 logarithmic axis, that is the geometric mean. A named role reads an element of the plot type
@@ -56,23 +56,23 @@ instead of a row when the plot type makes elements of its own: `color = scaled(:
 `visual(Hist)` colours each bar by its height.
 """
 struct Scaled
-    aesthetic::Any
+    channel::Any
 end
-scaled(aesthetic) = Scaled(aesthetic)
-Base.show(io::IO, s::Scaled) = (print(io, "scaled("); show(io, s.aesthetic); print(io, ")"))
+scaled(channel) = Scaled(channel)
+Base.show(io::IO, s::Scaled) = (print(io, "scaled("); show(io, s.channel); print(io, ")"))
 
 """
-    pixels(aesthetic)
+    pixels(channel)
 
-The value of an aesthetic as it is drawn: a colour as `RGBAf`, a size in pixels. `strokecolor =
+The value of an channel as it is drawn: a colour as `RGBAf`, a size in pixels. `strokecolor =
 pixels(:color => darker)` gives each point an edge made from the colour of its fill, after the
 colour scale has turned its value into a colour. `darker` takes one colour at a time.
 """
 struct Pixels
-    aesthetic::Any
+    channel::Any
 end
-pixels(aesthetic) = Pixels(aesthetic)
-Base.show(io::IO, p::Pixels) = (print(io, "pixels("); show(io, p.aesthetic); print(io, ")"))
+pixels(channel) = Pixels(channel)
+Base.show(io::IO, p::Pixels) = (print(io, "pixels("); show(io, p.channel); print(io, ")"))
 
 # The value of `scale` at `value`, or `NaN` where it has none, such as `log10` of a negative value.
 scale_value(scale, value) = try
@@ -172,7 +172,7 @@ are the rows with equal values in the roles of categories, such as `color = :spe
 `group`; without such roles, `f` runs once on all rows.
 
 The source is a column, such as `:diameter`, several columns, such as `[:diameter, :height]`, which
-`f` takes as separate arguments, or the value of an aesthetic in its scale, such as `scaled(:y)`.
+`f` takes as separate arguments, or the value of an channel in its scale, such as `scaled(:y)`.
 `apply(f)` passes the group's rows as the kind of table given to `data`: for a vector of named
 tuples, the vector of the group's rows, so `apply(rows -> argmax(row -> row.height, rows))` gives the
 tallest tree of each group. What `f` returns decides the table:
@@ -220,15 +220,15 @@ function parts(computation)
     return (source, rest, nothing)
 end
 
-# The value of an aesthetic in the rows of a group, for `scaled`: the value its role maps, after
+# The value of an channel in the rows of a group, for `scaled`: the value its role maps, after
 # the function of its axis.
-function aesthetic_value(aesthetic::Symbol, columns, rows, positional::Vector, named::Vector, axes)
-    index = findfirst(==(aesthetic), (:x, :y, :z))
+function channel_value(channel::Symbol, columns, rows, positional::Vector, named::Vector, axes)
+    index = findfirst(==(channel), (:x, :y, :z))
     value = index !== nothing ? (index <= length(positional) ? positional[index] : nothing) :
-        get(Dict(named), aesthetic, nothing)
-    value === nothing && error("scaled(:$aesthetic) reads the aesthetic $aesthetic, which the layer does not map")
+        get(Dict(named), channel, nothing)
+    value === nothing && error("scaled(:$channel) reads the channel $channel, which the layer does not map")
     raw = category.(Ref(value), columns[column(value)][rows])
-    scale = index === nothing ? identity : get(get(axes, aesthetic, (;)), :scale, identity)
+    scale = index === nothing ? identity : get(get(axes, channel, (;)), :scale, identity)
     return scale_value.(Ref(scale), raw), unscaled(scale), column(value)
 end
 
@@ -241,7 +241,7 @@ function arguments(source, columns, rows, positional, named, axes, form = Tables
     source isa AbstractVector && return Tuple(columns[s][rows] for s in source), identity, nothing
     source isa Tuple && return Tuple(columns[s][rows] for s in source), identity, nothing
     if source isa Scaled
-        values, back, name = aesthetic_value(source.aesthetic, columns, rows, positional, named, axes)
+        values, back, name = channel_value(source.channel, columns, rows, positional, named, axes)
         return (values,), back, name
     end
     error("apply takes a column, such as :x, several columns, such as [:x, :y], or scaled(:y); not $source")

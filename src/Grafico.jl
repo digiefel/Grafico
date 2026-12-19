@@ -29,7 +29,7 @@ export visual, subvisual, transformation, data, geodata, dims, mapping
 export datetimeticks
 export draw, facet!, colorbar!, legend!, paginate
 export scale, scales
-export pregrouped, direct, from_continuous, wrapped, clipped, FacetSize, show_aesthetics
+export pregrouped, direct, from_continuous, wrapped, clipped, FacetSize, show_channels
 
 include("dict.jl")
 include("helpers.jl")
@@ -42,7 +42,7 @@ include("algebra/select.jl")
 include("algebra/processing.jl")
 include("recipes/choropleth.jl")
 include("recipes/smooth.jl")
-include("aesthetics.jl")
+include("channels.jl")
 include("transformations/visual.jl")
 include("transformations/_missingfilter.jl")
 include("guides/guides.jl")

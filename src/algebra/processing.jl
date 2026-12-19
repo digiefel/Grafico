@@ -169,7 +169,7 @@ end
 analysis_typename(f::ComposedFunction) = analysis_typename(f.inner)
 analysis_typename(f) = nameof(typeof(f))
 
-function process(layer::Layer, axis_transforms = Dictionary{Type{<:Aesthetic}, Base.Callable}())
+function process(layer::Layer, axis_transforms = Dictionary{Type{<:VisualChannel}, Base.Callable}())
     ready = prepared(layer)
     ready isa Layer && return process_prepared(ready, axis_transforms)
     return ProcessedLayers(reduce(vcat, [process_prepared(prepared(l), axis_transforms).layers for l in ready.layers]))
@@ -196,7 +196,7 @@ function process_prepared(layer::Layer, axis_transforms)
         (e isa ScaleDomainError && e.analysis === nothing) ? e : rethrow()
     end
     if transformed isa ScaleDomainError
-        throw(ScaleDomainError(transformed.forward, transformed.value, analysis_typename(layer.transformation), transformed.aes))
+        throw(ScaleDomainError(transformed.forward, transformed.value, analysis_typename(layer.transformation), transformed.channel))
     end
     transformed_processlayers = ProcessedLayers(transformed)
     return ProcessedLayers(

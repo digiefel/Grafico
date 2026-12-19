@@ -30,13 +30,13 @@ end
 compute_colorbars(fg::FigureGrid) = compute_colorbars(fg.grid)
 
 function should_use_colorbar(colorscale::CategoricalScale)::Bool
-    aesprops::CategoricalAesProps = colorscale.props.aesprops
-    return aesprops.colorbar === Makie.automatic ? is_binned(colorscale) : aesprops.colorbar
+    channelprops::CategoricalChannelProps = colorscale.props.channelprops
+    return channelprops.colorbar === Makie.automatic ? is_binned(colorscale) : channelprops.colorbar
 end
 
 function compute_colorbars(grid::Matrix{<:Union{AxisEntries, AxisSpecEntries}})
     colorbars = []
-    catscales = get(first(grid).categoricalscales, AesColor, nothing)
+    catscales = get(first(grid).categoricalscales, ColorChannel, nothing)
     if catscales !== nothing
         for catscale in catscales
             if should_use_colorbar(catscale)
@@ -45,7 +45,7 @@ function compute_colorbars(grid::Matrix{<:Union{AxisEntries, AxisSpecEntries}})
         end
     end
 
-    colorscales = filter(!isnothing, [get(ae.continuousscales, AesColor, nothing) for ae in grid])
+    colorscales = filter(!isnothing, [get(ae.continuousscales, ColorChannel, nothing) for ae in grid])
 
     colorscale_dict = reduce(colorscales, init = Dictionary{Union{Nothing, Symbol}, ContinuousScale}()) do c1, c2
         mergewith!(mergescales, c1, c2)
@@ -66,13 +66,13 @@ function continuous_colorbar(colorscale::ContinuousScale)
 
     _, limits = strip_units(colorscale, collect(limits))
 
-    colormap = @something colorscale.props.aesprops.colormap default_colormap()
+    colormap = @something colorscale.props.channelprops.colormap default_colormap()
     colormap_colors = Makie.to_colormap(colormap)
 
-    lowclip = is_lowclipped ? @something(colorscale.props.aesprops.lowclip, colormap_colors[1]) : Makie.automatic
-    highclip = is_highclipped ? @something(colorscale.props.aesprops.highclip, colormap_colors[end]) : Makie.automatic
+    lowclip = is_lowclipped ? @something(colorscale.props.channelprops.lowclip, colormap_colors[1]) : Makie.automatic
+    highclip = is_highclipped ? @something(colorscale.props.channelprops.highclip, colormap_colors[end]) : Makie.automatic
 
-    scale = something(colorscale.props.aesprops.scale, identity)
+    scale = something(colorscale.props.channelprops.scale, identity)
 
     return (;
         label,

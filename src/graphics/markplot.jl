@@ -112,9 +112,9 @@ function _group_sizes(input::ProcessedLayer)
     return map(length, first(columns))
 end
 
-plot_attribute_aesthetics(::Type{<:MarkPlot}) =
-    Pair{Any,Any}[:color => AesColor, :markersize => AesMarkerSize, :linewidth => AesLineWidth,
-                  :linestyle => AesLineStyle, :marker => AesMarker]
+plot_attribute_channels(::Type{<:MarkPlot}) =
+    Pair{Any,Any}[:color => ColorChannel, :markersize => SizeChannel, :linewidth => LineWidthChannel,
+                  :linestyle => LineStyleChannel, :marker => MarkerChannel]
 
 # The fields of the mark join `fields`, the attribute of the recipe that holds them, so that the
 # plots that draw the mark do not take them as their own attributes.

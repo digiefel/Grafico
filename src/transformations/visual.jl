@@ -66,8 +66,8 @@ you define.
 
 The `visual` function can in principle be used for any plotting function that is defined using
 the `@recipe` macro from Makie. Grafico just needs method definitions for
-`aesthetic_mapping`, which define what arguments of the plotting function map to which visual
-aesthetics. And for legend support, `legend_elements` must be overloaded for custom recipes as well,
+`channel_mapping`, which define what arguments of the plotting function map to which visual
+channels. And for legend support, `legend_elements` must be overloaded for custom recipes as well,
 as Makie's default legend mechanism relies on instantiated plot objects, while Grafico
 must go by the type and attributes alone.
 
@@ -80,7 +80,7 @@ as before.
 data(...) * mapping(..., color = :group) * (visual(Scatter) + visual(Makie.Text, legend = (; visible = false)))
 ```
 
-Depending on its `aesthetic_mapping`, a plot type and its attributes may change certain semantics of a given `data(...) * mapping(...)` spec.
+Depending on its `channel_mapping`, a plot type and its attributes may change certain semantics of a given `data(...) * mapping(...)` spec.
 For example, `visual(BarPlot)` will show mapping 1 on the x axis and 2 on the y axis, while `visual(BarPlot, direction = :x)`
 shows mapping 1 on y and 2 on x.
 """

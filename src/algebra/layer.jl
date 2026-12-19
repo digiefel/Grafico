@@ -164,8 +164,8 @@ Base.@kwdef struct ProcessedLayer <: AbstractDrawable
     scale_mapping::Dictionary{KeyType, Symbol} = Dictionary{KeyType, Symbol}() # maps mapping entries to scale ids for use of additional scales
     label::Union{Nothing, Symbol} = nothing # for selective styling via `visual(target(label))`
     line::Union{Nothing, Symbol} = nothing # the line of the plot that drew it: its name, such as `f`, or its place, such as `Symbol("line 1")`
-    axis_transforms::Dictionary{Type{<:Aesthetic}, Base.Callable} = Dictionary{Type{<:Aesthetic}, Base.Callable}() # aesthetic type => forward scale function so analyses can fit in scale space (inverse via `Makie.inverse_transform`)
-    scale_assumed_aes::Dictionary{Int, Type{<:Aesthetic}} = Dictionary{Int, Type{<:Aesthetic}}() # positional => aesthetic the analysis assumed when fitting in scale space, checked against the resolved layer
+    axis_transforms::Dictionary{Type{<:VisualChannel}, Base.Callable} = Dictionary{Type{<:VisualChannel}, Base.Callable}() # channel type => forward scale function so analyses can fit in scale space (inverse via `Makie.inverse_transform`)
+    scale_assumed_channel::Dictionary{Int, Type{<:VisualChannel}} = Dictionary{Int, Type{<:VisualChannel}}() # positional => channel the analysis assumed when fitting in scale space, checked against the resolved layer
 end
 
 function ProcessedLayer(processedlayer::ProcessedLayer; kwargs...)
@@ -180,7 +180,7 @@ function ProcessedLayer(processedlayer::ProcessedLayer; kwargs...)
         processedlayer.label,
         processedlayer.line,
         processedlayer.axis_transforms,
-        processedlayer.scale_assumed_aes,
+        processedlayer.scale_assumed_channel,
     )
     return ProcessedLayer(; merge(nt, values(kwargs))...)
 end
@@ -242,18 +242,18 @@ to_label(label::Makie.RichText) = label
 to_label(labels::AbstractArray) = reduce(mergelabels, labels)
 
 
-_default_categorical_palette(::Type{<:Union{AesX, AesY}}) = Makie.automatic
-_default_categorical_palette(::Type{AesColor}) = _default_categorical_colors
-_default_categorical_palette(::Type{AesMarker}) = to_value(Makie.current_default_theme()[:palette][:marker])
-_default_categorical_palette(::Type{AesLineStyle}) = to_value(Makie.current_default_theme()[:palette][:linestyle])
-_default_categorical_palette(::Type{AesWrap}) = wrapped()
-_default_categorical_palette(::Type{<:Union{AesRow, AesCol}}) = Makie.automatic
-_default_categorical_palette(::Type{AesGroup}) = Makie.automatic
-_default_categorical_palette(::Type{AesDodgeX}) = Makie.automatic
-_default_categorical_palette(::Type{AesDodgeY}) = Makie.automatic
-_default_categorical_palette(::Type{AesStack}) = Makie.automatic
-_default_categorical_palette(::Type{AesViolinSide}) = [:left, :right]
-_default_categorical_palette(::Type{AesLineWidth}) = Makie.automatic
+_default_categorical_palette(::Type{<:Union{XChannel, YChannel}}) = Makie.automatic
+_default_categorical_palette(::Type{ColorChannel}) = _default_categorical_colors
+_default_categorical_palette(::Type{MarkerChannel}) = to_value(Makie.current_default_theme()[:palette][:marker])
+_default_categorical_palette(::Type{LineStyleChannel}) = to_value(Makie.current_default_theme()[:palette][:linestyle])
+_default_categorical_palette(::Type{WrapChannel}) = wrapped()
+_default_categorical_palette(::Type{<:Union{RowChannel, ColChannel}}) = Makie.automatic
+_default_categorical_palette(::Type{GroupChannel}) = Makie.automatic
+_default_categorical_palette(::Type{DodgeXChannel}) = Makie.automatic
+_default_categorical_palette(::Type{DodgeYChannel}) = Makie.automatic
+_default_categorical_palette(::Type{StackChannel}) = Makie.automatic
+_default_categorical_palette(::Type{ViolinSideChannel}) = [:left, :right]
+_default_categorical_palette(::Type{LineWidthChannel}) = Makie.automatic
 
 function _default_categorical_colors(categories::AbstractVector{<:Bin})
     cmap = to_value(Makie.current_default_theme()[:colormap])
@@ -264,26 +264,26 @@ function _default_categorical_colors(categories::AbstractVector)
     return cycler.(categories)
 end
 
-function get_categorical_palette(scale_props, aestype, scale_id)
-    haskey(scale_props, aestype) || return _default_categorical_palette(aestype)
-    subdict = scale_props[aestype]
-    haskey(subdict, scale_id) || return _default_categorical_palette(aestype)
+function get_categorical_palette(scale_props, channeltype, scale_id)
+    haskey(scale_props, channeltype) || return _default_categorical_palette(channeltype)
+    subdict = scale_props[channeltype]
+    haskey(subdict, scale_id) || return _default_categorical_palette(channeltype)
     object = subdict[scale_id]
-    haskey(object, :palette) || return _default_categorical_palette(aestype)
-    return get_categorical_palette(aestype, object[:palette])
+    haskey(object, :palette) || return _default_categorical_palette(channeltype)
+    return get_categorical_palette(channeltype, object[:palette])
 end
 
-get_categorical_palette(anytype::Type{<:Aesthetic}, ::Nothing) = _default_categorical_palette(anytype)
-get_categorical_palette(::Type{<:Aesthetic}, any) = any
-get_categorical_palette(::Type{AesColor}, colormap::Symbol) = Makie.to_colormap(colormap)
+get_categorical_palette(anytype::Type{<:VisualChannel}, ::Nothing) = _default_categorical_palette(anytype)
+get_categorical_palette(::Type{<:VisualChannel}, any) = any
+get_categorical_palette(::Type{ColorChannel}, colormap::Symbol) = Makie.to_colormap(colormap)
 
-const AestheticMapping = Dictionary{Union{Int, Symbol}, Type{<:Aesthetic}}
+const ChannelMapping = Dictionary{Union{Int, Symbol}, Type{<:VisualChannel}}
 
-function get_scale_props(scale_props, aes::Type{<:Aesthetic}, scale_id::Union{Symbol, Nothing})::Dictionary{Symbol, Any}
-    if !haskey(scale_props, aes)
+function get_scale_props(scale_props, channel::Type{<:VisualChannel}, scale_id::Union{Symbol, Nothing})::Dictionary{Symbol, Any}
+    if !haskey(scale_props, channel)
         return Dictionary{Symbol, Any}()
     end
-    props_dict = scale_props[aes]
+    props_dict = scale_props[channel]
     if !haskey(props_dict, scale_id)
         return Dictionary{Symbol, Any}()
     end
@@ -384,7 +384,7 @@ function add_dims_labels_if_needed(props, datavalues, processedlayer::ProcessedL
     return merge(props, dictionary([:dim_labels => dim_labels_dict]))
 end
 
-function categoricalscales(processedlayer::ProcessedLayer, scale_props, aes_mapping::AestheticMapping)
+function categoricalscales(processedlayer::ProcessedLayer, scale_props, mapped_channels::ChannelMapping)
     categoricals = MixedArguments()
     merge!(categoricals, processedlayer.primary)
     merge!(
@@ -394,16 +394,16 @@ function categoricalscales(processedlayer::ProcessedLayer, scale_props, aes_mapp
 
     categoricalscales = similar(keys(categoricals), CategoricalScale)
     map!(categoricalscales, pairs(categoricals)) do (key, val)
-        aestype = hardcoded_or_mapped_aes(processedlayer, key, aes_mapping)
+        channeltype = hardcoded_or_mapped_channel(processedlayer, key, mapped_channels)
         scale_id = get(processedlayer.scale_mapping, key, nothing)
         datavalues = key isa Integer ? mapreduce(uniquevalues, mergesorted, val) : uniquevalues(val)
         label = to_label(get(processedlayer.labels, key, ""))
-        props = get_scale_props(scale_props, aestype, scale_id)
+        props = get_scale_props(scale_props, channeltype, scale_id)
 
         # Add dimensional labels if this scale uses DimsIndex values
         props = add_dims_labels_if_needed(props, datavalues, processedlayer)
 
-        return CategoricalScale(aestype, datavalues, label, props)
+        return CategoricalScale(channeltype, datavalues, label, props)
     end
     return categoricalscales
 end
@@ -424,23 +424,23 @@ function continuousscales(processedlayer::ProcessedLayer, scale_props)
         filter(iscontinuous, Dictionary(processedlayer.positional)),
     )
 
-    aes_mapping = aesthetic_mapping(processedlayer)
+    mapped_channels = channel_mapping(processedlayer)
 
     continuousscales = similar(keys(continuous), ContinuousScale)
     map!(continuousscales, keys(continuous), continuous) do key, val
         if hardcoded_mapping(key) !== nothing
             error("The `$key` mapping was used with continuous data but can only be used with categorical data. Consider using the `=> nonnumeric` modifier to turn numerical data into categorical.")
         end
-        aes = aes_mapping[key]
+        channel = mapped_channels[key]
         scale_id = get(processedlayer.scale_mapping, key, nothing)
-        props = get_scale_props(scale_props, aes, scale_id)
+        props = get_scale_props(scale_props, channel, scale_id)
         extrema = extrema_finite(val)
         label = to_label(get(processedlayer.labels, key, ""))
-        cont = ContinuousScale(aes, extrema, label, _dictcopy(props))
+        cont = ContinuousScale(channel, extrema, label, _dictcopy(props))
         return cont
     end
 
-    # this is now handled via aesthetic mapping plus custom Entry functions per plot type
+    # this is now handled via channel mapping plus custom Entry functions per plot type
 
     # # TODO: also encode colormap here
     # if has_zcolor(processedlayer) && !haskey(continuousscales, :color)
@@ -457,13 +457,13 @@ function continuousscales(processedlayer::ProcessedLayer, scale_props)
     return continuousscales
 end
 
-function extract_single(aes, dict)
-    !haskey(dict, aes) && return nothing
-    subdict = dict[aes]
+function extract_single(channel, dict)
+    !haskey(dict, channel) && return nothing
+    subdict = dict[channel]
     if length(subdict) == 0
         return nothing
     elseif length(subdict) > 1
-        error("Found more than one scale for aesthetic $aes for which only one scale is allowed")
+        error("Found more than one scale for channel $channel for which only one scale is allowed")
     else
         return only(values(subdict))
     end
@@ -473,9 +473,9 @@ end
 
 function compute_grid_positions(categoricalscales, primary = NamedArguments())::Vector{Tuple{Int, Int}}
 
-    rowscale = extract_single(AesRow, categoricalscales)
-    colscale = extract_single(AesCol, categoricalscales)
-    wrapscale = extract_single(AesWrap, categoricalscales)
+    rowscale = extract_single(RowChannel, categoricalscales)
+    colscale = extract_single(ColChannel, categoricalscales)
+    wrapscale = extract_single(WrapChannel, categoricalscales)
 
     return if !isnothing(wrapscale)
         if haskey(primary, :wrap)
@@ -504,22 +504,22 @@ function compute_grid_positions(categoricalscales, primary = NamedArguments())::
     end
 end
 
-const MultiAesScaleDict{T} = Dictionary{Type{<:Aesthetic}, Dictionary{Union{Nothing, Symbol}, T}}
+const MultiChannelScaleDict{T} = Dictionary{Type{<:VisualChannel}, Dictionary{Union{Nothing, Symbol}, T}}
 
-# function rescale(p::ProcessedLayer, categoricalscales::MultiAesScaleDict{CategoricalScale})
-#     aes_mapping = aesthetic_mapping(p)
+# function rescale(p::ProcessedLayer, categoricalscales::MultiChannelScaleDict{CategoricalScale})
+#     mapped_channels = channel_mapping(p)
 
 #     primary = map(keys(p.primary), p.primary) do key, values
-#         aes = hardcoded_or_mapped_aes(p, key, aes_mapping)
+#         channel = hardcoded_or_mapped_channel(p, key, mapped_channels)
 #         scale_id = get(p.scale_mapping, key, nothing)
-#         scale_dict = get(categoricalscales, aes, nothing)
+#         scale_dict = get(categoricalscales, channel, nothing)
 #         scale = scale_dict === nothing ? nothing : get(scale_dict, scale_id, nothing)
 #         return rescale(values, scale)
 #     end
 #     positional = map(keys(p.positional), p.positional) do key, values
-#         aes = hardcoded_or_mapped_aes(p, key, aes_mapping)
+#         channel = hardcoded_or_mapped_channel(p, key, mapped_channels)
 #         scale_id = get(p.scale_mapping, key, nothing)
-#         scale_dict = get(categoricalscales, aes, nothing)
+#         scale_dict = get(categoricalscales, channel, nothing)
 #         scale = scale_dict === nothing ? nothing : get(scale_dict, scale_id, nothing)
 #         return rescale.(values, Ref(scale))
 #     end
@@ -535,18 +535,18 @@ const MultiAesScaleDict{T} = Dictionary{Type{<:Aesthetic}, Dictionary{Union{Noth
 #     return ProcessedLayer(p; primary, positional, attributes)
 # end
 
-function rescale(p::ProcessedLayer, categoricalscales::MultiAesScaleDict{CategoricalScale})
-    aes_mapping = aesthetic_mapping(p)
+function rescale(p::ProcessedLayer, categoricalscales::MultiChannelScaleDict{CategoricalScale})
+    mapped_channels = channel_mapping(p)
 
     primary = map(keys(p.primary), p.primary) do key, values
-        aes = hardcoded_or_mapped_aes(p, key, aes_mapping)
+        channel = hardcoded_or_mapped_channel(p, key, mapped_channels)
         # we only rescale those columns early that are not used in the plot objects
         # and so will never need any special plot-dependent logic
-        if aes <: Union{AesCol, AesRow, AesGroup, AesWrap}
+        if channel <: Union{ColChannel, RowChannel, GroupChannel, WrapChannel}
             scale_id = get(p.scale_mapping, key, nothing)
-            scale_dict = get(categoricalscales, aes, nothing)
+            scale_dict = get(categoricalscales, channel, nothing)
             scale = scale_dict === nothing ? nothing : get(scale_dict, scale_id, nothing)
-            return rescale(values, scale; allow_continuous = false) # we know these aesthetics are always categorical so we don't the option to mix continuous into it here (like drawing a scatter dot at 1.5 between A and B)
+            return rescale(values, scale; allow_continuous = false) # we know these channels are always categorical so we don't the option to mix continuous into it here (like drawing a scatter dot at 1.5 between A and B)
         else
             return values
         end
@@ -606,7 +606,7 @@ function concatenate(pls::AbstractVector{ProcessedLayer})
     return ProcessedLayer(pl; primary, positional, named)
 end
 
-function append_processedlayers!(pls_grid, processedlayer::ProcessedLayer, categoricalscales::MultiAesScaleDict{CategoricalScale})
+function append_processedlayers!(pls_grid, processedlayer::ProcessedLayer, categoricalscales::MultiChannelScaleDict{CategoricalScale})
     processedlayer = rescale(processedlayer, categoricalscales)
     tmp_pls_grid = map(_ -> ProcessedLayer[], pls_grid)
     for c in CartesianIndices(shape(processedlayer))
@@ -646,7 +646,7 @@ function compute_attributes(
         pl::ProcessedLayer,
         categoricalscales,
         continuousscales_grid::AbstractMatrix,
-        continuousscales::MultiAesScaleDict{ContinuousScale}
+        continuousscales::MultiChannelScaleDict{ContinuousScale}
     )
     plottype, primary, named, attributes = pl.plottype, pl.primary, pl.named, pl.attributes
 

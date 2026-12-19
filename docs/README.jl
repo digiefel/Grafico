@@ -40,13 +40,13 @@ styled = plt *
     Theme(Axis = (; xgridvisible = false))
 #-
 #
-# ### Automatic Makie aesthetics
+# ### Automatic Makie channels
 #
-# `Grafico` inspects `Makie.attribute_names(PlotType)` to find which visual roles a Makie plot type accepts, such as `color`, `strokecolor`, `marker`, `markersize`, `linestyle`, `linewidth`, `dodge`, `stack`, and `side`. Call `show_aesthetics(PlotType)` in the REPL to see the positional and keyword mappings for any Makie plot type:
+# `Grafico` inspects `Makie.attribute_names(PlotType)` to find which visual roles a Makie plot type accepts, such as `color`, `strokecolor`, `marker`, `markersize`, `linestyle`, `linewidth`, `dodge`, `stack`, and `side`. Call `show_channels(PlotType)` in the REPL to see the positional and keyword mappings for any Makie plot type:
 #
 #-
-show_aesthetics(LineSegments)
-show_aesthetics(Violin)
+show_channels(LineSegments)
+show_channels(Violin)
 #-
 #
 # ## The `@plot` macro and item paths
