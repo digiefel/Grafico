@@ -8,10 +8,13 @@ end
 function _chart_compatible(a::NamedTuple, b::NamedTuple)
     keys(a) == keys(b) && _chart_compatible(Tuple(a), Tuple(b))
 end
+# Whether values of type `T` move continuously between two charts: numbers, colours, points and
+# rectangles, such as the cells of a table that become the bars of a bar chart.
+_chart_numerical(T) = T <: Union{Number,Makie.Colorant,Makie.Point,Makie.Vec,Makie.Rect}
+
 function _chart_compatible(a::AbstractArray, b::AbstractArray)
     isequal(a,b) && return true
-    numerical(T) = T <: Union{Number,Makie.Colorant,Makie.Point,Makie.Vec}
-    axes(a) == axes(b) && numerical(eltype(a)) && numerical(eltype(b))
+    axes(a) == axes(b) && _chart_numerical(eltype(a)) && _chart_numerical(eltype(b))
 end
 
 function _fade_chart_plot(plot, opacity)
@@ -30,8 +33,7 @@ _chart_mix_geometry(a::Tuple, b::Tuple, u) =
     map((x,y) -> _chart_mix_geometry(x,y,u), a,b)
 function _chart_mix_geometry(a::AbstractArray, b::AbstractArray, u)
     isequal(a,b) && return a
-    numerical(T) = T <: Union{Number,Makie.Colorant,Makie.Point,Makie.Vec}
-    if axes(a) == axes(b) && numerical(eltype(a)) && numerical(eltype(b))
+    if axes(a) == axes(b) && _chart_numerical(eltype(a)) && _chart_numerical(eltype(b))
         return map((x,y) -> _chart_mix_geometry(x,y,u), a,b)
     end
     _motion_mix(a,b,u)
