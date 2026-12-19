@@ -177,7 +177,9 @@ two_axes
 
 ## Computing on groups of rows
 
-Inside `@plot`, a line such as `m = mean(:temperature)` runs the function `mean` once for each group of rows, on the whole column `temperature` of the group, and gives a new table, a *result*. The groups are the rows with equal values in the roles of categories, such as `color = :cup`. Outside `@plot`, the same computation is `apply(:temperature => mean)`. `fit(curve, starts)` makes such a function of two columns: it fits `curve(x; parameters...)` to the x and y of a group by nonlinear least squares (`LevenbergMarquardt`), starting from the parameters `starts`, and returns the fitted curve as the columns `x` and `y`, with each parameter as a `Measurement`, a value with its standard uncertainty (`±`). Assigning the result to a name lets later lines read its columns, such as `f.k`. Here a cup of tea and a cup of coffee cool down in a room at 20 °C:
+A line such as `m = mean(:temperature)` computes on groups of rows. The roles that hold categories, such as `color = :cup`, make the groups: here one group for each cup. `mean` runs once for each group, on that group's whole column `temperature`, and `m` becomes a table with one row for each cup, a *result*. Later lines read its columns by name, such as `m.temperature`. Outside `@plot`, the same line is `apply(:temperature => mean)`.
+
+A computation can be any Julia function. `fit(curve, starts)` makes one that fits a curve to the x and y of each group by least squares, starting from the parameter values `starts`. It returns the fitted curve as the columns `x` and `y`, and each parameter as a `Measurement`, a value with its uncertainty (`±`). Here a cup of tea and a cup of coffee cool down in a room at 20 °C, and `cooling` is the curve to fit:
 
 ````julia
 using Statistics: mean, std
@@ -200,7 +202,7 @@ fitted
 ````
 ![](docs/readme/README-18.png)
 
-A function that returns a single value gives one row for each group, and a named tuple gives a column for each of its names. Numbers do not form groups, so `group = :month` adds the month to the groups: `spread` runs on the four temperatures of each city and month. The result keeps the roles of its columns, so `s * visual(ScatterLines)` draws `month` on x and `temperature` on y, coloured by city:
+What the function returns decides the shape of the result: a single value gives one row for each group, and a named tuple gives one column for each of its names. Here `spread` returns the mean and the standard deviation of a group's temperatures. The colour makes a group of each city, and `group = :month` splits each city by month, so `spread` gets the four temperatures of one city in one month. `s` keeps the mapping of the plot for the columns it has, so `s * visual(ScatterLines)` draws the month on x and the mean temperature on y, in the colour of its city:
 
 ````julia
 years = [(row..., year = y, temperature = row.temperature + 1.5 * sin(3y + row.month)) for row in weather for y in 2021:2024]

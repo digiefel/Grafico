@@ -95,8 +95,8 @@ data(trees) * mapping(:height; color = :species) * visual(Hist; bins = 12, norma
 #
 # ## Bars coloured by their height
 #
-# A plot type such as `Hist` makes elements of its own, its bars, from the rows it takes. `scaled(:y)`
-# reads the `y` of each bar, the count of trees in it, so each bar takes the colour of its count.
+# `Hist` counts the trees in each bin and draws a bar for each bin. `color = scaled(:y)` colours each
+# bar by its height, the number of trees in it.
 #
 #-
 data(trees) * mapping(:height; color = scaled(:y)) * visual(Hist; bins = 12)
@@ -104,9 +104,9 @@ data(trees) * mapping(:height; color = scaled(:y)) * visual(Hist; bins = 12)
 #
 # ## The mean of each group as a line
 #
-# `c = mean(:diameter)` runs `mean` once for each group of rows, here each species, on the whole
-# column `diameter` of the group. Its result, `c`, is a new table with one row for each species, and
-# it keeps the roles of its columns: `diameter` is still the x of the plot, and `species` its colour.
+# The colour makes a group of each species, so `c = mean(:diameter)` computes the mean diameter of
+# each species. `c` is a table with one row for each species. `c * visual(VLines)` draws it with the
+# mapping of the plot: the mean diameter on x, in the colour of its species.
 #
 #-
 @plot data(trees) * mapping(:diameter; color = :species) begin
@@ -130,24 +130,38 @@ end
 #
 # ## The share of each answer within each country
 #
-# `group = :answer` adds the answer to the groups, so `length(:answer)` counts each answer in each
-# country, and `=> :count` names the column. A result drops the role `group`, so `share(:count)`
-# runs on the counts of each country, and divides each by their sum.
+# The share of an answer in a country is the number of people there who gave it, divided by the
+# number of people asked there. The plot computes it in two lines.
+#
+# The first line counts. `length(:answer)` gives the number of rows of each group, and `=> :count`
+# names that column. The colour makes a group of each country, and `group = :answer` splits each
+# country by answer, so `c` holds one row for each country and answer:
 #
 #-
 share(n) = n ./ sum(n)
 
-@plot data(survey) * mapping(:answer; color = :country, dodge = :country, group = :answer) begin
+shares = @plot data(survey) * mapping(:answer; color = :country, dodge = :country, group = :answer) begin
     c = length(:answer) => :count
     s = c * share(:count) => :share
     s * mapping(:share) * visual(BarPlot)
 end
+
+results(shares).c
+#-
+#
+# The second line divides. It computes on `c`, whose groups are the countries alone, because
+# `group` splits rows only for the line that computes. So `share` gets the three counts of a
+# country and divides each by their sum:
+#
+#-
+shares
 #-
 #
 # ## Bars with their count written on top
 #
-# Here the colour already splits the answers. The result `c` keeps the answer as x, so each line
-# that draws it adds only y, and the text.
+# The colour makes a group of each answer, and the columns of panels split each answer by country,
+# so `c` holds the number of people who gave each answer in each country. The bars take the count as
+# y, and the text writes it above each bar.
 #
 #-
 @plot data(survey) * mapping(:answer; color = :answer, col = :country) begin
@@ -159,8 +173,9 @@ end
 #
 # ## The mean and spread of each month, as points and error bars
 #
-# Numbers do not split rows into groups, so `group = :month` adds the month to the groups: `spread`
-# then runs once for each city and month, on the temperatures of its four years.
+# `spread` returns the mean and the standard deviation of a group's temperatures. The colour makes a
+# group of each city, and `group = :month` splits each city by month, so `spread` gets the four
+# temperatures of one city in one month, one for each year.
 #
 #-
 spread(t) = (; temperature = mean(t), sd = std(t))
@@ -188,10 +203,11 @@ end
 #
 # ## A curve fitted to each group
 #
-# `fit(curve, starts)` makes a function of x and y that fits `curve`, a function of x with its
-# parameters as keywords, by least squares, from the values `starts`. It returns the curve, as the
-# columns `x` and `y`, and each parameter, with its uncertainty. The legend reads the parameter `b`
-# of each species.
+# `power` is the curve to fit: a function of the diameter, with the parameters `a` and `b` as
+# keywords. `fit(power, (a = 1.0, b = 0.5))` makes a function that fits `power` to the diameters and
+# heights it gets, by least squares, starting from those values of `a` and `b`. `f` holds, for each
+# species, the fitted curve as the columns `x` and `y`, and each parameter with its uncertainty. The
+# legend writes the `b` of each species.
 #
 #-
 power(d; a, b) = a * d^b
@@ -213,8 +229,8 @@ results(fitted).f
 #
 # ## Points coloured by their group's fitted value
 #
-# A line can read a value of a result together with the columns of the rows: each tree takes the
-# exponent `b` of its species.
+# `f.b` is the fitted exponent of each species. In `mapping(color = f.b)`, each tree takes the
+# exponent of its own species as its colour.
 #
 #-
 @plot data(trees) * mapping(:diameter, :height; marker = :species) begin
@@ -225,11 +241,10 @@ end
 #
 # ## The mean of each bin
 #
-# `group = bin(:diameter)` splits the trees of each species by `bin`, an ordinary function of each
-# row's diameter, here the middle of its bin of 10 cm. `mean(:height)` then gives the mean height of
-# each species in each bin, and the result's diameter is the middle of the bin. A result keeps the
-# order of the rows it came from, and `Lines` joins points in that order, so the trees are sorted by
-# diameter first.
+# `bin` turns a diameter into the middle of its bin of 10 cm, so 23 becomes 25. `group =
+# bin(:diameter)` splits the trees of each species by bin, and `mean(:height)` gives the mean height
+# of each species in each bin, placed at the middle of the bin. The line joins the means in the order
+# of the rows, so the trees are sorted by diameter first.
 #
 #-
 bin(d) = 10 * floor(d / 10) + 5
@@ -243,8 +258,8 @@ end
 #
 # ## A running total for each group
 #
-# `cumsum` returns a vector, one value for each row of the group: here the rainfall of each city
-# since January. The result keeps the other columns of the rows, such as `month`.
+# `cumsum` gets the rainfall of one city, month by month, and returns the rainfall since January for
+# each month. Because it returns one value for each row, `r` keeps every row, with its month.
 #
 #-
 @plot data(filter(row -> row.year == 2024, weather)) * mapping(:month, :rainfall; color = :city) begin
@@ -255,9 +270,10 @@ end
 #
 # ## The largest value of each group, labelled
 #
-# `apply(f)` passes the rows of each group, as the kind of table given to `data`, and `argmax` picks
-# the hottest row. A row gives a table
-# of one row, which keeps the roles of its columns, so the labels only add `text`.
+# `apply(hottest)` gives `hottest` all the rows of one city, as a vector of named tuples like the
+# table given to `data`. `argmax` returns the row with the highest temperature, so `p` holds one row
+# for each city. `p * visual(Scatter)` draws that row at its month and temperature, and the text
+# line writes the city's name next to it.
 #
 #-
 hottest(rows) = argmax(row -> row.temperature, rows)
