@@ -940,8 +940,13 @@ function spec(plot::Graphic, args...; options...)
     return plot.theme === nothing ? build_spec() : Makie.with_theme(build_spec, makie_theme(plot.theme))
 end
 
+# The theme of the plot that the Observable holds first builds the figure, as for a plot itself, so
+# that settings read only when Makie builds a figure or block, such as `size` or the camera of an
+# `Axis3`, take effect.
 function figure(plot::Makie.Observable, args...; options...)
-    return _reactive_figure(plot,args...;options...)
+    draw_fig() = _reactive_figure(plot, args...; options...)
+    theme = plot[] isa Graphic ? plot[].theme : nothing
+    theme === nothing ? draw_fig() : Makie.with_theme(draw_fig, makie_theme(theme))
 end
 
 # A theme from elsewhere, such as Makie's own, can also change what the plot shows, such as the bins
