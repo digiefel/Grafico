@@ -640,14 +640,15 @@ attractor = @plot data(states) begin
     scales(color = (; colormap = :plasma))
     colorbar(show = false)
 end
-attractor = attractor * dark(size = (560, 480), Axis3 = (; elevation = 0.1π, xypanelvisible = false,
+attractor = attractor * dark(size = (520, 450), Axis3 = (; elevation = 0.1π, xypanelvisible = false,
     xzpanelvisible = false, yzpanelvisible = false, xgridcolor = (:white, 0.06), ygridcolor = (:white, 0.06),
     zgridcolor = (:white, 0.06), xspinesvisible = false, yspinesvisible = false, zspinesvisible = false))
 ````
 
 `figure` returns a Makie figure, so Makie code can animate it. `moment` is the step of time that
 a frame shows. A dot and a tail of the last 300 steps follow the state, and the camera turns once
-around the attractor, by changing the azimuth of the axis, during the 8 seconds of the animation.
+around the attractor, by changing the azimuth of the axis, during the 12 seconds of the animation. The dot moves 30 steps of
+time in each frame.
 
 ````julia
 fig = figure(attractor)
@@ -660,9 +661,9 @@ scatter!(axis, @lift([path[$moment]]); color = (:white, 0.25), markersize = 22)
 scatter!(axis, @lift([path[$moment]]); color = :white, markersize = 8)
 
 file = "lorenz.gif"
-record(fig, file, 1:120; framerate = 15) do frame
-    moment[] = 301 + (frame - 1) * 240
-    axis.azimuth[] = 0.25π + 2π * frame / 120
+record(fig, file, 1:240; framerate = 20) do frame
+    moment[] = 301 + (frame - 1) * 30
+    axis.azimuth[] = 0.25π + 2π * frame / 240
 end
 ````
 
@@ -743,4 +744,111 @@ end
 electric * dark(size = (900, 640))
 ````
 ![](images/README-68.png)
+
+## Meteorology: a weather map drawn with marks
+
+A weather map draws each station as a *station model*, a small symbol that packs several
+measurements into one place, and Grafico draws it as one mark for each row. The circle is filled in
+proportion to the cloud cover, in eighths of the sky; `cloud` fills a sector from the top,
+clockwise. The *wind barb* is a staff that points to where the wind comes from, with feathers at
+its end that count the speed: a pennant for each 50 knots, a long feather for each 10 and a short
+one for 5, as `feathers` builds them. The temperature in °C sits at the upper left, and the
+pressure at the upper right, written as weather maps do: the last three digits of the pressure in
+tenths of a hectopascal, so 1004.2 hPa reads 042.
+
+`symbol` builds the station model of the row: `R(s.from)` turns the barb, and `T(x, y)` moves
+the whole symbol to the station. The colour role, the wind speed, reaches every part of the mark
+whose `Style` sets no colour, so the barbs take the colours of the scale and the circles and
+texts keep theirs.
+
+The stations sit around a low-pressure system: `pressure` is the pressure in hectopascals, and the
+wind blows along the isobars, anticlockwise, and a little towards the low. Two *fronts*, where
+cold and warm air meet, run out of the low: `front` draws a line with triangles or half discs on
+the side the front moves towards, every 1.1 units along the line. They are marks too, but
+written once, as lines of the plot without data.
+
+````julia
+low = (x = -1.0, y = 0.5)
+pressure(x, y) = 1013 - 30exp(-((x - low.x)^2 + (y - low.y)^2) / 30) + 0.6y
+# The slope of the pressure, from small differences. The wind is the slope turned a quarter turn,
+# along the isobars, plus a little of it towards the low.
+function wind(x, y)
+    h = 1e-3
+    gx = (pressure(x + h, y) - pressure(x - h, y)) / 2h
+    gy = (pressure(x, y + h) - pressure(x, y - h)) / 2h
+    return -gy - 0.35gx, gx - 0.35gy
+end
+
+stations = [begin
+        x, y = x0 + 0.6noise(3i), y0 + 0.6noise(5i)
+        u, v = wind(x, y)
+        (x = x, y = y, station = i, knots = round(Int, 7 * hypot(u, v) + 3 + 4abs(noise(7i))),
+         from = atan(-v, -u), cover = clamp(round(Int, 8 - hypot(x - low.x, y - low.y) / 1.2 + 2noise(11i)), 0, 8),
+         temperature = round(Int, 12 + 1.2x - 0.8y + 2noise(13i)), pressure = pressure(x, y))
+    end for (i, (x0, y0)) in enumerate((x, y) for x in -9.5:2:9.5 for y in -6.5:2:6.5 if hypot(x - low.x, y - low.y) > 1.3)]
+
+ink = colorant"#1f2933"
+paper = colorant"#f7f4ec"
+
+function feathers(knots)
+    knots = 5round(Int, knots / 5)
+    pennants, rest = divrem(knots, 50)
+    longs, rest = divrem(rest, 10)
+    marks, s = AbstractMark[], 1.0
+    for _ in 1:pennants
+        push!(marks, PolygonMark([(s, 0), (s - 0.16, 0), (s + 0.02, 0.32)])); s -= 0.2
+    end
+    for _ in 1:longs
+        push!(marks, Segment((s, 0), (s + 0.1, 0.32))); s -= 0.13
+    end
+    rest == 5 && push!(marks, Segment((s, 0), (s + 0.05, 0.16)))
+    return marks
+end
+
+function cloud(cover)
+    ring = Style(color = :white, strokecolor = ink, strokewidth = 1) * CircleMark(r = 0.17, n = 48)
+    cover == 0 && return ring
+    cover == 8 && return ring + Style(color = ink) * CircleMark(r = 0.17, n = 48)
+    return ring + Style(color = ink) * SectorMark(0.17, π / 2 - 2π * cover / 8, π / 2)
+end
+
+function symbol(x, y, i)
+    s = stations[Int(i)]
+    barb = R(s.from) * (Segment((0.17, 0), (1.0, 0)) + sum(feathers(s.knots)))
+    temp = Style(color = ink) * TextMark(string(s.temperature); fontsize = 9, align = (:right, :bottom))
+    pres = Style(color = colorant"#6b7280") * TextMark(lpad(round(Int, 10s.pressure) % 1000, 3, '0'); fontsize = 9, align = (:left, :bottom))
+    return T(x, y) * (barb + cloud(s.cover) + T(-0.2, 0.15) * temp + T(0.2, 0.15) * pres)
+end
+
+cold = PolygonMark([(-0.2, 0), (0.2, 0), (0, 0.34)])
+warm = SectorMark(0.2, 0, π; n = 16)
+function front(path, symbol, colour; gap = 1.1)
+    line = Style(color = colour, linewidth = 3) * LineMark(path)
+    lengths = cumsum([0; [hypot((path[i+1] .- path[i])...) for i in 1:length(path)-1]])
+    marks = map(range(gap / 2, lengths[end] - gap / 2; step = gap)) do at
+        i = searchsortedlast(lengths, at)
+        (x1, y1), (x2, y2) = path[i], path[i + 1]
+        t = (at - lengths[i]) / (lengths[i + 1] - lengths[i])
+        T(x1 + t * (x2 - x1), y1 + t * (y2 - y1)) * R(atan(y2 - y1, x2 - x1)) * symbol
+    end
+    return line + Style(color = colour) * sum(marks)
+end
+curve(f, ts) = [f(t) for t in ts]
+coldfront = curve(t -> (low.x - 1.5t - 1.2t^2, low.y - 6.5t), range(0, 1; length = 60))
+warmfront = curve(t -> (low.x + 7t, low.y - 1.5t - 1.5t^2), range(0, 1; length = 60))
+
+grid = [(x = x, y = y, pressure = pressure(x, y)) for x in range(-11, 11; length = 160) for y in range(-8, 8; length = 120)]
+
+weather = @plot mapping() begin
+    data(grid) * mapping(:x, :y, :pressure) * visual(Contour; levels = 984:4:1020, color = (:steelblue, 0.35), linewidth = 1, labels = true)
+    front(coldfront, cold, colorant"#2563eb")
+    front(warmfront, warm, colorant"#dc2626")
+    T(low.x - 0.6, low.y + 0.6) * Style(color = colorant"#dc2626") * TextMark("L"; fontsize = 40, font = :bold, align = (:center, :center))
+    data(stations) * mapping(:x, :y, :station; color = :knots => "Wind (knots)") * visual(symbol)
+    scales(color = (; colormap = cgrad([colorant"#3b82f6", colorant"#0d9488", colorant"#d97706", colorant"#b91c1c"])))
+    coord(aspect = DataAspect())
+end
+weather * Theme(size = (1000, 760), backgroundcolor = paper, Axis = (; blank..., backgroundcolor = paper))
+````
+![](images/README-70.png)
 
