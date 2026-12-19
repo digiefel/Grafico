@@ -180,15 +180,15 @@ shares
 #
 # ## Bars with their count written on top
 #
-# The colour makes a group of each answer, and the columns of panels split each answer by country,
-# so `c` holds the number of people who gave each answer in each country. The bars take the count as
-# y, and the text writes it above each bar.
+# Inside `mapping`, a call without a dot gets the whole column of each group: `length(:answer)`
+# counts the rows of each group, and `=> :count` names the value. The colour makes a group of each
+# answer, and the columns of panels split each answer by country. The text line reads the count by
+# its name.
 #
 #-
-@plot data(survey) * mapping(:answer; color = :answer, col = :country) begin
-    c = length(:answer) => :count
-    c * mapping(y = :count) * visual(BarPlot)
-    c * mapping(y = :count, text = :count) * visual(Makie.Text; align = (:center, :bottom))
+@plot data(survey) * mapping(:answer, length(:answer) => :count; color = :answer, col = :country) begin
+    visual(BarPlot)
+    mapping(text = :count) * visual(Makie.Text; align = (:center, :bottom))
 end
 
 ## Without @plot:
@@ -265,8 +265,9 @@ results(medians).m
 #
 # ## The mean of each bin
 #
-# `bin` turns a diameter into the middle of its bin of 10 cm, so 23 becomes 25. `group =
-# bin(:diameter)` splits the trees of each species by bin, and `mean(:height)` gives the mean height
+# `bin` turns a diameter into the middle of its bin of 10 cm, so 23 becomes 25. With a dot,
+# `bin.(:diameter)` runs once for each row, as Julia's broadcasting does. `group = bin.(:diameter)`
+# splits the trees of each species by bin, and `mean(:height)`, without a dot, gives the mean height
 # of each species in each bin. The diameter of each mean is the value `bin` gave, the middle of the
 # bin. The line joins the means in the order
 # of the rows, so the trees are sorted by diameter first.
@@ -276,13 +277,29 @@ bin(d) = 10 * floor(d / 10) + 5
 
 @plot data(sort(trees; by = tree -> tree.diameter)) * mapping(:diameter, :height; color = :species) begin
     visual(Scatter; alpha = 0.4)
-    mean(:height) * mapping(group = bin(:diameter)) * visual(ScatterLines)
+    mapping(bin.(:diameter), mean(:height); group = bin.(:diameter)) * visual(ScatterLines)
 end
 
 ## Without @plot:
 ## data(sort(trees; by = tree -> tree.diameter)) * mapping(:diameter, :height; color = :species) *
 ##     (visual(Scatter; alpha = 0.4) +
 ##      mapping(group = :diameter => bin) * apply(:height => mean) * visual(ScatterLines))
+#-
+#
+# ## A group's mean next to its rows
+#
+# Here x is the diameter of each tree, which varies within a species, so the mean height of each
+# species repeats on each of its rows, and the line runs across the whole species at that height.
+#
+#-
+@plot data(trees) * mapping(:diameter, :height; color = :species) begin
+    visual(Scatter; alpha = 0.5)
+    mapping(y = mean(:height)) * visual(Lines)
+end
+
+## Without @plot:
+## data(trees) * mapping(:diameter, :height; color = :species) *
+##     (visual(Scatter; alpha = 0.5) + apply(:height => mean; rows = true) * visual(Lines))
 #-
 #
 # ## A running total for each group
