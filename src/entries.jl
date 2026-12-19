@@ -1,4 +1,4 @@
-using Makie: Makie, Axis, Axis3, Figure, plot!
+using Makie: Makie, Axis, Axis3, PolarAxis, Figure, plot!
 import FileIO
 
 """
@@ -21,10 +21,14 @@ end
 # Use technique from https://github.com/MakieOrg/Grafico.jl/pull/289
 # to encode all axis information without creating the axis.
 struct AxisSpec
-    type::Union{Type{Axis}, Type{Axis3}}
+    type::Union{Type{Axis}, Type{Axis3}, Type{PolarAxis}}
     position::Tuple{Int, Int}
     attributes::NamedArguments
 end
+
+# Makie's spec API finds the scene of each axis it creates, and knows it for Axis and Axis3 only.
+# TODO: move into Makie, next to `get_scene(::Axis3)` in makielayout/helpers.jl.
+Makie.get_scene(axis::PolarAxis) = axis.scene
 
 extract_type(; type = Axis, options...) = type, NamedArguments(options)
 
@@ -53,7 +57,7 @@ Each categorical scale should be a `CategoricalScale`, and each continuous
 scale should be a `ContinuousScale`.
 """
 struct AxisEntries
-    axis::Union{Axis, Axis3}
+    axis::Union{Axis, Axis3, PolarAxis}
     entries::Vector{Entry}
     categoricalscales::MultiAesScaleDict{CategoricalScale}
     continuousscales::MultiAesScaleDict{ContinuousScale}
@@ -65,7 +69,7 @@ function AxisEntries(ae::AxisSpecEntries, fig)
     return AxisEntries(ax, ae.entries, ae.categoricalscales, ae.continuousscales, ae.processedlayers)
 end
 
-function AxisEntries(ae::AxisSpecEntries, ax::Union{Axis, Axis3})
+function AxisEntries(ae::AxisSpecEntries, ax::Union{Axis, Axis3, PolarAxis})
     return AxisEntries(ax, ae.entries, ae.categoricalscales, ae.continuousscales, ae.processedlayers)
 end
 

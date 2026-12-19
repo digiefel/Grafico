@@ -112,9 +112,9 @@ function declare_settings(settings, header, header_value::Symbol, names::Vector{
     end
     for line in filter(line -> line.args[1] === :coord, settings)
         positional, named = call_arguments(line)
-        length(positional) <= 1 || error("coord takes one function of the points, such as `coord((x, y) -> (y, x))`")
-        points = [Expr(:kw, :points, f) for f in positional]
-        push!(coords, Expr(:tuple, Expr(:parameters, points..., (Expr(:kw, k, v) for (k, v) in named)...)))
+        length(positional) <= 1 || error("coord takes one function of the points, such as `coord((x, y) -> (y, x))`, or one axis type, such as `coord(PolarAxis)`")
+        call = Expr(:call, GlobalRef(@__MODULE__, :_coord_step), Expr(:parameters, (Expr(:kw, k, v) for (k, v) in named)...), positional...)
+        push!(coords, call)
     end
     for line in filter(line -> line.args[1] === :inspector, settings)
         inspector_expr = Expr(:call, GlobalRef(@__MODULE__, :inspector), line.args[2:end]...)
