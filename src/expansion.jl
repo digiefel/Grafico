@@ -452,12 +452,15 @@ function resolve(plot::Graphic, input)
     return Accessors.setproperties(plot; lines, steps=Pair{Symbol,InputLine}[], texts, annotations)
 end
 
-# The settings of the x and y scales of `plot` that its computations take, such as `scale = log10`
-# of a logarithmic axis, from its `scales(...)` and `coord(...)` lines.
+# The settings of the x and y scales of `plot` that its computations take, from its `scales(...)`
+# lines, and the function of each axis, such as `scale = log10` of a logarithmic axis, from its
+# `coord(...)` lines. The limits of `coord` only show part of the axes: the computations take all
+# the rows, so changing them redraws the axes without changing any result.
 function axis_settings(plot::Graphic)
     settings = Dict{Symbol,Any}(role => value for (role, value) in plot.scales if role === :x || is_y_scale(role))
     for step in plot.coords, role in (:x, :y)
-        haskey(step, role) && (settings[role] = merge(get(settings, role, (;)), step[role]))
+        haskey(step, role) && haskey(step[role], :scale) &&
+            (settings[role] = merge(get(settings, role, (;)), (; scale = step[role].scale)))
     end
     return (; settings...)
 end
