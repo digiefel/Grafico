@@ -206,6 +206,16 @@ end
     @test length(_plots(figure(fitted), Lines)) == 2
     removed = data(_trees) * mapping(:diameter, :height; color = binned(:species)) * mapping(color = nothing) * visual(Scatter)
     @test length(_plots(figure(removed), Scatter)) == 1
+    ## `mapping(x = nothing)` drops a positional x from the header or an earlier mapping, ungrouping apply.
+    ungrouped = @plot data(_trees) * mapping(binned(:species), :height) begin
+        visual(BoxPlot)
+        top = mapping(x = nothing) * apply(:height => maximum => :max_h)
+        mapping(y = top.max_h) * visual(HLines)
+    end
+    @test results(ungrouped).top.max_h == [25.0]
+    @test length(_plots(figure(ungrouped), HLines)) == 1
+    chained = data(_trees) * mapping(binned(:species), :height) * mapping(x = nothing) * apply(:height => maximum => :max_h)
+    @test Grafico.resolve(chained, nothing, (;)).max_h == [25.0]
 end
 
 @testset "apply groups rows in the order of their first rows, and missing is a group of its own" begin

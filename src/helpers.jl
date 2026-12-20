@@ -113,23 +113,7 @@ function renamer(arr::Union{AbstractArray, Tuple})
     return Renamer(k, v)
 end
 
-function sorter(ks...)
-    vs = map(to_string, ks)
-    return Renamer(ks, vs)
-end
-
-"""
-    sorter(ks)
-
-Utility to reorder a categorical variable, as in `sorter(["low", "medium", "high"])`.
-A vararg method `sorter("low", "medium", "high")` is also supported.
-`ks` should include all the unique values of the categorical variable.
-The order of `ks` is respected in the legend.
-"""
-function sorter(ks::Union{AbstractArray, Tuple})
-    vs = map(to_string, ks)
-    return Renamer(ks, vs)
-end
+# `sorter` removed in favor of `binned(...; by = ..., rev = ...)` and `Axes`/`Scales` `categories`.
 
 """
     Bin(value, low, high)
@@ -172,27 +156,43 @@ function (b::Binning)(value)
 end
 
 # A selector of `mapping` whose values go into bins.
-struct Binned{S,E}
+struct Binned{S,E,B}
     selector::S
     edges::E
+    by::B
+    rev::Bool
 end
+Binned(selector, edges) = Binned(selector, edges, nothing, false)
 
 """
-    binned(column)
-    binned(column, edges)
+    binned(column; by = nothing, rev = false)
+    binned(column, edges; by = nothing, rev = false)
 
-The values of `column` put into bins: one bin for each value, or one for each range between two
-`edges`, as `binned(:diameter, 0:5:50)` makes bins of 5 cm. A column mapped to a scale, such as `x`
-or `color`, is continuous; a binned one is a set of categories, which splits the rows into groups,
-as each bin a group, and takes a palette for its colours. Values with no place on a line, such as
-strings, have to be binned to go through a scale: `color = binned(:species)`. Bins of numbers sit on
-a continuous axis at their values, the middles of their ranges, so a binned layer and a raw one can
-share the axis.
+Treat `column` as discrete categories rather than a continuous variable. Without `edges`, each
+unique value becomes its own category; with `edges` (e.g. `binned(:diameter, 0:5:50)`), numeric
+values are grouped into half-open intervals `[low, high)` represented by their midpoints.
+
+Category order can be controlled directly via `by` and `rev`:
+- `by = :height => median` orders categories by an aggregation of another column (e.g. median height).
+- `by = :count` orders categories by row count (frequency).
+- `by = :data` keeps data appearance order.
+- `by = f` (a function) orders categories by `f(category)`.
+- `by = ["birch", "oak", "pine"]` sets an explicit category order.
+- `rev = true` reverses the resulting order.
+
+Binned roles split rows into groups for [`apply`](@ref) and map to categorical palettes in
+[`Scales`](@ref). Non-numeric values such as strings must be wrapped in `binned(...)` before
+mapping to a visual scale (e.g. `color = binned(:species)`).
 """
-binned(selector) = Binned(selector, nothing)
-binned(selector, edges) = Binned(selector, collect(edges))
-Base.show(io::IO, b::Binned{<:Any,Nothing}) = _call(io, "binned", (b.selector,))
-Base.show(io::IO, b::Binned) = _call(io, "binned", (b.selector, b.edges))
+binned(selector; by = nothing, rev::Bool = false) = Binned(selector, nothing, by, rev)
+binned(selector, edges; by = nothing, rev::Bool = false) = Binned(selector, collect(edges), by, rev)
+function Base.show(io::IO, b::Binned)
+    args = b.edges === nothing ? (b.selector,) : (b.selector, b.edges)
+    kwargs = Pair{Symbol,Any}[]
+    b.by === nothing || push!(kwargs, :by => b.by)
+    b.rev && push!(kwargs, :rev => true)
+    _call(io, "binned", args, kwargs)
+end
 
 struct Verbatim{T}
     x::T

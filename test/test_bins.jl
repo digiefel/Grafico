@@ -31,6 +31,39 @@ end
 @testset "Binned columns print as the code that makes them" begin
     @test repr(binned(:species)) == "binned(:species)"
     @test repr(binned(:diameter, 0:10:20)) == "binned(:diameter, [0, 10, 20])"
+    @test repr(binned(:species; by = :count, rev = true)) == "binned(:species; by = :count, rev = true)"
+end
+
+@testset "binned sorts categories by column stat, count, data order, function, or list" begin
+    rows = [
+        (species = "oak", height = 14.0),
+        (species = "oak", height = 16.0),
+        (species = "birch", height = 22.0),
+        (species = "pine", height = 8.0),
+        (species = "pine", height = 10.0),
+        (species = "pine", height = 12.0),
+    ]
+    xticks_labels(plt) = only(axes_of(figure(plt))).xticks[][2]
+
+    ## By aggregation of another column (mean height: pine=10, oak=15, birch=22).
+    avg(v) = sum(v) / length(v)
+    @test xticks_labels(data(rows) * mapping(binned(:species; by = :height => avg), :height) * visual(Scatter)) == ["pine", "oak", "birch"]
+    @test xticks_labels(data(rows) * mapping(binned(:species; by = :height => avg, rev = true), :height) * visual(Scatter)) == ["birch", "oak", "pine"]
+
+    ## By frequency (:count: birch=1, oak=2, pine=3).
+    @test xticks_labels(data(rows) * mapping(binned(:species; by = :count, rev = true), :height) * visual(Scatter)) == ["pine", "oak", "birch"]
+
+    ## By data appearance order (:data: oak, birch, pine).
+    @test xticks_labels(data(rows) * mapping(binned(:species; by = :data), :height) * visual(Scatter)) == ["oak", "birch", "pine"]
+
+    ## By function of category name (string length: oak=3, pine=4, birch=5).
+    @test xticks_labels(data(rows) * mapping(binned(:species; by = length), :height) * visual(Scatter)) == ["oak", "pine", "birch"]
+
+    ## By explicit list, and works inside @plot.
+    p = @plot data(rows) * mapping(binned(:species; by = :height => avg, rev = true), :height) begin
+        visual(BoxPlot)
+    end
+    @test xticks_labels(p) == ["birch", "oak", "pine"]
 end
 
 @testset "Bins of numbers sit at their values, beside the rows they come from" begin

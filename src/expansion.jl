@@ -48,11 +48,21 @@ function map_mapped(f, expression; chosen=value -> !isempty(paths(value)))
     expression isa Expr || return expression
     if Meta.isexpr(expression, :call) && expression.args[1] === :mapping
         ## A list of values, as `y` and `y2` give, has each of them.
-        mapped(value) = Meta.isexpr(value, :call) && value.args[1] === :(=>) ?
-            Expr(:call, :(=>), mapped(value.args[2]), value.args[3:end]...) :
-            Meta.isexpr(value, :vect) ? Expr(:vect, map(mapped, value.args)...) :
-            Meta.isexpr(value, :call) && value.args[1] === :binned ? Expr(:call, :binned, mapped(value.args[2]), value.args[3:end]...) :
-            chosen(value) ? f(value) : value
+        function mapped(value)
+            if Meta.isexpr(value, :call) && value.args[1] === :(=>)
+                return Expr(:call, :(=>), mapped(value.args[2]), value.args[3:end]...)
+            elseif Meta.isexpr(value, :vect)
+                return Expr(:vect, map(mapped, value.args)...)
+            elseif Meta.isexpr(value, :call) && value.args[1] === :binned
+                kw_by(p) = Meta.isexpr(p, :kw, 2) && p.args[1] === :by && Meta.isexpr(p.args[2], :call) && p.args[2].args[1] === :(=>) ?
+                    Expr(:kw, :by, mapped(p.args[2])) : p
+                arg_b(a) = Meta.isexpr(a, :parameters) ? Expr(:parameters, map(kw_by, a.args)...) :
+                    Meta.isexpr(a, :kw) ? kw_by(a) : mapped(a)
+                return Expr(:call, :binned, map(arg_b, value.args[2:end])...)
+            else
+                return chosen(value) ? f(value) : value
+            end
+        end
         argument(a) = Meta.isexpr(a, :kw) ? Expr(:kw, a.args[1], mapped(a.args[2])) :
             Meta.isexpr(a, :parameters) ? Expr(:parameters, map(argument, a.args)...) : mapped(a)
         return Expr(:call, :mapping, map(argument, expression.args[2:end])...)
@@ -72,9 +82,24 @@ function path_value(value)
         $(QuoteNode(value))))
 end
 
+# Whether every occurrence of `reads(e)` inside `expr` lives inside a `mapping(...)` call.
+function _only_reads_in_mapping(expr, reads, in_mapping::Bool = false)
+    reads(expr) && return in_mapping
+    expr isa Expr || return true
+    next_in = in_mapping || (Meta.isexpr(expr, :call) && expr.args[1] === :mapping)
+    return all(a -> _only_reads_in_mapping(a, reads, next_in), expr.args)
+end
+
+function _replace_result_reads(expr, reads, row::Symbol)
+    reads(expr) && return Expr(:., row, expr.args[2])
+    expr isa Expr || return expr
+    return Expr(expr.head, map(a -> _replace_result_reads(a, reads, row), expr.args)...)
+end
+
 # The line `line` of a block as code of an `InputLine`: what it adds to the header, or a line that reads
 # the result of the named line in `names` that it uses. A line reads a result in its mapping, such as
-# `mapping(result.gap, result.count)`, or draws it, such as `f * visual(Lines)`.
+# `mapping(result.gap, result.count)`, in a shape expression, such as `T(scaled(r.species), r.y) * visual(...)`,
+# or draws it directly, such as `f * visual(Lines)`.
 function input_line(line, names::Vector{Symbol}, yroles)
     roles = QuoteNode(Tuple(yroles))
     found = filter(name -> uses(line, name), names)
@@ -84,16 +109,21 @@ function input_line(line, names::Vector{Symbol}, yroles)
     reads(e) = Meta.isexpr(e, :., 2) && e.args[1] === name && e.args[2] isa QuoteNode
     reads_any(e) = reads(e) || e isa Expr && any(reads_any, e.args)
     if reads_any(line)
-        ## `result.count` is the path `:count` into each group of `result`.
-        paths_of(e) = reads(e) ? e.args[2] : e isa Expr ? Expr(e.head, map(paths_of, e.args)...) : e
-        return :($InputLine($(map_mapped(path_value, paths_of(line))), $(QuoteNode(name)), $roles))
+        if _only_reads_in_mapping(line, reads)
+            ## `result.count` is the path `:count` into each group of `result`.
+            paths_of(e) = reads(e) ? e.args[2] : e isa Expr ? Expr(e.head, map(paths_of, e.args)...) : e
+            return :($InputLine($(map_mapped(path_value, paths_of(line))), $(QuoteNode(name)), $roles))
+        end
+        row = gensym("row")
+        body = _replace_result_reads(line, reads, row)
+        return :($InputLine($ResultShape($row -> $body, $(QuoteNode(line))), $(QuoteNode(name)), $roles))
     end
     line === name && return :($InputLine(nothing, $(QuoteNode(name)), $roles))
     if Meta.isexpr(line, :call) && line.args[1] === :* && line.args[2] === name && !any(a -> uses(a, name), line.args[3:end])
         rest = length(line.args) == 3 ? line.args[3] : Expr(:call, :*, line.args[3:end]...)
         return :($InputLine($rest, $(QuoteNode(name)), $roles))
     end
-    error("A line of @plot reads the result `$name` in a mapping, such as `mapping($name.x)`, or draws it, " *
+    error("A line of @plot reads the result `$name` in a mapping or shape, such as `mapping($name.x)`, or draws it, " *
         "such as `$name * visual(Lines)`; `$line` does neither")
 end
 
@@ -292,6 +322,8 @@ function bind_plot_inputs(expressions,names=Symbol[])
     function selector(@nospecialize(e))
         reads_result(e) && return e
         e = dimension_selector(e)
+        Meta.isexpr(e, :parameters) && return Expr(:parameters, Any[selector(a) for a in e.args]...)
+        Meta.isexpr(e, :kw) && return Expr(:kw, e.args[1], selector(e.args[2]))
         if (e isa Symbol || e isa Expr) && isempty(paths(e))
             return bind(e)
         elseif Meta.isexpr(e,:call)
@@ -344,7 +376,12 @@ function map_paths(f, layer::Layer)
     mapped(value::Pair) = mapped(first(value)) => last(value)
     mapped(value::AbstractVector) = any(v -> v isa Union{Pair,Path,Formula}, value) ? map(mapped, value) : value
     mapped(value::Union{Path,Formula}) = f(value)
-    mapped(value::Binned) = Binned(mapped(value.selector), value.edges)
+    mapped(value::Binned) = Binned(
+        mapped(value.selector),
+        value.edges,
+        value.by isa Pair ? mapped(first(value.by)) => last(value.by) : value.by,
+        value.rev,
+    )
     mapped(value) = value
     return Layer(layer.transformation, layer.data, Any[mapped(v) for v in layer.positional],
         NamedArguments(collect(keys(layer.named)), Any[mapped(v) for v in layer.named]), layer.inherited)
@@ -386,6 +423,33 @@ column_name(path::Path) = length(path.names) == 1 ? only(path.names) :
     error("A plot of data(...) reads its columns by name, such as :Wafer, not $path")
 column_name(formula::Formula) = error("A plot of data(...) reads its columns by name, such as :Wafer, not $formula")
 
+function _resolve_result_shape(rs::ResultShape, result::Result)
+    table = getfield(result, :table)
+    n = length(result)
+    n == 0 && return Layers(Layer[])
+    facet_named = Pair{Symbol,Any}[p for p in getfield(result, :named) if first(p) in (:col, :row, :wrap)]
+    out = Layer[]
+    for i in 1:n
+        row = (; (k => table[k][i] for k in keys(table))...)
+        val = Base.invokelatest(rs.fn, row)
+        (val === nothing || val === false) && continue
+        if isempty(facet_named)
+            append!(out, _layers(drawable(val)))
+        else
+            ftable = (; (column(v) => [table[column(v)][i]] for (_, v) in facet_named)...)
+            shape_obj = val isa AbstractMark ? val : (val isa Layer ? fixed_shape(val) : nothing)
+            if shape_obj !== nothing
+                for p in primitives(shape_obj)
+                    push!(out, data(merge(ftable, (; _mark = [verbatim(p)]))) * mapping(:_mark; facet_named...) * visual(PlacedMark))
+                end
+            else
+                append!(out, _layers(drawable(val)))
+            end
+        end
+    end
+    return Layers(out)
+end
+
 # The layers of the line over `input`, after their computations. A layer without data reads
 # its paths from the input's items, and a layer of `data(items)` from those items; a layer of a
 # table names its columns. A line that reads a result in `results` takes its values from the result's
@@ -394,6 +458,7 @@ function resolve(line::InputLine, input, results::Dict{Symbol,Any}, axes::NamedT
     axes = (; axes..., yroles=line.yroles)
     if line.result !== nothing
         result = results[line.result]
+        line.layer isa ResultShape && return _resolve_result_shape(line.layer, result)
         header isa Layer && line.layer isa Layer && isempty(line.layer.positional) && reads_input(line.layer) &&
             return resolve(joined(header, line.layer, result, input), nothing, axes)
         tabulated = line.layer isa Union{Layer,Layers} ? tabulate(line.layer, result) : nothing
@@ -547,8 +612,12 @@ function takes_input(plot::Graphic)
 end
 takes_input(_) = false
 
-# Whether `plot` draws a table of its own, such as `data(df)`, in its header or in a line. A plot
-# without one, such as `@plot mapping() begin end`, draws the items of its input once a line reads them.
+"""
+    has_data(plot::Graphic) -> Bool
+
+Return `true` if `plot` carries its own data table (for example via `data(df)` in its header or in
+a layer), or `false` if it is a data-less template awaiting `data(items) * plot`.
+"""
 function has_data(plot::Graphic)
     own(layer::Layer) = layer.data !== nothing && !is_item_source(layer.data)
     own(layers::Layers) = any(own, layers.layers)

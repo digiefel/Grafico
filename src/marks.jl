@@ -25,6 +25,8 @@ end
 MarkTransform(; a=1.0, b=0.0, tx=_NONE, c=0.0, d=1.0, ty=_NONE) =
     MarkTransform(Float64(a), Float64(b), _measure(tx), Float64(c), Float64(d), _measure(ty))
 
+const _Coord = Union{Real,Measure,Scaled}
+
 """
     T(dx, dy)
 
@@ -32,7 +34,7 @@ Translate a shape by `(dx, dy)` when multiplied on the left: `T(1, 2) * visual(C
 `dx` and `dy` can be in [`pixels`](@ref), [`relative`](@ref) to the panel or [`scaled`](@ref):
 `T(relative(0.85), relative(0.06)) * scalebar` puts a scale bar in the corner of the panel.
 """
-T(dx::_Number, dy::_Number) = MarkTransform(; tx=_measure(dx), ty=_measure(dy))
+T(dx::_Coord, dy::_Coord) = MarkTransform(; tx=_measure(dx), ty=_measure(dy))
 
 """
     U(sx, [sy=sx])
@@ -57,7 +59,7 @@ end
 # and is 1 long on the axis.
 _translate(outer::Measure, inner::Measure) =
     Measure(outer.data + inner.data, outer.pixel + inner.pixel, outer.relative + inner.relative,
-            outer.origin === :none ? inner.origin : outer.origin)
+            outer.origin === :none ? inner.origin : outer.origin, _combine_refs(outer.refs, inner.refs))
 
 function Base.:*(t1::MarkTransform, t2::MarkTransform)
     return MarkTransform(
@@ -71,11 +73,11 @@ function Base.:*(t1::MarkTransform, t2::MarkTransform)
 end
 
 # Where `t` takes the point `(x, y)`, with units.
-place_point(t::MarkTransform, x::_Number, y::_Number) =
+place_point(t::MarkTransform, x::_Coord, y::_Coord) =
     (_translate(t.tx, t.a * _measure(x) + t.b * _measure(y)), _translate(t.ty, t.c * _measure(x) + t.d * _measure(y)))
 
 # Where `t` takes the point `(x, y)`, on the axes: for shapes in data units alone.
-apply_point(t::MarkTransform, x::_Number, y::_Number) = Point2f(map(_plain, place_point(t, x, y))...)
+apply_point(t::MarkTransform, x::_Coord, y::_Coord) = Point2f(map(_plain, place_point(t, x, y))...)
 
 # The angle by which `t` turns a shape, for text, whose letters turn with it.
 _angle(t::MarkTransform) = atan(t.c, t.a)
@@ -96,7 +98,7 @@ end
 const PointShape = Union{Scatter, Lines, ScatterLines, LineSegments, Makie.Text, Poly}
 
 _points(xs::AbstractVector, ys::AbstractVector) = [(_measure(x), _measure(y)) for (x, y) in zip(xs, ys)]
-_points(x::_Number, y::_Number) = [(_measure(x), _measure(y))]
+_points(x::_Coord, y::_Coord) = [(_measure(x), _measure(y))]
 _points(shape::AbstractVector) = [(_measure(p[1]), _measure(p[2])) for p in shape]
 
 """

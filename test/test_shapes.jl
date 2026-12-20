@@ -48,6 +48,101 @@ end
     fig = figure(data(rows) * mapping(binned(:city), :t) * visual(BarPlot) + label)
     text = only(only(plots_of(fig, Grafico.PlacedMark)).plots)
     @test first(text[1][])[1] ≈ 2.5
+
+    ## Category names resolve through the axis scale, including arithmetic and reordered categories.
+    mid = T((scaled("b") + scaled("c")) / 2, 2) * visual(Makie.Text, 0, 0; text = "bc")
+    fig2 = figure(data(rows) * mapping(binned(:city; by = ["c", "a", "b"]), :t) * visual(BarPlot) + mid)
+    text2 = only(only(plots_of(fig2, Grafico.PlacedMark)).plots)
+    ## Under order ["c", "a", "b"], "c" is at 1 and "b" is at 3, so their midpoint is 2.0.
+    @test first(text2[1][])[1] ≈ 2.0
+
+    ## Offset from a named category, plus renamed label lookup.
+    shifted = visual(Lines, [scaled("Oak") + 0.25, scaled("Pine") - 0.25], [1, 2])
+    trees_small = [(species = s, h = h) for (s, h) in (("birch", 1.0), ("oak", 2.0), ("pine", 3.0))]
+    ren = renamer("birch" => "Birch", "oak" => "Oak", "pine" => "Pine")
+    fig3 = figure(data(trees_small) * mapping(binned(:species => ren), :h) * visual(BarPlot) + shifted)
+    pts3 = only(only(plots_of(fig3, Grafico.PlacedMark)).plots)[1][]
+    @test first.(pts3) ≈ [2.25, 2.75]
+
+    ## Symbol and Bool categories work as well.
+    sym_rows = [(k = k, v = v) for (k, v) in ((:alpha, 1.0), (:beta, 2.0))]
+    fig4 = figure(data(sym_rows) * mapping(binned(:k), :v) * visual(BarPlot) + T(scaled(:beta), 1.5) * visual(Makie.Text, 0, 0; text = "b"))
+    @test first(only(only(plots_of(fig4, Grafico.PlacedMark)).plots)[1][])[1] ≈ 2.0
+
+    bool_rows = [(flag = f, v = v) for (f, v) in ((false, 1.0), (true, 2.0))]
+    fig5 = figure(data(bool_rows) * mapping(binned(:flag), :v) * visual(BarPlot) + T(scaled(true), 1.5) * visual(Makie.Text, 0, 0; text = "t"))
+    @test first(only(only(plots_of(fig5, Grafico.PlacedMark)).plots)[1][])[1] ≈ 2.0
+
+    ## Unknown category (or symbol against string categories) produces a clear error.
+    @test_throws ArgumentError figure(data(rows) * mapping(binned(:city), :t) * visual(BarPlot) + T(scaled("missing"), 1) * visual(Makie.Text, 0, 0; text = "x"))
+    @test_throws ArgumentError figure(data(rows) * mapping(binned(:city), :t) * visual(BarPlot) + T(scaled(:a), 1) * visual(Makie.Text, 0, 0; text = "x"))
+    @test sprint(show, (scaled("oak") + scaled("pine")) / 2) == "0.5 * scaled(\"oak\") + 0.5 * scaled(\"pine\")"
+end
+
+@testset "Shapes inside @plot read fields of named apply results" begin
+    rows = [(species = s, height = h, site = site) for (s, h, site) in (
+        ("birch", 10.0, "north"), ("birch", 12.0, "south"),
+        ("oak", 14.0, "north"), ("oak", 16.0, "south"),
+        ("pine", 20.0, "north"), ("pine", 26.0, "south"),
+    )]
+
+    ## 1-row panel summary feeding shapes (LineSegments, ScatterLines, Text) with scaled("oak") + pixels.
+    annotated = @plot data(rows) * mapping(binned(:species), :height) begin
+        visual(BoxPlot; width = 0.45)
+        m = mapping(x = nothing) * apply(rs -> begin
+            oak = sum(r.height for r in rs if r.species == "oak") / count(r -> r.species == "oak", rs)
+            pine = sum(r.height for r in rs if r.species == "pine") / count(r -> r.species == "pine", rs)
+            (; oak, pine, mid = (oak + pine) / 2, diff = round(pine - oak; digits = 1))
+        end)
+        visual(LineSegments,
+            [scaled("oak") + 0.22, (scaled("oak") + scaled("pine")) / 2,
+             (scaled("oak") + scaled("pine")) / 2, scaled("pine") - 0.22],
+            [m.oak, m.oak, m.pine, m.pine];
+            color = :gray35, linestyle = :dash)
+        visual(ScatterLines,
+            [(scaled("oak") + scaled("pine")) / 2, (scaled("oak") + scaled("pine")) / 2],
+            [m.oak, m.pine];
+            color = :crimson)
+        T((scaled("oak") + scaled("pine")) / 2, m.mid) * T(pixels(8), 0) * visual(
+            Makie.Text, 0, 0; text = "+$(m.diff) m", color = :crimson)
+    end
+    fig = figure(annotated)
+    @test length(plots_of(fig, Grafico.PlacedMark)) == 3
+    @test occursin("m.mid", repr(annotated))
+
+    ## Multi-row apply result: draws one shape per group row.
+    per_group = @plot data(rows) * mapping(binned(:species), :height) begin
+        visual(BoxPlot)
+        med = apply(:height => (v -> sum(v) / length(v)))
+        T(scaled(med.species), med.height) * T(0, pixels(6)) *
+            visual(Makie.Text, 0, 0; text = "$(round(med.height; digits = 1)) m")
+    end
+    fig_g = figure(per_group)
+    @test length(plots_of(fig_g, Grafico.PlacedMark)) == 3
+
+    ## Faceted plot: each facet draws its own shape from its facet's row of `m`.
+    faceted = @plot data(rows) * mapping(binned(:species), :height; col = :site) begin
+        visual(Scatter)
+        top = mapping(x = nothing) * apply(:height => maximum => :max_h)
+        T(scaled("pine"), top.max_h) * T(0, pixels(6)) * visual(Makie.Text, 0, 0; text = "max $(top.max_h)")
+    end
+    fig_f = figure(faceted)
+    @test length(axes_of(fig_f)) == 2
+    @test all(ax -> count(p -> p isa Grafico.PlacedMark, ax.scene.plots) == 1, axes_of(fig_f))
+
+    ## Reactive Observable data updates result-driven shapes automatically.
+    obs_rows = Observable(rows)
+    live = @plot data(obs_rows) * mapping(binned(:species), :height) begin
+        visual(Scatter)
+        top = mapping(x = nothing) * apply(:height => maximum => :max_h)
+        T(scaled("pine"), top.max_h) * visual(Makie.Text, 0, 0; text = "$(top.max_h)")
+    end
+    fig_live = figure(live)
+    @test first(only(only(plots_of(fig_live, Grafico.PlacedMark)).plots)[1][])[2] ≈ 26.0
+    obs_rows[] = [(species = s, height = 2h, site = site) for (s, h, site) in (
+        ("birch", 10.0, "north"), ("oak", 14.0, "north"), ("pine", 30.0, "north"),
+    )]
+    @test first(only(only(plots_of(fig_live, Grafico.PlacedMark)).plots)[1][])[2] ≈ 60.0
 end
 
 struct Dumbbell

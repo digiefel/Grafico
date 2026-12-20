@@ -31,6 +31,13 @@ struct InputLine
     yroles::Tuple
 end
 
+# A shape (or visual expression) inside `@plot` that reads fields of a named `apply` result,
+# evaluated once per row of that result at draw time.
+struct ResultShape
+    fn::Function
+    code::Any
+end
+
 # A legend text that reads values of the input or of named results: `text(entry, rows, results)` is
 # the text of `entry`. `rows` are the `LegendRows` of `header`, the header's mapping with the paths
 # that the text reads, and `results` are the named results of the block. `code` is the expression in
@@ -98,16 +105,19 @@ struct PlotTheme
 end
 
 """
-A plot: its header, its lines, each with layers of its own, and its settings, as the lines of
-[`@plot`](@ref) give them. Each line takes the data and the mapping of the header, unless it sets
-its own. A role that a line takes from the header is left out of the layers that cannot show it,
-such as `markersize` of a `Lines` layer. A plot displays as its Makie figure; `figure(plot)` gives
-that figure as a value, and `repr(plot)` prints the plot's code.
+    Graphic
 
-A plot without `data(...)` takes its items when it is multiplied by `data(items)`, which joins its
-header: the values of its lines, its named lines such as `f = apply(...)`, and the legend texts that
-read them come from those items. Multiplying a plot by settings, such as `plot * Axes(...)`,
-`plot * Scales(...)`, `plot * Layout(...)`, or `plot * Theme(...)`, applies them to the whole plot.
+Representation of a Grafico plot, storing its optional shared header, ordered layers, named
+intermediate computations (e.g. `f = apply(...)`), and plot-wide modifiers ([`Axes`](@ref),
+[`Scales`](@ref), [`Layout`](@ref), [`Inspector`](@ref), annotations, insets, and Makie `Theme`).
+
+A `Graphic` created with data renders directly as a `Makie.Figure`; call [`figure`](@ref) to obtain
+the figure explicitly, or `repr(plot)` to print equivalent [`@plot`](@ref) code. When created
+without `data(...)`, a `Graphic` acts as a reusable template that accepts data via
+`data(items) * plot`.
+
+Multiply a `Graphic` by [`Axes`](@ref), [`Scales`](@ref), [`Layout`](@ref), [`Inspector`](@ref),
+[`annotate`](@ref), [`inset`](@ref), or a Makie `Theme` to customize the whole plot.
 """
 struct Graphic
     ## The layer that each line takes its data and mapping from, such as `data(df) * mapping(:x, :y)`

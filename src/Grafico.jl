@@ -22,7 +22,7 @@ export Motion, MotionPlan, to, along, sequence, together, stagger, retime, hold
 public plan, seek!, duration
 export Layer, Layers, ProcessedLayer, ProcessedLayers, zerolayer
 export Entry, AxisEntries, FigureGrid
-export renamer, sorter, binned, verbatim, presorted, cols
+export renamer, binned, verbatim, presorted, cols
 export visual, subvisual, transformation, data, geodata, dims, mapping
 export datetimeticks
 export draw, facet!, colorbar!, legend!, paginate

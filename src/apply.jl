@@ -45,32 +45,50 @@ item indices for workspace computations.
 """
 unnest_items(_; columns...) = unnest(; columns...)
 
-"""
-    scaled(channel)
-
-The value of a channel, such as `:x`, `:y` or `:color`, inside its scale: the logarithm of y on a
-logarithmic axis, the place of a value in the colour map. `apply(scaled(:y) => mean)` takes the
-mean of the y values as the axis places them, and its result is placed back on the axis: on a
-logarithmic axis, that is the geometric mean. A named role reads an element of the plot type
-instead of a row when the plot type makes elements of its own: `color = scaled(:y)` with
-`visual(Hist)` colours each bar by its height.
-"""
 struct Scaled
     channel::Any
 end
-scaled(channel) = Scaled(channel)
+
+"""
+    scaled(channel::Symbol)
+
+Access a mapped channel's value in *scale space* rather than raw data space—for example, `log10(y)`
+on a logarithmic axis, or a position inside a colormap.
+
+- Inside [`apply`](@ref), `apply(scaled(:y) => mean)` averages values in transformed axis space and
+  maps the result back to data space (computing the geometric mean on a `log10` axis).
+- In [`mapping`](@ref), `color = scaled(:y)` with `visual(Hist)` colors each generated bar by its
+  computed height.
+- For shape and mark coordinates, see `scaled(v::Real)`.
+"""
+scaled(channel::Symbol) = Scaled(channel)
 Base.show(io::IO, s::Scaled) = (print(io, "scaled("); show(io, s.channel); print(io, ")"))
+
+# When a `Scaled` symbol (e.g. `scaled(:oak)`) is used as a shape coordinate or combined with units,
+# promote it to a category-referencing `Measure`.
+_measure(s::Scaled) = Measure(0.0, 0.0, 0.0, :scaled, Pair{Any,Float64}[s.channel => 1.0])
+Base.:+(a::Scaled, b::Union{Real,Measure,Scaled}) = _measure(a) + _measure(b)
+Base.:+(a::Union{Real,Measure}, b::Scaled) = _measure(a) + _measure(b)
+Base.:-(a::Scaled) = -_measure(a)
+Base.:-(a::Scaled, b::Union{Real,Measure,Scaled}) = _measure(a) - _measure(b)
+Base.:-(a::Union{Real,Measure}, b::Scaled) = _measure(a) - _measure(b)
+Base.:*(k::Real, a::Scaled) = k * _measure(a)
+Base.:*(a::Scaled, k::Real) = _measure(a) * k
+Base.:/(a::Scaled, k::Real) = _measure(a) / k
+
+struct Pixels
+    channel::Any
+end
 
 """
     pixels(channel)
 
-The value of a channel as it is drawn: a colour as `RGBAf`, a size in pixels. `strokecolor =
-pixels(:color => darker)` gives each point an edge made from the colour of its fill, after the
-colour scale has turned its value into a colour. `darker` takes one colour at a time.
+Access a mapped channel's rendered screen value—for example, `RGBAf` for `:color` or pixel size
+for `:markersize`. For instance, `strokecolor = pixels(:color => darker)` derives each marker's
+stroke color from its resolved fill color.
+
+For screen-space lengths in shapes and marks, see `pixels(n::Real)`.
 """
-struct Pixels
-    channel::Any
-end
 pixels(channel) = Pixels(channel)
 Base.show(io::IO, p::Pixels) = (print(io, "pixels("); show(io, p.channel); print(io, ")"))
 
@@ -182,37 +200,6 @@ function group_values(result::Result)::Vector{NamedTuple}
     end
 end
 
-"""
-    apply(source => f => name, ...; rows = false)
-    apply(f)
-
-Run `f` once for each group of rows of a layer, on whole columns, and give a new table. The groups
-are the rows with equal values in the roles of categories, such as `color = :species`, and in
-`group`; without such roles, `f` runs once on all rows.
-
-The source is a column, such as `:diameter`, several columns, such as `[:diameter, :height]`, which
-`f` takes as separate arguments, or the value of a channel in its scale, such as `scaled(:y)`.
-`apply(f)` passes the group's rows as the kind of table given to `data`: for a vector of named
-tuples, the vector of the group's rows, so `apply(rows -> argmax(row -> row.height, rows))` gives the
-tallest tree of each group. What `f` returns decides the table:
-
-  - a single value, such as the number of `mean`, gives one row for each group;
-  - a vector gives one value for each row of the group, and the table keeps the group's other
-    columns;
-  - a named tuple gives its own columns, and a single value in it repeats on each row; a row of the
-    group is such a named tuple, and gives a table of one row;
-  - a vector of rows, such as `[(answer = a, share = 0.5) for a in answers]`, gives those rows.
-
-`name` names the column of a single value or of a vector. Without it, the column takes the name of
-the source, as `apply(:diameter => mean)` gives the column `diameter`. The table also has the
-columns of the group's roles, such as `species`, and keeps their roles, except `group`, which only
-splits the rows: the result draws as a layer with them, as `c * visual(VLines)`.
-
-With `rows = true`, a single value repeats on each row of its group whenever the layer maps a
-column that varies within the group, such as the diameter on x: the mean height of each species then
-draws at the diameter of each of its trees. Inside `@plot`, `mapping(y = mean(:height))` writes
-this `apply`, and `mapping(y = bin.(:height))`, with a dot, computes a value for each row.
-"""
 struct Apply
     computations::Vector{Any}
     ## Whether a single value repeats on each row of its group when the layer maps a column that
@@ -220,6 +207,36 @@ struct Apply
     rows::Bool
 end
 Apply(computations) = Apply(computations, false)
+
+"""
+    apply(source => f => name, ...; rows = false)
+    apply(f)
+
+Apply `f` once per group of rows in a layer, operating on whole columns (rather than row by row),
+and return a [`Result`](@ref) table. Groups are defined by `group` and any binned/categorical roles
+such as `color = binned(:species)`. Without grouping roles, `f` runs once over the entire dataset.
+
+The `source` selector may be a single column (`:diameter`), a vector of columns passed as separate
+arguments (`[:diameter, :height]`), or a transformed channel (`scaled(:y)`). Calling `apply(f)`
+without a source passes each group's sub-table in the same format supplied to [`data`](@ref) (for
+example, a vector of named tuples).
+
+The return value of `f` determines the output shape:
+
+- A scalar (e.g. `mean`) produces one row per group.
+- A vector produces one value per row in the group, preserving the group's other columns.
+- A `NamedTuple` produces one column per field (scalars broadcast across rows in the group);
+  returning a single row from `apply(f)` yields one row per group.
+- A vector of named tuples produces those rows directly for each group.
+
+`name` sets the output column name (defaulting to the source column name when omitted). Grouping
+columns and their mapped roles are preserved automatically (except `group`, which only partitions
+rows), so the result can be plotted directly (e.g. `m * visual(VLines)`).
+
+When `rows = true`, scalar outputs repeat across every row in their group when another mapped
+column varies within the group. Inside [`@plot`](@ref), un-dotted column calls such as
+`mapping(y = mean(:height))` lower to `apply(...; rows = true)`.
+"""
 apply(computations...; rows::Bool = false) = Apply(collect(Any, computations), rows)
 
 Base.show(io::IO, a::Apply) = (print(io, "apply("); join(io, (sprint(code_of_computation, c) for c in a.computations), ", "); print(io, ")"))

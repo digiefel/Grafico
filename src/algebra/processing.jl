@@ -114,6 +114,7 @@ end
 
 with_presorted_indices(arr) = arr
 function with_presorted_indices(arr::AbstractArray{<:AbstractArray{<:Presorted}})
+    all(subarr -> all(el -> el.i != 0, subarr), arr) && return arr
     s = Dict{Any, UInt16}() # TODO: how to get parametric type in Union{T,Missing} case? where T throws UndefVarError then
     with_indices = map(arr) do subarr
         map(subarr) do el
@@ -223,7 +224,7 @@ end
 ## Bins
 
 # Whether the values of an argument, by group, are bins.
-isbinnedarray(values) = any(group -> any(v -> v isa Bin, group), values)
+isbinnedarray(values) = any(group -> any(v -> v isa Bin || (v isa Presorted && v.x isa Bin), group), values)
 
 # Values that a scale can place without bins: numbers, dates and times, geometries, and categories
 # made on purpose, such as bins, `sorter`'s and the series of `ydims()`.

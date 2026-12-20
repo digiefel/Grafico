@@ -19,12 +19,56 @@ end
 Makie.convert_arguments(::Type{<:PlacedMark}, m::PrimitiveMark) = (PrimitiveMark[m],)
 Makie.convert_arguments(::Type{<:PlacedMark}, ms::AbstractVector{<:PrimitiveMark}) = (collect(PrimitiveMark, ms),)
 
-_is_plain(m::Measure) = iszero(m.pixel) && iszero(m.relative) && m.origin in (:data, :none)
+_is_plain(m::Measure) = iszero(m.pixel) && iszero(m.relative) && isempty(m.refs) && m.origin in (:data, :none)
 _placed_coordinates(p::PrimitiveMark) = [place_point(p.transform, x, y) for (x, y) in p.points]
 _placed(p::PrimitiveMark) = !all(xy -> all(_is_plain, xy), _placed_coordinates(p))
 
 # The shapes that `visual(PlacedMark, marks)` draws, so that `T`, `U` and `R` move them again.
 shape(::Type{<:PlacedMark}, arguments, attributes) = CompositeMark(AbstractMark[(v.x for v in only(arguments))...])
+
+# Resolve category / temporal references inside `Measure.refs` against an axis's scales so
+# `PlacedMark` receives plain numeric coordinates in scale space.
+function _resolve_scaled_ref(ref, channel::Type{<:VisualChannel}, ase)
+    cat_dict = get(ase.categoricalscales, channel, nothing)
+    if cat_dict !== nothing && !isempty(cat_dict)
+        scale = first(values(cat_dict))
+        dv = datavalues(scale)
+        pv = plotvalues(scale)
+        idx = findfirst(d -> unwrap_isequal(d, ref), dv)
+        if idx === nothing
+            dl = datalabels(scale)
+            idx = findfirst(l -> isequal(l, ref), dl)
+        end
+        idx !== nothing && return Float64(pv[idx])
+        axis_name = channel === XChannel ? "x" : "y"
+        throw(ArgumentError("scaled($(repr(ref))) does not match any category on the $axis_name axis; available categories are $(join(repr.(dv), ", "))."))
+    end
+    ref isa TimeType && return Float64(datetime2float(ref))
+    axis_name = channel === XChannel ? "x" : "y"
+    throw(ArgumentError("scaled($(repr(ref))) requires a categorical $axis_name axis (or a real number)."))
+end
+
+function _resolve_measure(m::Measure, channel::Type{<:VisualChannel}, ase)
+    isempty(m.refs) && return m
+    val = m.data + sum(w * _resolve_scaled_ref(ref, channel, ase) for (ref, w) in m.refs; init = 0.0)
+    return Measure(val, m.pixel, m.relative, m.origin)
+end
+
+function _resolve_mark_measures(p::PrimitiveMark, ase)
+    t = p.transform
+    tx = _resolve_measure(t.tx, XChannel, ase)
+    ty = _resolve_measure(t.ty, YChannel, ase)
+    points = [(_resolve_measure(x, XChannel, ase), _resolve_measure(y, YChannel, ase)) for (x, y) in p.points]
+    return PrimitiveMark(p.plottype, points, p.attributes, MarkTransform(t.a, t.b, tx, t.c, t.d, ty))
+end
+
+function _resolve_entry_measures(entry::Entry, ase)
+    entry.plottype === PlacedMark || return entry
+    arg = only(entry.positional)
+    resolved = arg isa PrimitiveMark ? _resolve_mark_measures(arg, ase) :
+               arg isa AbstractVector ? PrimitiveMark[_resolve_mark_measures(m, ase) for m in arg] : arg
+    return Entry(entry.plottype, Any[resolved], entry.named)
+end
 
 # Where each point of `p` lands in the data coordinates of `scene`, for the viewport `vp`.
 function _placed_points(scene::Makie.Scene, p::PrimitiveMark, vp)

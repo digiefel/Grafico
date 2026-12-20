@@ -36,6 +36,12 @@ end
 
 Layer(transformation, data, positional, named) = Layer(transformation, data, positional, named, false)
 
+"""
+    transformation(f) -> Layer
+
+Wrap a transformation callable `f` (such as a visual or `apply` step) into a [`Layer`](@ref) that
+can be multiplied onto data and mapping layers.
+"""
 transformation(f) = Layer(transformation = f)
 
 """
@@ -131,13 +137,25 @@ mapping(args...; kwargs...) = _hasobs((args,(;kwargs...))) ? _lift_call(mapping,
 
 ⨟(f, g) = f === identity ? g : g === identity ? f : g ∘ f
 
+function _promote_dropped_positions(positional::Vector, named::NamedArguments, dropped::Set{Symbol})
+    (isempty(dropped) || isempty(positional)) && return positional, named
+    promoted = NamedArguments()
+    for (name, val) in zip((:x, :y, :z), positional)
+        name in dropped && continue
+        insert!(promoted, name, val)
+    end
+    return Any[], merge(promoted, named)
+end
+
 function Base.:*(l::Layer, l′::Layer)
     transformation = l.transformation ⨟ l′.transformation
     data = isnothing(l′.data) ? l.data : l′.data
-    positional = vcat(l.positional, l′.positional)
-    ## A role set to `nothing`, as in `mapping(color = nothing)`, removes the role.
-    named = merge(l.named, l′.named)
-    removed = [k for (k, v) in pairs(l′.named) if v === nothing]
+    removed = Set(k for (k, v) in pairs(l′.named) if v === nothing)
+    dropped_pos = intersect(removed, (:x, :y, :z))
+    base_pos, base_named = isempty(l′.positional) ? _promote_dropped_positions(l.positional, l.named, dropped_pos) : (l.positional, l.named)
+    positional = vcat(base_pos, l′.positional)
+    ## A role set to `nothing`, as in `mapping(color = nothing)` or `mapping(x = nothing)`, removes the role.
+    named = merge(base_named, l′.named)
     isempty(removed) || (named = NamedArguments(filter(k -> !(k in removed), collect(keys(named))), [named[k] for k in keys(named) if !(k in removed)]))
     ## Arguments by place stay those of a header only when both layers took theirs from one.
     inherited = !isempty(positional) && (isempty(l.positional) || l.inherited) && (isempty(l′.positional) || l′.inherited)

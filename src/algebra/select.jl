@@ -126,10 +126,58 @@ function select(data::Columns, direct::DirectData{T}) where {T}
     return (arr,) => identity => "" => nothing
 end
 
-# A binned selector: the values of its selector, put into bins.
+function _order_bins(data, raw_bins::AbstractVector, by, rev::Bool)
+    cats = Any[c for c in unique(raw_bins) if !ismissing(c)]
+    ordered = if by === nothing
+        sort(cats; lt = natural_lt, rev)
+    elseif by === :data
+        rev ? reverse(cats) : cats
+    elseif by === :count
+        counts = Dict{Any,Int}()
+        for b in raw_bins
+            ismissing(b) || (counts[b] = get(counts, b, 0) + 1)
+        end
+        sort(cats; by = c -> counts[c], rev)
+    elseif by isa Pair
+        aux_vs, (aux_f, _) = select(data, first(by))
+        aux_vals = map(aux_f, aux_vs...)
+        agg = last(by)
+        scores = Dict{Any,Any}()
+        for c in cats
+            group_vals = [aux_vals[i] for i in eachindex(raw_bins) if !ismissing(raw_bins[i]) && isequal(raw_bins[i], c)]
+            scores[c] = agg(group_vals)
+        end
+        sort(cats; by = c -> scores[c], rev)
+    elseif by isa Function
+        sort(cats; by = c -> by(unwrap(c)), rev)
+    elseif by isa Union{AbstractVector, Tuple}
+        pos_map = Dict{Any,Int}()
+        for (i, item) in enumerate(by)
+            pos_map[unwrap(item)] = i
+        end
+        known = sort(filter(c -> haskey(pos_map, unwrap(c)), cats); by = c -> pos_map[unwrap(c)])
+        rest = sort(filter(c -> !haskey(pos_map, unwrap(c)), cats); lt = natural_lt)
+        combined = vcat(known, rest)
+        rev ? reverse(combined) : combined
+    else
+        throw(ArgumentError("Unsupported `by` specification in `binned`: $(repr(by)). Use `:col => fn`, `:count`, `:data`, a function, or a list of categories."))
+    end
+    return Dict{Any,UInt16}(c => UInt16(i) for (i, c) in enumerate(ordered))
+end
+
+# A binned selector: the values of its selector, put into bins (optionally ordered via `by` and `rev`).
 function select(data, b::Binned)
     vs, (f, (label, scaleid)) = select(data, b.selector)
-    return vs => (Binning(b.edges) ∘ f) => label => scaleid
+    if b.by === nothing && !b.rev
+        return vs => (Binning(b.edges) ∘ f) => label => scaleid
+    end
+    raw_bins = map(Binning(b.edges) ∘ f, vs...)
+    ranks = _order_bins(data, raw_bins, b.by, b.rev)
+    ranked = map(raw_bins) do bin
+        ismissing(bin) && return missing
+        b.edges === nothing ? Bin(Presorted(bin.value, ranks[bin])) : Presorted(bin, ranks[bin])
+    end
+    return (ranked,) => identity => label => scaleid
 end
 function select(data, x::Pair{<:Binned, <:Union{Symbol, AbstractString}})
     vs, (f, (_, scaleid)) = select(data, first(x))

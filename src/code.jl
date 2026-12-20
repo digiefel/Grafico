@@ -92,6 +92,7 @@ end
 function Base.show(io::IO, line::InputLine)
     line.result === nothing && return code(io, line.layer)
     line.layer === nothing && return print(io, line.result)
+    line.layer isa ResultShape && return _kept(io, line.layer.code)
     reads = line.layer isa Union{Layer,Layers} && reads_input(line.layer)
     reads ? code(IOContext(io, :grafico_result => line.result), line.layer) :
         (print(io, line.result, " * "); code(io, line.layer))
