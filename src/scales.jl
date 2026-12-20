@@ -124,7 +124,7 @@ struct RotationChannel end
 # maybe channels that completely avoid scales
 struct ViolinSideChannel end
 struct ContourColorChannel end # this is just so the third contour argument doesn't conflict with other things for now, it's complex to handle in its interplay with `color` and `levels`
-struct PlaceholderChannel end # choropleth for example takes as first arg only geometries which avoid scales, but for now we still have to give an channel to 1, so this can serve for that purpose
+struct PlaceholderChannel end # choropleth for example takes as first arg only geometries which avoid scales, but for now we still have to give a channel to 1, so this can serve for that purpose
 struct ABInterceptChannel end
 struct ABSlopeChannel end
 struct AnnotationOffsetXChannel end

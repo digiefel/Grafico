@@ -60,7 +60,7 @@ function with_pixels(entry::Entry)
     return Entry(entry.plottype, entry.positional, named)
 end
 
-# The values of an channel as Makie draws them: a colour as `RGBAf`, through the colour map for a
+# The values of a channel as Makie draws them: a colour as `RGBAf`, through the colour map for a
 # number.
 function drawn_values(channel::Symbol, value, named)
     channel in (:color, :strokecolor) || return value

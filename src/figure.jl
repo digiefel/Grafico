@@ -719,7 +719,7 @@ function group_combinations(section, values)
     return [Tuple(values[channel] isa AbstractVector ? values[channel][i] : values[channel] for channel in section) for i in 1:n]
 end
 
-# Whether a drawn group's value of an channel is `value`, or holds it, for a plot that draws all its
+# Whether a drawn group's value of a channel is `value`, or holds it, for a plot that draws all its
 # groups at once.
 drew_value(drawn, value) = drawn isa AbstractVector ? any(isequal(value), drawn) : isequal(drawn, value)
 

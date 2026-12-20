@@ -48,7 +48,7 @@ unnest_items(_; columns...) = unnest(; columns...)
 """
     scaled(channel)
 
-The value of an channel, such as `:x`, `:y` or `:color`, inside its scale: the logarithm of y on a
+The value of a channel, such as `:x`, `:y` or `:color`, inside its scale: the logarithm of y on a
 logarithmic axis, the place of a value in the colour map. `apply(scaled(:y) => mean)` takes the
 mean of the y values as the axis places them, and its result is placed back on the axis: on a
 logarithmic axis, that is the geometric mean. A named role reads an element of the plot type
@@ -64,7 +64,7 @@ Base.show(io::IO, s::Scaled) = (print(io, "scaled("); show(io, s.channel); print
 """
     pixels(channel)
 
-The value of an channel as it is drawn: a colour as `RGBAf`, a size in pixels. `strokecolor =
+The value of a channel as it is drawn: a colour as `RGBAf`, a size in pixels. `strokecolor =
 pixels(:color => darker)` gives each point an edge made from the colour of its fill, after the
 colour scale has turned its value into a colour. `darker` takes one colour at a time.
 """
@@ -117,6 +117,18 @@ grouping(named::Vector, columns, positional::Vector = Any[]) = Pair{Symbol,Any}[
     if column(value) isa Symbol && haskey(columns, column(value)) &&
        (role === :group || isbinned(value) || !all(v -> v isa Number || ismissing(v), columns[column(value)]))]
 
+# The rows of each group, given the key of each row: one vector of rows for each distinct key, in the
+# order of their first rows, so a result keeps the order of the data. Keys are compared with
+# `isequal`, so `missing` and `NaN` form groups of their own.
+function group_rows(row_keys::AbstractVector)::Vector{Vector{Int}}
+    index = Dict{eltype(row_keys),Int}()
+    groups = Vector{Int}[]
+    for (row, key) in pairs(row_keys)
+        push!(groups[get!(() -> (push!(groups, Int[]); length(groups)), index, key)], row)
+    end
+    return groups
+end
+
 """
 A table that a line of a plot computed, such as the result of `apply`: its columns, and the
 mapping of the roles that its columns had in the rows it came from. A result is a layer:
@@ -163,11 +175,7 @@ Base.show(io::IO, result::Result) = print(io, "Result(", join(keys(getfield(resu
 # rows, such as a parameter fitted to the group: one named tuple for each group.
 function group_values(result::Result)::Vector{NamedTuple}
     table, keyed = getfield(result, :table), getfield(result, :keys)
-    rows = length(result)
-    keys_of(row) = Tuple(table[k][row] for k in keyed)
-    order = unique(keys_of.(1:rows))
-    map(order) do key
-        members = [row for row in 1:rows if keys_of(row) == key]
+    map(group_rows([Tuple(table[k][row] for k in keyed) for row in 1:length(result)])) do members
         constant = [name => table[name][first(members)] for name in Base.keys(table)
             if all(row -> isequal(table[name][row], table[name][first(members)]), members)]
         (; constant...)
@@ -183,7 +191,7 @@ are the rows with equal values in the roles of categories, such as `color = :spe
 `group`; without such roles, `f` runs once on all rows.
 
 The source is a column, such as `:diameter`, several columns, such as `[:diameter, :height]`, which
-`f` takes as separate arguments, or the value of an channel in its scale, such as `scaled(:y)`.
+`f` takes as separate arguments, or the value of a channel in its scale, such as `scaled(:y)`.
 `apply(f)` passes the group's rows as the kind of table given to `data`: for a vector of named
 tuples, the vector of the group's rows, so `apply(rows -> argmax(row -> row.height, rows))` gives the
 tallest tree of each group. What `f` returns decides the table:
@@ -231,7 +239,7 @@ function parts(computation)
     return (source, rest, nothing)
 end
 
-# The value of an channel in the rows of a group, for `scaled`: the value its role maps, after
+# The value of a channel in the rows of a group, for `scaled`: the value its role maps, after
 # the function of its axis.
 function channel_value(channel::Symbol, columns, rows, positional::Vector, named::Vector, axes)
     index = findfirst(==(channel), (:x, :y, :z))
@@ -305,13 +313,12 @@ function Result(step::Apply, columns::NamedTuple, positional::Vector, named::Vec
     readers = [roles[findfirst(((_, v),) -> column(v) === k, roles)][2] for k in keyed]
     count = isempty(columns) ? 0 : length(first(columns))
     keys_of(row) = NamedTuple{Tuple(keyed)}(Tuple(category(v, columns[k][row]) for (k, v) in zip(keyed, readers)))
-    ## The groups in the order of their first rows, so a result keeps the order of the data.
-    groups = unique(keys_of.(1:count))
+    row_keys = keys_of.(1:count)
     ## A single value repeats on each row when the layer maps a column that varies within a group.
     varies(value) = column(value) isa Symbol && haskey(columns, column(value)) && !(column(value) in keyed)
     repeat = step.rows && (any(varies, filter(!isnothing, positional)) || any(((r, v),) -> r !== :group && varies(v), named))
-    tables = [group_table(step, columns, [row for row in 1:count if keys_of(row) == key], key, positional, named, axes, form, repeat)
-              for key in groups]
+    tables = [group_table(step, columns, rows, row_keys[first(rows)], positional, named, axes, form, repeat)
+              for rows in group_rows(row_keys)]
     names = unique(reduce(vcat, [collect(keys(t)) for t in tables]; init = Symbol[]))
     all(t -> Set(keys(t)) == Set(names), tables) || error("apply: each group gives the same columns")
     table = (; (name => identity.(reduce(vcat, [t[name] for t in tables]; init = Any[])) for name in names)...)

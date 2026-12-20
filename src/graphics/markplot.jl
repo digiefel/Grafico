@@ -252,7 +252,7 @@ end
 visual(s::SectorMark) = visual(Poly, [(s.x, s.y); _arc(s.x, s.y, s.r, s.from, s.to)])
 
 # The points of the arc of radius `r` around `(x, y)` from the angle `from` to `to`, one for each
-# degree or more.
+# 64th of a turn, at least two.
 _arc(x, y, r, from, to) =
     [(x + r * cos(t), y + r * sin(t)) for t in range(from, to; length = max(2, ceil(Int, abs(to - from) / 2π * 64) + 1))]
 

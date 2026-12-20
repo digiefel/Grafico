@@ -309,7 +309,7 @@ function compute_scale_properties(processedlayers::Vector{ProcessedLayer}, scale
         mapped_channels = channel_mapping(processedlayer)
 
         function p!((key, value))
-            # verbatim doesn't need an channel because verbatim values are always
+            # verbatim doesn't need a channel because verbatim values are always
             # passed through and never rescaled
             if value isa AbstractArray{<:AbstractArray{<:Verbatim}}
                 return
