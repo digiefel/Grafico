@@ -131,19 +131,68 @@ function sorter(ks::Union{AbstractArray, Tuple})
     return Renamer(ks, vs)
 end
 
-struct NonNumeric{T}
-    x::T
+"""
+    Bin(value, low, high)
+
+One bin of a column that [`binned`](@ref) puts into bins. `value` is where the bin sits: the value
+itself when each value has its own bin, or the middle of the range from `low` to `high`. A bin of
+numbers sits at `value` on a continuous axis; a bin of strings sits at the next of equal steps.
+"""
+struct Bin{T}
+    value::T
+    low::T
+    high::T
+end
+Bin(value) = Bin(value, value, value)
+Base.print(io::IO, b::Bin) = isequal(b.low, b.high) ? print(io, b.value) : print(io, b.low, "–", b.high)
+Base.show(io::IO, b::Bin) = print(io, "Bin(", repr(b.value), ")")
+Base.isless(a::Bin, b::Bin) = natural_lt(a.value, b.value)
+
+# Whether a bin holds a range of values, rather than one value.
+isrange(b::Bin) = !isequal(b.low, b.high)
+
+# Puts a value in its bin: its own, or the range of `edges` it falls in. A value outside the edges
+# has no bin, and is `missing`.
+struct Binning{E}
+    edges::E
+end
+(::Binning{Nothing})(value) = Bin(value)
+(::Binning)(value::Bin) = value
+(::Binning{Nothing})(value::Bin) = value
+(::Binning)(::Missing) = missing
+(::Binning{Nothing})(::Missing) = missing
+function (b::Binning)(value)
+    edges = b.edges
+    i = searchsortedlast(edges, value)
+    ## The last edge closes the last bin.
+    i == length(edges) && value == last(edges) && (i -= 1)
+    1 <= i < length(edges) || return missing
+    low, high = promote(edges[i], edges[i+1])
+    return Bin((low + high) / 2, float(low), float(high))
+end
+
+# A selector of `mapping` whose values go into bins.
+struct Binned{S,E}
+    selector::S
+    edges::E
 end
 
 """
-    nonnumeric(x)
+    binned(column)
+    binned(column, edges)
 
-Transform `x` into a non numeric type that is printed and sorted in the same way.
+The values of `column` put into bins: one bin for each value, or one for each range between two
+`edges`, as `binned(:diameter, 0:5:50)` makes bins of 5 cm. A column mapped to a scale, such as `x`
+or `color`, is continuous; a binned one is a set of categories, which splits the rows into groups,
+as each bin a group, and takes a palette for its colours. Values with no place on a line, such as
+strings, have to be binned to go through a scale: `color = binned(:species)`. Bins of numbers sit on
+a continuous axis at their values, the middles of their ranges, so a binned layer and a raw one can
+share the axis.
 """
-nonnumeric(x) = NonNumeric(x)
-
-Base.print(io::IO, n::NonNumeric) = print(io, n.x)
-Base.isless(n1::NonNumeric, n2::NonNumeric) = isless(n1.x, n2.x)
+binned(selector) = Binned(selector, nothing)
+binned(selector, edges) = Binned(selector, collect(edges))
+Base.show(io::IO, b::Binned{<:Any,Nothing}) = _call(io, "binned", (b.selector,))
+Base.show(io::IO, b::Binned) = _call(io, "binned", (b.selector, b.edges))
 
 struct Verbatim{T}
     x::T
@@ -171,19 +220,6 @@ Base.print(io::IO, v::Verbatim) = print(io, v.x)
     end
 end
 
-struct Bin{T}
-    range::Tuple{T, T}
-    inclusive::Tuple{Bool, Bool}
-end
-
-Bin(range::Tuple{T1, T2}, inclusive) where {T1, T2} = Bin{promote_type(T1, T2)}(promote(range...), inclusive)
-
-Base.isless(b1::Bin, b2::Bin) = isless(b1.range, b2.range)
-
-function Base.show(io::IO, b::Bin)
-    return print(io, b.inclusive[1] ? "[" : "(", b.range[1], ", ", b.range[2], b.inclusive[2] ? "]" : ")")
-end
-
 struct Pregrouped end
 
 """
@@ -195,12 +231,18 @@ Refer to [`mapping`](@ref) for more information.
 pregrouped(args...; kwargs...) = data(Pregrouped()) * mapping(args...; kwargs...)
 
 # A table of data as columns. `code` is the code that gave the table in a `@plot` block, such as
-# `rows` for `data(rows)`, or `nothing`.
+# `rows` for `data(rows)`, or `nothing`. `form` turns a group of the columns back into the kind of
+# table that was given, which `apply(f)` passes to `f`.
 struct Columns{T}
     columns::T
     code::Any
+    form::Any
 end
-Columns(columns) = Columns(columns, nothing)
+Columns(columns, code = nothing) = Columns(columns, code, Tables.columntable)
+
+# The kind of table that `apply(f)` passes for a group of the rows of `table`: a vector of rows for a
+# table of rows, such as a vector of named tuples, otherwise a table of the type of `table`.
+group_form(table) = Tables.columnaccess(table) ? Tables.materializer(table) : Tables.rowtable
 
 # A function with the code that gave it in a `@plot` block: an anonymous function, such as
 # `v -> v + 1`, or the name of a variable that holds one, such as `curve`. It calls the function.
@@ -215,7 +257,7 @@ Base.nameof(c::Coded) = c.code isa Symbol ? c.code : nameof(c.f)
 _coded(value, code) = value isa Function && !(value isa Coded) && startswith(String(nameof(value)), '#') ? Coded(value, code) : value
 
 # The expressions of a `@plot` block with each anonymous function, and each variable used as one,
-# kept with its code: the first argument of `fit` or `aggregate` and each side of `=>`, such as
+# kept with its code: each side of `=>`, such as
 # `curve` in `:y => curve => "fit"`. `names` are the named lines of the block, whose names are results.
 function keep_function_code(@nospecialize(e), names=Symbol[])
     keep(@nospecialize(x)) = x isa Symbol && x ∉ names ? :($_coded($x, $(QuoteNode(x)))) : keep_function_code(x, names)
@@ -227,9 +269,7 @@ function keep_function_code(@nospecialize(e), names=Symbol[])
         Meta.isexpr(code.args[2], :block, 1) && (code.args[2] = only(code.args[2].args))
         return :($_coded($e, $(QuoteNode(code))))
     end
-    if Meta.isexpr(e, :call) && e.args[1] in (:fit, :aggregate) && length(e.args) >= 2
-        return Expr(:call, e.args[1], keep(e.args[2]), Any[keep_function_code(a, names) for a in e.args[3:end]]...)
-    elseif Meta.isexpr(e, :call, 3) && e.args[1] === :(=>)
+    if Meta.isexpr(e, :call, 3) && e.args[1] === :(=>)
         return Expr(:call, :(=>), keep(e.args[2]), keep(e.args[3]))
     end
     return Expr(e.head, Any[keep_function_code(a, names) for a in e.args]...)
@@ -284,13 +324,13 @@ Base.isequal(p::Presorted, p2::Presorted) = isequal(p.x, p2.x)
 Base.:(==)(p::Presorted, p2::Presorted) = p.x == p2.x
 Base.hash(p::Presorted) = hash(p.x)
 
-# `presorted` and `nonnumeric` wrap a value to change how it sorts or which scale it gets,
+# `presorted` and `binned` wrap a value to change how it sorts or which scale it gets,
 # without changing its identity. `unwrap` recovers the underlying value (recursively, in case
 # of nesting) so that palette pairs and `categories` passed via `scales` can be matched against
 # wrapped data values without the user having to re-wrap them.
 unwrap(x) = x
 unwrap(p::Presorted) = unwrap(p.x)
-unwrap(n::NonNumeric) = unwrap(n.x)
+unwrap(b::Bin) = unwrap(b.value)
 unwrap_isequal(a, b) = isequal(unwrap(a), unwrap(b))
 
 struct FromContinuous{T}

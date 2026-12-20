@@ -80,7 +80,7 @@ end
 data(x::Makie.Observable) = Makie.lift(data,x)
 
 const ObservablePlot = Makie.Observable{<:ComposablePlot}
-const ReactiveOperand = Union{PlotSpecObject,PlotModifier,Fit,Aggregate}
+const ReactiveOperand = Union{PlotSpecObject,PlotModifier,Apply}
 (header::ObservablePlot)(items...) = _lift_call((value,lines...) -> value(lines...),header,items...)
 
 for op in (:+, :*)
@@ -222,7 +222,7 @@ function _axis_spec(axis,plots)
         kw[key] = Makie.to_value(_unobserve(value))
     end
     plot_vec = plots isa Vector{Makie.PlotSpec} ? plots : Makie.PlotSpec[p for p in plots]
-    block = Makie.BlockSpec(axis.type === Axis3 ? :Axis3 : :Axis, kw, plot_vec)
+    block = Makie.BlockSpec(nameof(axis.type), kw, plot_vec)
     for (key, value) in pairs(axis.attributes)
         _hasobs(value) || continue
         block.then(_AxisBinding(key, _axis_obs(value)))
@@ -304,6 +304,10 @@ function _compile_plain_plot(plot,args...;kwargs...)
     node
 end
 
+# Whether a new value of a figure's plot sets the figure's theme. A plot between two others in a
+# morph keeps the theme of the figure, so that its axes stay as they were.
+_restyles_figure(value) = true
+
 function _compile_plot(source::Makie.Observable,args...;kwargs...)
     child = _compile_plot(source[],args...;kwargs...)
     node = _CompiledPlot(child.specification[]; declaration = source)
@@ -330,7 +334,7 @@ function _compile_plot(source::Makie.Observable,args...;kwargs...)
         current.specification[] = replacement.specification[]
         _render_compilation!(replacement)
         fig = current.figure.value
-        if fig !== nothing
+        if fig !== nothing && _restyles_figure(value)
             th = value isa Graphic ? value.theme : nothing
             if th !== nothing || (haskey(fig.attributes, :_grafico_themed) && fig.attributes[:_grafico_themed][])
                 leg = value isa Graphic ? value.legend : (;)
@@ -389,6 +393,7 @@ function _update_native_layout!(layout, specification, reusable, current)
             same = [entries for (content, entries) in drawn if isequal(content, hook.content)]
             length(same) == 1 && (child_spec.kwargs[:entrygroups] = only(same))
         end
+        _drop_plots_of_other_arguments!(specification, current)
         Makie.update_gridlayout!(layout, specification, reusable, current)
         for ((_, _, child_spec), (block, _)) in current
             child_spec isa Makie.BlockSpec || continue
@@ -408,6 +413,29 @@ function _update_native_layout!(layout, specification, reusable, current)
                 fn isa _LegendBindHook && fn(block)
             end
         end
+    end
+end
+
+# Makie draws a new plot spec in a drawn plot of the same type, and fails when the number of its
+# arguments differs, as when the plot editor adds y to a `Scatter` of x alone: `update_plot!` in
+# Makie's specapi.jl reads the argument of the old spec at each place of the new one (Makie 0.24).
+# The axis whose plots change their number of arguments drops its plots, so it draws them anew.
+function _drop_plots_of_other_arguments!(specification::Makie.GridLayoutSpec, current)
+    new = Tuple{Symbol,Int}[]
+    _foreach_plot_spec(plot -> push!(new, (plot.type, length(plot.args))), specification)
+    for (_, (_, plots)) in current
+        plots isa Makie.Observable{Vector{Makie.PlotSpec}} || continue
+        other(old) = any(((type, count),) -> type === old.type && count != length(old.args), new)
+        any(other, plots[]) && (plots[] = Makie.PlotSpec[])
+    end
+end
+_drop_plots_of_other_arguments!(_, _) = nothing
+
+# Calls `f(plot)` for each plot spec in the axes of `grid` and of the grids inside it.
+function _foreach_plot_spec(f, grid::Makie.GridLayoutSpec)
+    for (_, child) in grid.content
+        child isa Makie.GridLayoutSpec && _foreach_plot_spec(f, child)
+        child isa Makie.BlockSpec && foreach(f, child.plots)
     end
 end
 

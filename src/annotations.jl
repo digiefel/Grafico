@@ -17,22 +17,16 @@ struct AnnotationSpec
     kwargs::NamedTuple
 end
 
+# The text of one value of a result: a number rounded to `digits` significant digits, any other value
+# as it prints.
 function _format_fit_value(val, digits::Int)::String
-    if val isa Measurements.Measurement
-        v = Measurements.value(val)
-        u = Measurements.uncertainty(val)
-        return "$(inspected(v; digits)) ± $(inspected(u; digits = max(2, digits - 1)))"
-    elseif val isa Real && isfinite(val)
-        return inspected(val; digits)
-    else
-        return string(val)
-    end
+    val isa Union{Integer,Base.IEEEFloat} && isfinite(val) && return inspected(val; digits)
+    return string(val)
 end
 
 function _format_fit_result(res; digits::Int=3, title=nothing)::String
-    groups = getfield(res, :groups)
-    roles = getfield(res, :named)
-    group_cols = Symbol[column(v) for (_, v) in roles]
+    groups = group_values(res)
+    group_cols = getfield(res, :keys)
     group_set = Set{Symbol}(group_cols)
     multi = length(groups) > 1
     lines = String[]
@@ -40,7 +34,7 @@ function _format_fit_result(res; digits::Int=3, title=nothing)::String
     for g in groups
         param_parts = String[]
         for k in keys(g)
-            (k === :curve || k in group_set) && continue
+            k in group_set && continue
             push!(param_parts, "$k = $(_format_fit_value(g[k], digits))")
         end
         body = multi ? join(param_parts, ", ") : join(param_parts, "\n")
@@ -59,7 +53,7 @@ end
     annotate(kind::Symbol, content=nothing; visible=true, kwargs...) -> AnnotationSpec
     annotate(text::AbstractString; visible=true, kwargs...) -> AnnotationSpec
 
-Create a plot annotation specification inside [`@plot`](@ref) or attached with `+`.
+Create a plot annotation specification inside [`@plot`](@ref) or multiplied with a plot, as in `plot * annotate(...)`.
 
 Supported `kind` values:
 - `:text`: Text label at `(x, y)` in `:data` or `:relative` coordinates.
@@ -70,7 +64,7 @@ Supported `kind` values:
 - `:rect`: Rectangle region spanning `(xmin, xmax)` by `(ymin, ymax)`.
 - `:hline`: Horizontal reference line at `y`.
 - `:vline`: Vertical reference line at `x`.
-- `:fit_label`: Formatted parameter box computed from a [`fit`](@ref) `Result` passed as `content`.
+- `:fit_label`: Box of the values of each group of a result passed as `content`, such as the parameters of a curve fitted to each group.
 """
 function annotate(
     kind::Symbol,

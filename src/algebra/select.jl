@@ -126,6 +126,16 @@ function select(data::Columns, direct::DirectData{T}) where {T}
     return (arr,) => identity => "" => nothing
 end
 
+# A binned selector: the values of its selector, put into bins.
+function select(data, b::Binned)
+    vs, (f, (label, scaleid)) = select(data, b.selector)
+    return vs => (Binning(b.edges) ∘ f) => label => scaleid
+end
+function select(data, x::Pair{<:Binned, <:Union{Symbol, AbstractString}})
+    vs, (f, (_, scaleid)) = select(data, first(x))
+    return vs => f => to_string(last(x)) => scaleid
+end
+
 # treat a tuple of columns as a column of tuples by default
 select(data, x::Tuple{Vararg{Union{Symbol, String}}}) = select(data, x => tuple)
 
@@ -145,8 +155,8 @@ function select(data, x::Pair{<:Any, <:Any})
     else
         # It's a transformation function or functor
         transformation = value
-        if name isa Tuple
-            vs = map(name) do n
+        if name isa Union{Tuple, AbstractVector}
+            vs = map(Tuple(name)) do n
                 only(first(select(data, n)))
             end
             label = ""
@@ -160,7 +170,9 @@ end
 function select(data, x::Pair{<:Any, <:Pair})
     name, transformation_label = x
     transformation, label = transformation_label
-    names = name isa Tuple ? name : (name,)
+    ## A name, such as `:slenderness` in `:h => f => :slenderness`, is also the title.
+    label isa Symbol && (label = string(label))
+    names = name isa Union{Tuple, AbstractVector} ? Tuple(name) : (name,)
     vs = map(n -> only(first(select(data, n))), names)
     return vs => transformation => label => nothing
 end

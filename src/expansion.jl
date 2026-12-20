@@ -51,6 +51,7 @@ function map_mapped(f, expression; chosen=value -> !isempty(paths(value)))
         mapped(value) = Meta.isexpr(value, :call) && value.args[1] === :(=>) ?
             Expr(:call, :(=>), mapped(value.args[2]), value.args[3:end]...) :
             Meta.isexpr(value, :vect) ? Expr(:vect, map(mapped, value.args)...) :
+            Meta.isexpr(value, :call) && value.args[1] === :binned ? Expr(:call, :binned, mapped(value.args[2]), value.args[3:end]...) :
             chosen(value) ? f(value) : value
         argument(a) = Meta.isexpr(a, :kw) ? Expr(:kw, a.args[1], mapped(a.args[2])) :
             Meta.isexpr(a, :parameters) ? Expr(:parameters, map(argument, a.args)...) : mapped(a)
@@ -96,7 +97,7 @@ function input_line(line, names::Vector{Symbol}, yroles)
         "such as `$name * visual(Lines)`; `$line` does neither")
 end
 
-# The `scales(...)`, `legend(...)` and `theme(...)` lines as the keyword arguments of `Graphic`. A
+# The `scales(...)`, `legend(...)` and `Theme(...)` lines as the keyword arguments of `Graphic`. A
 # legend text becomes a `LegendText`, a function of a `LegendEntry`: a path reads the entry's value
 # in the rows of the header, the value named `header_value`, and a name of the block reads that value
 # for the entry's group in the result of its line.
@@ -107,15 +108,14 @@ function declare_settings(settings, header, header_value::Symbol, names::Vector{
     ann_exprs, inset_exprs = Expr[], Expr[]
     layout_expr = nothing
     colorbar_exprs = Expr[]
-    for line in filter(line -> line.args[1] in (:theme, :plot_theme), settings)
-        base, named = call_arguments(line)
-        theme = :($PlotTheme($(isempty(base) ? nothing : only(base)), $(Expr(:tuple, Expr(:parameters, (Expr(:kw, k, v) for (k, v) in named)...)))))
+    for line in filter(line -> line.args[1] === :Theme, settings)
+        theme = :($PlotTheme($line))
     end
     for line in filter(line -> line.args[1] === :coord, settings)
         positional, named = call_arguments(line)
-        length(positional) <= 1 || error("coord takes one function of the points, such as `coord((x, y) -> (y, x))`")
-        points = [Expr(:kw, :points, f) for f in positional]
-        push!(coords, Expr(:tuple, Expr(:parameters, points..., (Expr(:kw, k, v) for (k, v) in named)...)))
+        length(positional) <= 1 || error("coord takes one function of the points, such as `coord((x, y) -> (y, x))`, or one axis type, such as `coord(PolarAxis)`")
+        call = Expr(:call, GlobalRef(@__MODULE__, :_coord_step), Expr(:parameters, (Expr(:kw, k, v) for (k, v) in named)...), positional...)
+        push!(coords, call)
     end
     for line in filter(line -> line.args[1] === :inspector, settings)
         inspector_expr = Expr(:call, GlobalRef(@__MODULE__, :inspector), line.args[2:end]...)
@@ -134,7 +134,7 @@ function declare_settings(settings, header, header_value::Symbol, names::Vector{
             push!(colorbar_exprs, Expr(:kw, key, value))
         end
     end
-    for line in filter(line -> !(line.args[1] in (:theme, :plot_theme, :coord, :inspector, :annotate, :inset, :layout, :colorbar)), settings), (key, value) in last(call_arguments(line))
+    for line in filter(line -> !(line.args[1] in (:Theme, :coord, :inspector, :annotate, :inset, :layout, :colorbar)), settings), (key, value) in last(call_arguments(line))
         line.args[1] === :scales ? push!(scales, :($(QuoteNode(key)) => $value)) :
         key in LEGEND_ROLES ? push!(templates, key => value) : push!(legend, Expr(:kw, key, value))
     end
@@ -204,40 +204,26 @@ function call_arguments(call)
     return positional, named
 end
 
-# The expression with each `mapping` that names its positions, such as `mapping(; x=:gap, y=:R)`,
-# written with positions, `mapping(:gap, :R)`. A `y` without `x` keeps `nothing` as its `x`: a line
-# takes the header's `x` there, and drawing reads it as `y` alone. `y2`, `y3` and so on add values
-# to `y`, which `y1` also names: the position is then their list, `[y, y2]`, and `ydims()` maps
-# which of them a point comes from, as `dims(1)`.
+# The expression with each `mapping` whose `y` takes several values: `y2`, `y3` and so on add values
+# to `y`, which `y1` also names, so that `y` is their list, `[y, y2]`, and `ydims()` maps which of them
+# a point comes from, as `dims(1)`. A `y` by place is the first value.
 function positions_named(@nospecialize(expression))
     expression isa Expr || return expression
     expression = Expr(expression.head, Any[positions_named(a) for a in expression.args]...)
     Meta.isexpr(expression, :call) && expression.args[1] === :mapping || return expression
     positional, named = call_arguments(expression)
-    ## The position and the number of a named position, such as `(2, 3)` for `y3`, or `nothing`.
-    function position(name::Symbol)
-        found = match(r"^([xyz])(\d*)$", String(name))
-        found === nothing && return nothing
-        return findfirst(==(found[1]), ("x", "y", "z")), isempty(found[2]) ? 1 : parse(Int, found[2])
+    number(name) = (found = match(r"^y(\d*)$", String(name))) === nothing ? nothing : isempty(found[1]) ? 1 : parse(Int, found[1])
+    ys = sort([(number(name), value) for (name, value) in named if number(name) !== nothing]; by = first)
+    rest = [Expr(:kw, name, dimension_selector(value)) for (name, value) in named if number(name) === nothing]
+    several = length(ys) > 1 || length(ys) == 1 && ys[1][1] > 1
+    several || return Expr(:call, :mapping, Expr(:parameters, rest..., (Expr(:kw, name, value) for (name, value) in named if number(name) !== nothing)...), positional...)
+    allunique(first.(ys)) || error("`mapping` has the same y twice, such as y and y1")
+    values = last.(ys)
+    if length(positional) >= 2
+        pushfirst!(values, positional[2])
+        positional = positional[[1; 3:end]]
     end
-    any(((name, _),) -> position(name) !== nothing, named) || return expression
-    slots = Any[positional...]
-    for index in 1:3
-        values = sort([(position(name)[2], name, value) for (name, value) in named
-            if position(name) !== nothing && position(name)[1] == index])
-        isempty(values) && continue
-        ## A position written by place is the first value, such as y in `mapping(:gap, :R; y2=:R2)`.
-        index <= length(slots) && slots[index] !== nothing && pushfirst!(values, (1, :place, slots[index]))
-        numbers = first.(values)
-        allunique(numbers) || error("`mapping` has the same position twice, such as y and y1, or y by place and by name")
-        index != 2 && length(values) > 1 && error("`mapping` takes several values of y, but not yet of $(("x", "y", "z")[index])")
-        append!(slots, fill(nothing, max(0, index - length(slots))))
-        slots[index] = length(values) == 1 ? values[1][3] : Expr(:vect, last.(values)...)
-    end
-    gap = findfirst(isnothing, slots[2:end])
-    gap === nothing || error("`mapping` has z without y")
-    rest = [Expr(:kw, name, dimension_selector(value)) for (name, value) in named if position(name) === nothing]
-    return Expr(:call, :mapping, Expr(:parameters, rest...), slots...)
+    return Expr(:call, :mapping, Expr(:parameters, rest..., Expr(:kw, :y, Expr(:vect, values...))), positional...)
 end
 
 function uses(@nospecialize(expression), name::Symbol)
@@ -301,8 +287,10 @@ end
 # column of a table of the items.
 
 # Whether `data(value)` is a collection of items whose paths can be unnested, rather than an
-# ordinary table. Packages such as DataBrowserPlots specialize this for `ItemTable`.
-is_item_source(_) = false
+# ordinary table: any value that is not a table, such as a named tuple whose `data` holds a named
+# tuple of columns. Packages such as DataBrowserPlots specialize this for `ItemTable`.
+is_item_source(value) = !Tables.istable(value)
+is_item_source(::Union{Nothing,Columns,Pregrouped}) = false
 
 """
     sample_columns(input) -> Union{Nothing,NamedTuple}
@@ -322,9 +310,10 @@ function map_paths(f, layer::Layer)
     mapped(value::Pair) = mapped(first(value)) => last(value)
     mapped(value::AbstractVector) = any(v -> v isa Union{Pair,Path,Formula}, value) ? map(mapped, value) : value
     mapped(value::Union{Path,Formula}) = f(value)
+    mapped(value::Binned) = Binned(mapped(value.selector), value.edges)
     mapped(value) = value
     return Layer(layer.transformation, layer.data, Any[mapped(v) for v in layer.positional],
-        NamedArguments(collect(keys(layer.named)), Any[mapped(v) for v in layer.named]))
+        NamedArguments(collect(keys(layer.named)), Any[mapped(v) for v in layer.named]), layer.inherited)
 end
 map_paths(f, layers::Layers) = Layers([map_paths(f, layer) for layer in layers.layers])
 
@@ -353,7 +342,7 @@ function tabulate(layer::Union{Layer,Layers}, items)
     names = Dict(t => Symbol(count(==(short(t)), map(short, order)) == 1 ? short(t) : lstrip(t, ':')) for t in order)
     columns = Pair{Symbol,Any}[names[t] => found[t] for t in order]
     rewritten = map_paths(value -> names[string(value)], layer)
-    without_data(l) = Layer(l.transformation, nothing, l.positional, l.named)
+    without_data(l) = Layer(l.transformation, nothing, l.positional, l.named, l.inherited)
     rewritten = rewritten isa Layers ? Layers(map(without_data, rewritten.layers)) : without_data(rewritten)
     return Points(columns)(items), rewritten, columns
 end
@@ -363,14 +352,16 @@ column_name(path::Path) = length(path.names) == 1 ? only(path.names) :
     error("A plot of data(...) reads its columns by name, such as :Wafer, not $path")
 column_name(formula::Formula) = error("A plot of data(...) reads its columns by name, such as :Wafer, not $formula")
 
-# The layers of the line over `input`, after their fits and aggregates. A layer without data reads
+# The layers of the line over `input`, after their computations. A layer without data reads
 # its paths from the input's items, and a layer of `data(items)` from those items; a layer of a
 # table names its columns. A line that reads a result in `results` takes its values from the result's
 # groups. `axes` are the settings of the x and y scales, which the analyses take.
-function resolve(line::InputLine, input, results::Dict{Symbol,Any}, axes::NamedTuple)
+function resolve(line::InputLine, input, results::Dict{Symbol,Any}, axes::NamedTuple; header=nothing)
     axes = (; axes..., yroles=line.yroles)
     if line.result !== nothing
         result = results[line.result]
+        header isa Layer && line.layer isa Layer && isempty(line.layer.positional) && reads_input(line.layer) &&
+            return resolve(joined(header, line.layer, result, input), nothing, axes)
         tabulated = line.layer isa Union{Layer,Layers} ? tabulate(line.layer, result) : nothing
         tabulated === nothing || return over_result(result, tabulated[1], tabulated[2])
         return resolve(inherit(Layer(), line.layer === nothing ? result : result * line.layer), nothing, axes)
@@ -387,6 +378,39 @@ function resolve(line::InputLine, input, results::Dict{Symbol,Any}, axes::NamedT
     line.layer isa Layers && return foldl(+, map(of_items, line.layer.layers))
     line.layer isa Layer && return of_items(line.layer)
     return resolve(line.layer, nothing, axes)
+end
+
+# A line that sets no positions and reads columns of a result, such as `mapping(color = f.b)`, over
+# the rows of `header`: each row takes the value of its group in the result, the one value of the
+# result's rows whose group columns, such as `species`, equal the row's.
+function joined(header::Layer, line::Layer, result::Result, input)
+    if header.data === nothing || is_item_source(header.data)
+        tabulated = tabulate(header, header.data === nothing ? input : header.data)
+        tabulated === nothing && error("A line that reads a result takes the rows of the header, which reads no columns")
+        base, header = Tables.columntable(tabulated[1]), tabulated[2]
+    else
+        base, header = Tables.columntable(header.data.columns), map_paths(column_name, header)
+        header = Layer(header.transformation, nothing, header.positional, header.named, header.inherited)
+    end
+    table = getfield(result, :table)
+    keyed = [k for k in getfield(result, :keys) if haskey(base, k)]
+    reads = Symbol[]
+    map_paths(value -> (value isa Path && push!(reads, column_name(value)); value), line)
+    count = isempty(base) ? 0 : length(first(base))
+    added = map(unique(reads)) do name
+        haskey(table, name) || error("The result has no column $name; its columns are $(join(keys(table), ", "))")
+        values = map(1:count) do row
+            found = unique([table[name][r] for r in 1:length(result) if all(k -> isequal(table[k][r], base[k][row]), keyed)])
+            length(found) == 1 || error("A row of the header takes one value of $name from the result, the value of its " *
+                "group; its group has $(length(found))")
+            only(found)
+        end
+        name => identity.(values)
+    end
+    renamed = Dict(name => (haskey(base, name) ? Symbol("result.", name) : name) for name in unique(reads))
+    rows = merge(base, (; (renamed[name] => values for (name, values) in added)...))
+    line = map_paths(value -> renamed[column_name(value)], line)
+    return data(rows) * inherit(header, line)
 end
 
 # The text of each legend entry over `input`: the rows of the header with the paths the text reads,
@@ -412,13 +436,13 @@ The plot drawn over `input`: its named lines run in order, then its lines read t
 results. A plot with data of its own, such as `data(df)`, has nothing to read and stays as it is.
 """
 function resolve(plot::Graphic, input)
-    axes = (; (role => value for (role, value) in plot.scales if role === :x || is_y_scale(role))...)
+    axes = axis_settings(plot)
     results = Dict{Symbol,Any}()
     for (name, line) in plot.steps
         results[name] = resolve(inherited(plot, line), input, results, axes)
     end
     lines = [line.layers isa InputLine ?
-        PlotLine(resolve(inherited(plot, line.layers), input, results, axes), shared_roles(plot, line.layers), line.drawn,
+        PlotLine(resolve(inherited(plot, line.layers), input, results, axes; header=plot.header), shared_roles(plot, line.layers), line.drawn,
             line.layers.result) : line
         for line in plot.lines]
     rows = IdDict{Any,Any}()
@@ -426,6 +450,31 @@ function resolve(plot::Graphic, input)
     annotations = Any[a isa AnnotationSpec && a.fit_result isa Named ?
         annotate(a.kind, results[a.fit_result.name]; a.id, a.visible, a.kwargs...) : a for a in plot.annotations]
     return Accessors.setproperties(plot; lines, steps=Pair{Symbol,InputLine}[], texts, annotations)
+end
+
+# The settings of the x and y scales of `plot` that its computations take, such as `scale = log10`
+# of a logarithmic axis, from its `scales(...)` and `coord(...)` lines.
+function axis_settings(plot::Graphic)
+    settings = Dict{Symbol,Any}(role => value for (role, value) in plot.scales if role === :x || is_y_scale(role))
+    for step in plot.coords, role in (:x, :y)
+        haskey(step, role) && (settings[role] = merge(get(settings, role, (;)), step[role]))
+    end
+    return (; settings...)
+end
+
+"""
+    results(plot) -> NamedTuple
+
+The tables that the named lines of `plot` compute, such as `f` in `f = apply(...)`, by name. A
+plot that reads paths of its items takes them as `results(plot, items)`.
+"""
+function results(plot::Graphic, input=nothing)
+    axes = axis_settings(plot)
+    found = Dict{Symbol,Any}()
+    for (name, line) in plot.steps
+        found[name] = resolve(inherited(plot, line), input, found, axes)
+    end
+    return (; (name => found[name] for (name, _) in plot.steps)...)
 end
 
 # The line `line` of `plot` as a layer of the header: its positions replace the header's, and its

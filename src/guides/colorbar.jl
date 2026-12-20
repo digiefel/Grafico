@@ -13,7 +13,7 @@ end
 """
     colorbar!(figpos, grid; kwargs...)::Vector{Colorbar}
 
-Compute zero or more colorbars for `grid` (which should be the output of [`draw!`](@ref)) and draw them in a
+Compute zero or more colorbars for `grid` (which should be the output of `Grafico.draw!`) and draw them in a
 nested `GridLayout` in position `figpos`. One colorbar will be drawn for each applicable scale.
 Attributes allowed in `kwargs` are the same as `MakieLayout.Colorbar`.
 
@@ -30,13 +30,13 @@ end
 compute_colorbars(fg::FigureGrid) = compute_colorbars(fg.grid)
 
 function should_use_colorbar(colorscale::CategoricalScale)::Bool
-    aesprops::CategoricalAesProps = colorscale.props.aesprops
-    return aesprops.colorbar === Makie.automatic ? is_binned(colorscale) : aesprops.colorbar
+    channelprops::CategoricalChannelProps = colorscale.props.channelprops
+    return channelprops.colorbar === Makie.automatic ? is_binned(colorscale) : channelprops.colorbar
 end
 
 function compute_colorbars(grid::Matrix{<:Union{AxisEntries, AxisSpecEntries}})
     colorbars = []
-    catscales = get(first(grid).categoricalscales, AesColor, nothing)
+    catscales = get(first(grid).categoricalscales, ColorChannel, nothing)
     if catscales !== nothing
         for catscale in catscales
             if should_use_colorbar(catscale)
@@ -45,7 +45,7 @@ function compute_colorbars(grid::Matrix{<:Union{AxisEntries, AxisSpecEntries}})
         end
     end
 
-    colorscales = filter(!isnothing, [get(ae.continuousscales, AesColor, nothing) for ae in grid])
+    colorscales = filter(!isnothing, [get(ae.continuousscales, ColorChannel, nothing) for ae in grid])
 
     colorscale_dict = reduce(colorscales, init = Dictionary{Union{Nothing, Symbol}, ContinuousScale}()) do c1, c2
         mergewith!(mergescales, c1, c2)
@@ -66,13 +66,13 @@ function continuous_colorbar(colorscale::ContinuousScale)
 
     _, limits = strip_units(colorscale, collect(limits))
 
-    colormap = @something colorscale.props.aesprops.colormap default_colormap()
+    colormap = @something colorscale.props.channelprops.colormap default_colormap()
     colormap_colors = Makie.to_colormap(colormap)
 
-    lowclip = is_lowclipped ? @something(colorscale.props.aesprops.lowclip, colormap_colors[1]) : Makie.automatic
-    highclip = is_highclipped ? @something(colorscale.props.aesprops.highclip, colormap_colors[end]) : Makie.automatic
+    lowclip = is_lowclipped ? @something(colorscale.props.channelprops.lowclip, colormap_colors[1]) : Makie.automatic
+    highclip = is_highclipped ? @something(colorscale.props.channelprops.highclip, colormap_colors[end]) : Makie.automatic
 
-    scale = something(colorscale.props.aesprops.scale, identity)
+    scale = something(colorscale.props.channelprops.scale, identity)
 
     return (;
         label,
@@ -85,7 +85,7 @@ function continuous_colorbar(colorscale::ContinuousScale)
 end
 
 function is_binned(scale::CategoricalScale)
-    return all(x -> x isa Bin, datavalues(scale))
+    return all(x -> x isa Bin && isrange(x), datavalues(scale))
 end
 
 function categorical_colorbar(scale::CategoricalScale)
@@ -94,24 +94,24 @@ function categorical_colorbar(scale::CategoricalScale)
     label = getlabel(scale)
 
     if is_binned(scale)
-        bins = sort(dv, by = x -> x.range[2])
+        bins = sort(dv, by = x -> x.high)
         colors = RGBAf[]
-        values = eltype(bins[1].range)[]
+        values = typeof(bins[1].low)[]
         for i in eachindex(bins)
             bin = bins[i]
             if i == 1
-                push!(values, bin.range...)
+                push!(values, bin.low, bin.high)
                 push!(colors, pv[i])
             else
                 prev_bin = bins[i - 1]
                 # if bins don't touch, we have to insert transparent gaps in between
-                if prev_bin.range[2] > bin.range[1]
-                    error("Overlapping bins in categorical colorscale: $(prev_bin.range) and $(bin.range).")
-                elseif prev_bin.range[2] < bin.range[1]
-                    push!(values, bin.range[1])
+                if prev_bin.high > bin.low
+                    error("Overlapping bins in categorical colorscale: $(prev_bin) and $(bin).")
+                elseif prev_bin.high < bin.low
+                    push!(values, bin.low)
                     push!(colors, RGBAf(0, 0, 0, 0))
                 end
-                push!(values, bin.range[2])
+                push!(values, bin.high)
                 push!(colors, pv[i])
             end
         end

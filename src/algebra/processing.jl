@@ -1,5 +1,5 @@
 using Dictionaries: Dictionary
-using Makie: Makie, Plot, plot
+using Makie: Makie, BarPlot, BoxPlot, Plot, RainClouds, Violin, plot
 using PooledArrays: PooledArray
 using StructArrays: GroupPerm, StructArray
 
@@ -169,7 +169,13 @@ end
 analysis_typename(f::ComposedFunction) = analysis_typename(f.inner)
 analysis_typename(f) = nameof(typeof(f))
 
-function process(layer::Layer, axis_transforms = Dictionary{Type{<:Aesthetic}, Base.Callable}())
+function process(layer::Layer, axis_transforms = Dictionary{Type{<:VisualChannel}, Base.Callable}())
+    ready = prepared(place_arguments(layer))
+    ready isa Layer && return process_prepared(ready, axis_transforms)
+    return ProcessedLayers(reduce(vcat, [process_prepared(prepared(l), axis_transforms).layers for l in ready.layers]))
+end
+
+function process_prepared(layer::Layer, axis_transforms)
     processedlayer = process_mappings(layer)
     grouped_entry = if layer.data === Pregrouped()
         # For pregrouped data, apply shiftdims to match the structure of grouped data
@@ -190,14 +196,14 @@ function process(layer::Layer, axis_transforms = Dictionary{Type{<:Aesthetic}, B
         (e isa ScaleDomainError && e.analysis === nothing) ? e : rethrow()
     end
     if transformed isa ScaleDomainError
-        throw(ScaleDomainError(transformed.forward, transformed.value, analysis_typename(layer.transformation), transformed.aes))
+        throw(ScaleDomainError(transformed.forward, transformed.value, analysis_typename(layer.transformation), transformed.channel))
     end
     transformed_processlayers = ProcessedLayers(transformed)
     return ProcessedLayers(
         map(transformed_processlayers.layers) do transformed_processlayer
             attributes = merge(mandatory_attributes(transformed_processlayer.plottype), transformed_processlayer.attributes)
             possibly_without_visual = ProcessedLayer(transformed_processlayer; attributes)
-            return reroute_generic_dodge(set_missing_visual(possibly_without_visual))
+            return binned_positions(reroute_generic_dodge(set_missing_visual(possibly_without_visual)))
         end
     )
 end
@@ -212,4 +218,67 @@ function set_missing_visual(p::ProcessedLayer)
         end
         ProcessedLayer(p; plottype)
     end
+end
+
+## Bins
+
+# Whether the values of an argument, by group, are bins.
+isbinnedarray(values) = any(group -> any(v -> v isa Bin, group), values)
+
+# Values that a scale can place without bins: numbers, dates and times, geometries, and categories
+# made on purpose, such as bins, `sorter`'s and the series of `ydims()`.
+placeable(::Type) = false
+placeable(::Type{Missing}) = true
+placeable(T::Union) = placeable(T.a) && placeable(T.b)
+placeable(::Type{<:Union{Bin, Sorted, Presorted, DimsIndex, Verbatim}}) = true
+placeable(T::DataType) = scientific_type(T) !== categorical
+placeable(::Type{Union{}}) = true
+
+# Channels whose roles take any column, since they only split rows or draw values as they are.
+const SPLITTING = Union{GroupChannel, WrapChannel, RowChannel, ColChannel, DodgeXChannel, DodgeYChannel, StackChannel, ViolinSideChannel, PlaceholderChannel}
+
+# The layer, checked for strings and other values that a scale cannot place unless binned, turned
+# by its binned argument when its plot type has an orientation, and with bins of numbers in its
+# arguments replaced by their values, where they sit on a continuous axis.
+function binned_positions(p::ProcessedLayer)
+    p = oriented(p.plottype, p)
+    mapping = channel_mapping(p)
+    role(key::Integer) = string(something(get(argument_names_of(p), key, nothing), "argument $key"))
+    role(key::Symbol) = string(key)
+    for (key, values) in [collect(pairs(Dictionary(p.positional))); collect(pairs(p.named)); collect(pairs(p.primary))]
+        channel = get(mapping, key, nothing)
+        channel isa Type || continue
+        channel <: SPLITTING && continue
+        flat = key isa Symbol && haskey(p.primary, key) ? vec(values) : reduce(vcat, (vec(collect(g)) for g in values); init = Any[])
+        all(v -> placeable(typeof(v)), flat) && continue
+        name = role(key)
+        error("`$name` maps values with no place on a line, such as strings. Put them into bins to map them: `$name = binned(:column)`.")
+    end
+    positional = map(values -> isbinnedarray(values) && any(group -> any(v -> v isa Bin && v.value isa Number, group), values) ?
+        map(group -> map(v -> v isa Bin ? v.value : v, group), values) : values, p.positional)
+    return ProcessedLayer(p; positional)
+end
+
+# The names of the arguments of a layer, by place, when its plot type has them.
+function argument_names_of(p::ProcessedLayer)
+    forms = signatures(p.plottype)
+    forms === nothing && return ()
+    found = findfirst(form -> length(form) == length(p.positional), forms)
+    return found === nothing ? () : forms[found]
+end
+
+# A plot type with an orientation stands along its binned argument: bars and violins stand on x
+# when x is binned and lie along y when y is binned. Exactly one of the two is binned.
+oriented(::Type, p::ProcessedLayer) = p
+function oriented(plottype::Type{<:Union{BarPlot, Violin, BoxPlot, RainClouds}}, p::ProcessedLayer)
+    length(p.positional) == 2 || return p
+    binned = map(isbinnedarray, p.positional)
+    count(binned) == 1 || error("`$(Makie.plotsym(plottype))` needs exactly one binned argument, which it stands on: ",
+        "`x = binned(:column)` for upright ones, `y = binned(:column)` for ones lying along y.")
+    upright = binned[1]
+    setting = plottype <: BarPlot ? :direction => (upright ? :y : :x) : :orientation => (upright ? :vertical : :horizontal)
+    attributes = set(p.attributes, setting)
+    upright && return ProcessedLayer(p; attributes)
+    swap(d) = typeof(d)([k isa Integer && k <= 2 ? 3 - k : k for k in keys(d)], collect(values(d)))
+    return ProcessedLayer(p; attributes, positional = p.positional[[2, 1]], labels = swap(p.labels), scale_mapping = swap(p.scale_mapping))
 end

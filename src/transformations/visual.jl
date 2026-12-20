@@ -1,12 +1,21 @@
 using Makie: Makie, Plot, plot
 
+# A visual: the plot type that draws a layer, its attributes, and the arguments of the plot type
+# fixed in `visual`, by place (`arguments`) and by name (`fixed`).
 struct Visual
     plottype::PlotType
     attributes::NamedArguments
     target
+    arguments::Vector{Any}
+    fixed::NamedArguments
 end
 
+Visual(plottype::PlotType, attributes::NamedArguments, target) = Visual(plottype, attributes, target, Any[], NamedArguments())
 Visual(plottype::PlotType = Plot{plot}; kwargs...) = Visual(plottype, NamedArguments(kwargs), nothing)
+
+# The visual `v` with some of its fields replaced.
+Visual(v::Visual; plottype = v.plottype, attributes = v.attributes, target = v.target, arguments = v.arguments, fixed = v.fixed) =
+    Visual(plottype, attributes, target, arguments, fixed)
 
 function (v::Visual)(input::ProcessedLayer)
     # If a target is specified on a single ProcessedLayer, it should match
@@ -49,12 +58,19 @@ function (v::Visual)(inputs::ProcessedLayers)
     )
 end
 
-# In the future, consider switching from `visual(Plot{T})` to `visual(T)`.
 """
-    visual(plottype; attributes...)
+    visual(plottype, arguments...; attributes...)
 
 Create a [`Layer`](@ref) that will cause a plot spec multiplied with it to be visualized with
-plot type `plottype`, together with optional `attributes`.
+plot type `plottype`, together with optional `attributes`. `visual(Lines, xs, ys; color = :red)`
+draws what `lines(xs, ys; color = :red)` draws.
+
+Every argument of a plot type has a name, such as `x` and `y` for `Scatter`, or `x`, `lower` and
+`upper` for `Band`; [`show_channels`](@ref) lists them. An argument is either fixed here or mapped
+from a column with [`mapping`](@ref), and giving it in both is an error. Here, `arguments` fix them
+by place, in the order of their names, and an attribute with the name of an argument fixes that
+argument: `mapping(y = :height) * visual(Text; x = 102, text = "mean")` writes "mean" at x = 102,
+at the height of each row. A fixed argument goes through no scale.
 
 The available plotting functions are documented
 [here](https://docs.makie.org/stable/reference/plots/overview). Refer to
@@ -66,8 +82,8 @@ you define.
 
 The `visual` function can in principle be used for any plotting function that is defined using
 the `@recipe` macro from Makie. Grafico just needs method definitions for
-`aesthetic_mapping`, which define what arguments of the plotting function map to which visual
-aesthetics. And for legend support, `legend_elements` must be overloaded for custom recipes as well,
+`channel_mapping`, which define what arguments of the plotting function map to which visual
+channels. And for legend support, `legend_elements` must be overloaded for custom recipes as well,
 as Makie's default legend mechanism relies on instantiated plot objects, while Grafico
 must go by the type and attributes alone.
 
@@ -80,12 +96,18 @@ as before.
 data(...) * mapping(..., color = :group) * (visual(Scatter) + visual(Makie.Text, legend = (; visible = false)))
 ```
 
-Depending on its `aesthetic_mapping`, a plot type and its attributes may change certain semantics of a given `data(...) * mapping(...)` spec.
+Depending on its `channel_mapping`, a plot type and its attributes may change certain semantics of a given `data(...) * mapping(...)` spec.
 For example, `visual(BarPlot)` will show mapping 1 on the x axis and 2 on the y axis, while `visual(BarPlot, direction = :x)`
 shows mapping 1 on y and 2 on x.
 """
-visual(plottype::PlotType = Plot{plot}; kwargs...) = _semantic_visual(kwargs) ?
-    _reactive_visual((;kw...) -> visual(plottype;kw...),kwargs) : transformation(Visual(plottype;kwargs...))
+function visual(plottype::PlotType = Plot{plot}, arguments...; kwargs...)
+    _semantic_visual(kwargs) && return _reactive_visual((; kw...) -> visual(plottype, arguments...; kw...), kwargs)
+    names = argument_names(plottype)
+    ## The fields of a mark hold their values in channels, which Makie does not know.
+    split(keep) = NamedArguments(Symbol[k for k in keys(kwargs) if keep(k)], Any[channel_value(v) for (k, v) in pairs(kwargs) if keep(k)])
+    fixed, attributes = split(in(names)), split(!in(names))
+    return transformation(Visual(plottype, attributes, nothing, Any[channel_value(a) for a in arguments], fixed))
+end
 
 """
     subvisual(target, args...; kwargs...)

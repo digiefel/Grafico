@@ -37,26 +37,26 @@ function normalize_hide(hide, link, var)
 end
 
 function clean_facet_attributes(
-        aes;
+        channel;
         linkxaxes = automatic, linkyaxes = automatic,
         hidexdecorations = automatic, hideydecorations = automatic,
         singlexlabel = automatic, singleylabel = automatic
     )
-    linkxaxes = normalize_link(linkxaxes, :x, consistent_xaxis(aes), colwise_consistent_xaxis(aes))
-    linkyaxes = normalize_link(linkyaxes, :y, consistent_yaxis(aes), rowwise_consistent_yaxis(aes))
+    linkxaxes = normalize_link(linkxaxes, :x, consistent_xaxis(channel), colwise_consistent_xaxis(channel))
+    linkyaxes = normalize_link(linkyaxes, :y, consistent_yaxis(channel), rowwise_consistent_yaxis(channel))
     hidexdecorations = normalize_hide(hidexdecorations, linkxaxes, :x)
     hideydecorations = normalize_hide(hideydecorations, linkyaxes, :y)
-    singlexlabel = normalize_single_label(singlexlabel, :x, consistent_xlabels(aes))
-    singleylabel = normalize_single_label(singleylabel, :y, consistent_ylabels(aes))
+    singlexlabel = normalize_single_label(singlexlabel, :x, consistent_xlabels(channel))
+    singleylabel = normalize_single_label(singleylabel, :y, consistent_ylabels(channel))
     return (; linkxaxes, linkyaxes, hidexdecorations, hideydecorations, singlexlabel, singleylabel)
 end
 
 ## Label computation and layout
 
 # facet labels
-function facet_labels!(fig, aes, scale, dir)
+function facet_labels!(fig, channel, scale, dir)
     # reference axis to extract attributes
-    ax = first(nonemptyaxes(aes))
+    ax = first(nonemptyaxes(channel))
     color = ax.titlecolor
     font = ax.titlefont
     fontsize = ax.titlesize
@@ -70,44 +70,50 @@ function facet_labels!(fig, aes, scale, dir)
     return map(plotvalues(scale), datalabels(scale)) do index, label
         rotation = dir == :row ? -π / 2 : 0.0
         figpos = dir == :col ? fig[1, index, Top()] :
-            dir == :row ? fig[index, size(aes, 2), Right()] : fig[index..., Top()]
+            dir == :row ? fig[index, size(channel, 2), Right()] : fig[index..., Top()]
         return Label(figpos, label; rotation, padding, color, font, fontsize, visible)
     end
 end
 
-col_labels!(fig, aes, scale) = facet_labels!(fig, aes, scale, :col)
-row_labels!(fig, aes, scale) = facet_labels!(fig, aes, scale, :row)
-panel_labels!(fig, aes, scale) = facet_labels!(fig, aes, scale, :wrap)
+col_labels!(fig, channel, scale) = facet_labels!(fig, channel, scale, :col)
+row_labels!(fig, channel, scale) = facet_labels!(fig, channel, scale, :row)
+panel_labels!(fig, channel, scale) = facet_labels!(fig, channel, scale, :wrap)
 
 # Consistent axis labels
 
-function consistent_attribute(aes, attr)
-    axes = nonemptyaxes(aes)
+function consistent_attribute(channel, attr)
+    axes = nonemptyaxes(channel)
     ax = first(axes)
     return all(axis -> Makie.to_value(getproperty(axis, attr)) == Makie.to_value(getproperty(ax, attr)), axes)
 end
 
-consistent_xlabels(aes) = consistent_attribute(aes, :xlabel)
-consistent_ylabels(aes) = consistent_attribute(aes, :ylabel)
-consistent_xaxis(aes) = consistent_xlabels(aes) && (any(!isaxis2d, nonemptyaxes(aes)) || consistent_attribute(aes, :xscale)) # TODO: remove special case once Axis3 supports scales
-consistent_yaxis(aes) = consistent_ylabels(aes) && (any(!isaxis2d, nonemptyaxes(aes)) || consistent_attribute(aes, :yscale)) # TODO: remove special case once Axis3 supports scales
+# An axis given as a spec holds only the settings given to it; the others are the defaults.
+function consistent_attribute(channel::AbstractArray{<:Union{Nothing, Pair{Tuple{Int64, Int64}, Makie.BlockSpec}}}, attr)
+    values = [get(axis.kwargs, attr, nothing) for axis in nonemptyaxes(channel)]
+    return all(v -> isequal(Makie.to_value(v), Makie.to_value(first(values))), values)
+end
 
-colwise_consistent_xaxis(aes) = all(consistent_xaxis, eachcol(aes))
-rowwise_consistent_yaxis(aes) = all(consistent_yaxis, eachrow(aes))
+consistent_xlabels(channel) = consistent_attribute(channel, :xlabel)
+consistent_ylabels(channel) = consistent_attribute(channel, :ylabel)
+consistent_xaxis(channel) = consistent_xlabels(channel) && (any(!isaxis2d, nonemptyaxes(channel)) || consistent_attribute(channel, :xscale)) # TODO: remove special case once Axis3 supports scales
+consistent_yaxis(channel) = consistent_ylabels(channel) && (any(!isaxis2d, nonemptyaxes(channel)) || consistent_attribute(channel, :yscale)) # TODO: remove special case once Axis3 supports scales
+
+colwise_consistent_xaxis(channel) = all(consistent_xaxis, eachcol(channel))
+rowwise_consistent_yaxis(channel) = all(consistent_yaxis, eachrow(channel))
 
 # spanned axis labels
-function span_label!(fig, aes, var)
+function span_label!(fig, channel, var)
     getattr = GetAttr(var)
-    for ae in aes
+    for ae in channel
         getattr(ae.axis, :labelvisible)[] = false
     end
 
-    ax = first(nonemptyaxes(aes))
+    ax = first(nonemptyaxes(channel))
 
-    pos = var == :x ? (size(aes, 1), :) : (:, 1)
+    pos = var == :x ? (size(channel, 1), :) : (:, 1)
     index, side, Side = var == :x ? (4, :bottom, Bottom) : (2, :left, Left)
 
-    protrusions = (protrusionsobservable(ae.axis) for ae in aes[pos...])
+    protrusions = (protrusionsobservable(ae.axis) for ae in channel[pos...])
     padding = lift(getattr(ax, :labelpadding), protrusions...) do p, xs...
         protrusion = maximum(x -> getproperty(x, side), xs)
         return ntuple(i -> i == index ? protrusion + p : 0.0f0, 4)
@@ -123,69 +129,69 @@ function span_label!(fig, aes, var)
     return Label(fig[pos..., Side()], label; rotation, padding, color, font, fontsize)
 end
 
-span_xlabel!(fig, aes) = span_label!(fig, aes, :x)
-span_ylabel!(fig, aes) = span_label!(fig, aes, :y)
+span_xlabel!(fig, channel) = span_label!(fig, channel, :x)
+span_ylabel!(fig, channel) = span_label!(fig, channel, :y)
 
 ## Apply default faceting look to a grid of `AxisEntries`
 
-function facet_wrap!(fig, aes::AbstractMatrix{AxisEntries}; facet)
+function facet_wrap!(fig, channel::AbstractMatrix{AxisEntries}; facet)
 
-    scale = extract_single(AesWrap, aes[1].categoricalscales)
+    scale = extract_single(WrapChannel, channel[1].categoricalscales)
     isnothing(scale) && return
 
     # Link axes and hide decorations if appropriate
-    attrs = clean_facet_attributes(aes; pairs(facet)...)
-    link_axes!(aes; attrs.linkxaxes, attrs.linkyaxes)
-    hideinnerdecorations!(aes; attrs.hidexdecorations, attrs.hideydecorations, wrap = true)
+    attrs = clean_facet_attributes(channel; pairs(facet)...)
+    link_axes!(channel; attrs.linkxaxes, attrs.linkyaxes)
+    hideinnerdecorations!(channel; attrs.hidexdecorations, attrs.hideydecorations, wrap = true)
 
     # delete empty axes
-    deleteemptyaxes!(aes)
+    deleteemptyaxes!(channel)
 
     # add facet labels
-    scale.props.legend && panel_labels!(fig, aes, scale)
+    scale.props.legend && panel_labels!(fig, channel, scale)
 
     # span axis labels if appropriate
-    is2d = all(isaxis2d, nonemptyaxes(aes))
+    is2d = all(isaxis2d, nonemptyaxes(channel))
 
     if is2d && attrs.singleylabel
-        span_ylabel!(fig, aes)
+        span_ylabel!(fig, channel)
     end
     if is2d && attrs.singlexlabel
-        span_xlabel!(fig, aes)
+        span_xlabel!(fig, channel)
     end
 
     return
 end
 
-function facet_grid!(fig, aes::AbstractMatrix{AxisEntries}; facet)
-    row_scale = extract_single(AesRow, aes[1].categoricalscales)
-    col_scale = extract_single(AesCol, aes[1].categoricalscales)
+function facet_grid!(fig, channel::AbstractMatrix{AxisEntries}; facet)
+    row_scale = extract_single(RowChannel, channel[1].categoricalscales)
+    col_scale = extract_single(ColChannel, channel[1].categoricalscales)
     all(isnothing, (row_scale, col_scale)) && return
 
     # link axes and hide decorations if appropriate
-    attrs = clean_facet_attributes(aes; pairs(facet)...)
-    link_axes!(aes; attrs.linkxaxes, attrs.linkyaxes)
-    hideinnerdecorations!(aes; attrs.hidexdecorations, attrs.hideydecorations, wrap = false)
+    attrs = clean_facet_attributes(channel; pairs(facet)...)
+    link_axes!(channel; attrs.linkxaxes, attrs.linkyaxes)
+    hideinnerdecorations!(channel; attrs.hidexdecorations, attrs.hideydecorations, wrap = false)
 
     # span axis labels if appropriate
-    is2d = all(isaxis2d, nonemptyaxes(aes))
+    is2d = all(isaxis2d, nonemptyaxes(channel))
 
-    is2d && attrs.singleylabel && span_ylabel!(fig, aes)
-    is2d && attrs.singlexlabel && span_xlabel!(fig, aes)
+    is2d && attrs.singleylabel && span_ylabel!(fig, channel)
+    is2d && attrs.singlexlabel && span_xlabel!(fig, channel)
 
     if !isnothing(row_scale)
-        row_scale.props.legend && row_labels!(fig, aes, row_scale)
+        row_scale.props.legend && row_labels!(fig, channel, row_scale)
     end
     if !isnothing(col_scale)
-        col_scale.props.legend && col_labels!(fig, aes, col_scale)
+        col_scale.props.legend && col_labels!(fig, channel, col_scale)
     end
     return
 end
 
-function facet!(fig, aes::AbstractMatrix{AxisEntries}; facet)
+function facet!(fig, channel::AbstractMatrix{AxisEntries}; facet)
     update(fig) do f
-        facet_wrap!(f, aes; facet)
-        facet_grid!(f, aes; facet)
+        facet_wrap!(f, channel; facet)
+        facet_grid!(f, channel; facet)
     end
     return
 end
@@ -212,25 +218,25 @@ for sym in [:hidexdecorations!, :hideydecorations!, :hidedecorations!]
 end
 
 for sym in [:linkxaxes!, :linkyaxes!, :linkaxes!]
-    @eval function $sym(ae::AxisEntries, aes::AxisEntries...)
-        axs = filter(isaxis2d, map(ae -> ae.axis, (ae, aes...)))
+    @eval function $sym(ae::AxisEntries, channel::AxisEntries...)
+        axs = filter(isaxis2d, map(ae -> ae.axis, (ae, channel...)))
         return isempty(axs) || $sym(axs...)
     end
 end
 
 # Handy non-splatting versions
 
-link_xaxes!(aes::AbstractArray{AxisEntries}) = (linkxaxes!(aes...); aes)
-link_yaxes!(aes::AbstractArray{AxisEntries}) = (linkyaxes!(aes...); aes)
+link_xaxes!(channel::AbstractArray{AxisEntries}) = (linkxaxes!(channel...); channel)
+link_yaxes!(channel::AbstractArray{AxisEntries}) = (linkyaxes!(channel...); channel)
 
-function link_axes!(aes::AbstractArray{AxisEntries}; linkxaxes, linkyaxes)
-    linkxaxes == :all && link_xaxes!(aes)
-    linkxaxes == :colwise && foreach(link_xaxes!, eachcol(aes))
+function link_axes!(channel::AbstractArray{AxisEntries}; linkxaxes, linkyaxes)
+    linkxaxes == :all && link_xaxes!(channel)
+    linkxaxes == :colwise && foreach(link_xaxes!, eachcol(channel))
 
-    linkyaxes == :all && link_yaxes!(aes)
-    linkyaxes == :rowwise && foreach(link_yaxes!, eachrow(aes))
+    linkyaxes == :all && link_yaxes!(channel)
+    linkyaxes == :rowwise && foreach(link_yaxes!, eachrow(channel))
 
-    return aes
+    return channel
 end
 
 # Handy grid-preserving versions
@@ -246,30 +252,30 @@ _has_hidden_decorations(ae::AxisEntries, var::Symbol) =
     isaxis2d(ae) && isempty(ae.entries) && !to_value(getproperty(ae.axis, Symbol(var, :ticksvisible)))
 
 function hideinnerdecorations!(
-        aes::AbstractArray{AxisEntries};
+        channel::AbstractArray{AxisEntries};
         hidexdecorations, hideydecorations, wrap
     )
-    I, J = size(aes)
+    I, J = size(channel)
 
     # Snapshot which cells were hidden by compute_axes_grid (ambiguous scales) BEFORE
     # any hide_*decorations! calls mutate axis attributes. Without this, hiding y
     # decorations on an empty cell (e.g., j=2) would make it look "hidden" to the
     # next column (j=3), incorrectly preserving that column's y decorations.
-    x_hidden = [_has_hidden_decorations(aes[i, j], :x) for i in 1:I, j in 1:J]
-    y_hidden = [_has_hidden_decorations(aes[i, j], :y) for i in 1:I, j in 1:J]
+    x_hidden = [_has_hidden_decorations(channel[i, j], :x) for i in 1:I, j in 1:J]
+    y_hidden = [_has_hidden_decorations(channel[i, j], :y) for i in 1:I, j in 1:J]
 
     if hideydecorations
         for i in 1:I, j in 2:J
             y_hidden[i, j - 1] && continue
-            hide_ydecorations!(aes[i, j])
+            hide_ydecorations!(channel[i, j])
         end
     end
 
     if hidexdecorations
         for i in 1:(I - 1), j in 1:J
-            below_empty = wrap && isempty(aes[i + 1, j].entries)
+            below_empty = wrap && isempty(channel[i + 1, j].entries)
             if !below_empty && !x_hidden[i + 1, j]
-                hide_xdecorations!(aes[i, j])
+                hide_xdecorations!(channel[i, j])
             end
         end
     end
@@ -280,7 +286,7 @@ function hideinnerdecorations!(
     for i in 1:I, j in 1:J
         overrides = NamedTuple()
         if hidexdecorations && i < I
-            if (wrap && isempty(aes[i + 1, j].entries)) || x_hidden[i + 1, j]
+            if (wrap && isempty(channel[i + 1, j].entries)) || x_hidden[i + 1, j]
                 overrides = (; overrides..., bottom = Protrusion(0))
             end
         end
@@ -288,7 +294,7 @@ function hideinnerdecorations!(
             overrides = (; overrides..., left = Protrusion(0))
         end
         if !isempty(overrides)
-            aes[i, j].axis.alignmode = Mixed(; overrides...)
+            channel[i, j].axis.alignmode = Mixed(; overrides...)
         end
     end
 
@@ -303,11 +309,11 @@ end
 
 (g::GetAttr)(collection, args...) = getproperty(collection, Symbol(g.var, args...))
 
-nonemptyaxes(aes) = (ae.axis for ae in aes if !isempty(ae.entries))
-nonemptyaxes(aes::AbstractArray{<:Union{Nothing, Pair{Tuple{Int64, Int64}, Makie.BlockSpec}}}) = (a[2] for a in aes if a !== nothing)
+nonemptyaxes(channel) = (ae.axis for ae in channel if !isempty(ae.entries))
+nonemptyaxes(channel::AbstractArray{<:Union{Nothing, Pair{Tuple{Int64, Int64}, Makie.BlockSpec}}}) = (a[2] for a in channel if a !== nothing)
 
-function deleteemptyaxes!(aes::AbstractArray{AxisEntries})
-    for ae in aes
+function deleteemptyaxes!(channel::AbstractArray{AxisEntries})
+    for ae in channel
         if isempty(ae.entries)
             delete!(ae.axis)
         end

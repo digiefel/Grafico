@@ -6,33 +6,33 @@ module Grafico
 using Makie: Lines, Scatter, boundingbox
 using PrecompileTools: @compile_workload, @setup_workload
 
-export @plot, @invisible, @manipulate, manipulate, figure, spec, ydims, fit, aggregate
-export coord, legend, plot_theme, ComposedFigure
+export Smooth
+export @plot, @invisible, @manipulate, manipulate, figure, spec, ydims, apply, scaled, pixels, results
+export Graphic, coord, legend, ComposedFigure
 export annotate, inset, layout, colorbar
 export inspector
 public mark_handles
 public graphic, evaluate_code, graphic_input, sample_columns, has_data, set_line, set_visual, set_plottype, set_visible, add_line, remove_line, move_line
 public set_mapping, set_analysis, set_scale, set_coord, set_legend, set_theme, set_inspector
 public add_inset, set_inset, remove_inset, set_layout, set_colorbar, move_mark
-export AbstractMark, CircleMark, RectMark, PolygonMark, LineMark, Segment, TextMark, T, U, R, Style
-export VSpanMark, HSpanMark, VLineMark, HLineMark, ArrowMark, rel, px
-export SectorMark, Wedge, RibbonMark
+export AbstractMark, CircleMark, RectMark, SectorMark, T, U, R, relative
+export XChannel, YChannel, ZChannel, DeltaXChannel, DeltaYChannel, ColorChannel, SizeChannel, LineStyleChannel, MarkerChannel
 export boundingbox, anchor, beside, above, atop
 export hideinnerdecorations!, deleteemptyaxes!
 export Motion, MotionPlan, to, along, sequence, together, stagger, retime, hold
 public plan, seek!, duration
 export Layer, Layers, ProcessedLayer, ProcessedLayers, zerolayer
 export Entry, AxisEntries, FigureGrid
-export renamer, sorter, nonnumeric, verbatim, presorted, cols
-export density, histogram, linear, smooth, expectation, frequency, contours, filled_contours, groupreduce
+export renamer, sorter, binned, verbatim, presorted, cols
 export visual, subvisual, transformation, data, geodata, dims, mapping
 export datetimeticks
 export draw, facet!, colorbar!, legend!, paginate
 export scale, scales
-export pregrouped, direct, from_continuous, wrapped, clipped, FacetSize, show_aesthetics
+export pregrouped, direct, from_continuous, wrapped, clipped, FacetSize, show_channels
 
 include("dict.jl")
 include("helpers.jl")
+include("units.jl")
 include("scales.jl")
 include("algebra/layer.jl")
 include("entries.jl")
@@ -41,26 +41,17 @@ include("algebra/layers.jl")
 include("algebra/select.jl")
 include("algebra/processing.jl")
 include("recipes/choropleth.jl")
-include("recipes/poly.jl")
-include("aesthetics.jl")
+include("recipes/smooth.jl")
+include("channels.jl")
 include("transformations/visual.jl")
 include("transformations/_missingfilter.jl")
-include("transformations/linear.jl")
-include("transformations/smooth.jl")
-include("transformations/density.jl")
-include("transformations/histogram.jl")
-include("transformations/groupreduce.jl")
-include("transformations/frequency.jl")
-include("transformations/expectation.jl")
-include("transformations/contours.jl")
-include("transformations/filled_contours.jl")
 include("guides/guides.jl")
 include("guides/legend.jl")
 include("guides/colorbar.jl")
 include("draw.jl")
 include("paginate.jl")
-include("fitting.jl")
-include("aggregate.jl")
+include("apply.jl")
+include("spaces.jl")
 include("inspector.jl")
 include("annotations.jl")
 include("declaration.jl")
@@ -70,6 +61,7 @@ include("compose.jl")
 include("layout.jl")
 include("marks.jl")
 include("graphics/placed.jl")
+include("graphics/markplot.jl")
 include("manipulate.jl")
 include("reactive.jl")
 include("code.jl")
@@ -97,7 +89,7 @@ include("save.jl")
     rows = [(x=x, y=2x + offset, chip=chip)
         for (chip, offset) in (("A", 1.0), ("B", 3.0)) for x in (1.0, 2.0, 3.0)]
     @compile_workload begin
-        ordinary = @plot data(rows) * mapping(:x, :y; color=:chip) begin
+        ordinary = @plot data(rows) * mapping(:x, :y; color=binned(:chip)) begin
             visual(Scatter)
             visual(Lines)
             legend(color = "chip $(:chip)")
@@ -107,7 +99,7 @@ include("save.jl")
         edited = set_visible(set_visual(edited, 1, :color, :crimson), 2, false)
         edited = set_legend(set_legend(edited, :position, :inside), :halign, 0.9)
         edited = set_theme(edited; base = :dark, key = :fontsize, value = 16)
-        edited = set_coord(set_mapping(edited, nothing, :x, :chip), :yscale, log10)
+        edited = set_coord(set_mapping(edited, nothing, :x, binned(:chip)), :yscale, log10)
         edited = set_inspector(edited, inspector(:chip; title = "T", digits = 3))
         figure(edited)
         repr(edited)

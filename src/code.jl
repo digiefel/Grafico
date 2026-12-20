@@ -40,7 +40,7 @@ function _call(io::IO, name, args, kwargs=())
 end
 
 # The keywords of `value` whose fields differ from those of `default`, as the function that makes it
-# takes them, such as `linear(; interval = :prediction)`.
+# takes them, such as `Grafico.histogram(; bins = 10)`.
 _changed(value, default) = [name => getfield(value, name) for name in fieldnames(typeof(value))
     if !isequal(getfield(value, name), getfield(default, name))]
 
@@ -49,22 +49,12 @@ Base.show(io::IO, v::Verbatim) = _call(io, "verbatim", (v.x,))
 
 function Base.show(io::IO, v::Visual)
     name = v.target === nothing ? "visual" : "subvisual"
-    args = v.plottype === Plot{plot} ? Any[] : Any[v.plottype]
+    args = v.plottype === Plot{plot} ? Any[] : Any[v.plottype; v.arguments]
     v.target === nothing || pushfirst!(args, v.target)
-    _call(io, name, args, pairs(v.attributes))
+    _call(io, name, args, [collect(pairs(v.fixed)); collect(pairs(v.attributes))])
 end
 
-Base.show(io::IO, a::LinearAnalysis) = _call(io, "linear", (), _changed(a, LinearAnalysis()))
-Base.show(io::IO, a::SmoothAnalysis) = _call(io, "smooth", (), _changed(a, SmoothAnalysis()))
-Base.show(io::IO, a::DensityAnalysis) = _call(io, "density", (), _changed(a, DensityAnalysis()))
-Base.show(io::IO, ::ExpectationAnalysis) = print(io, "expectation()")
-Base.show(io::IO, ::FrequencyAnalysis) = print(io, "frequency()")
-Base.show(io::IO, a::HistogramAnalysis{P}) where {P} =
-    _call(io, "histogram", P === Plot{plot} ? () : (P,), _changed(a, HistogramAnalysis{P}()))
-Base.show(io::IO, a::ContoursAnalysis) = _call(io, "contours", (), [:levels => a.levels; collect(pairs(a.kwargs))])
-Base.show(io::IO, a::FilledContoursAnalysis) = _call(io, "filled_contours", (),
-    [[k => getfield(a, k) for k in (:bands, :levels) if getfield(a, k) !== nothing]; collect(pairs(a.kwargs))])
-Base.show(io::IO, m::MarkTransformation) = _call(io, "visual", (m.f,))
+Base.show(io::IO, m::MarkVisual) = _call(io, "visual", (m.mark,), pairs(m.constants))
 
 # The data of a layer: a table prints as the code that gave it in a `@plot` block, such as `rows`,
 # or else as a comment with the names of its columns.
@@ -79,7 +69,7 @@ function _data_code(io::IO, data)
 end
 
 # A layer as the product of its data, its mapping and the steps of its transformation, such as
-# `data(df) * mapping(:x, :y) * linear() * visual(Lines)`.
+# `data(df) * mapping(:x, :y) * visual(Lines)`.
 function Base.show(io::IO, layer::Layer)
     factors = String[]
     layer.data === nothing || push!(factors, sprint(_data_code, layer.data; context=io))
@@ -126,8 +116,8 @@ function _setting_lines(io::IO, plot::Graphic)::Vector{String}
     texts = [role => (text isa AbstractString ? text : text isa LegendText ? text : _Unnamed("legend text")) for (role, text) in plot.texts]
     isempty(plot.legend) && isempty(texts) || add(io -> _call(io, "legend", (), [collect(pairs(plot.legend)); texts]))
     for step in plot.coords
-        points = haskey(step, :points) ? (step.points,) : ()
-        add(io -> _call(io, "coord", points, pairs(Base.structdiff(step, NamedTuple{(:points,)}))))
+        first = haskey(step, :points) ? (step.points,) : haskey(step, :axis) ? (step.axis,) : ()
+        add(io -> _call(io, "coord", first, pairs(Base.structdiff(step, NamedTuple{(:points, :axis)}))))
     end
     plot.theme === nothing || add(io -> show(io, plot.theme))
     plot.inspector === nothing || add(io -> show(io, plot.inspector))
@@ -146,8 +136,11 @@ Base.show(io::IO, u::_Unnamed) = _unnamed(io, u.what)
 
 Base.show(io::IO, text::LegendText) = _kept(io, text.code)
 Base.show(io::IO, formula::Formula) = _kept(io, formula.code)
-Base.show(io::IO, theme::PlotTheme) =
-    _call(io, "theme", theme.base === nothing ? () : (theme.base,), pairs(theme.settings))
+# A theme with a base, such as Makie's `theme_dark()`, prints as that base merged with its settings.
+function Base.show(io::IO, theme::PlotTheme)
+    theme.base === nothing && return _call(io, "Theme", (), pairs(theme.settings))
+    print(io, "merge("); _call(io, "Theme", (), pairs(theme.settings)); print(io, ", theme_", theme.base, "())")
+end
 Base.show(io::IO, layout::LayoutSpec) = _call(io, "layout", (), pairs(layout.settings))
 
 function Base.show(io::IO, ins::InspectorSpec)
@@ -204,48 +197,15 @@ function Base.show(io::IO, plot::Graphic)
     print(io, "end")
 end
 
-# A number of a mark, such as `5` or `0.85rel`.
-_rel(v) = Measure(0.0, 0.0, Float64(v), :edge)
-_is(m::Measure, v::Measure) = m == v
+# The shape `m` in its own coordinates, as the visual that makes it: `visual(Lines, [0, 1], [0, 1])`,
+# `visual(Poly, [(0, 0), (1, 0), (0, 1)])` or `visual(Text, 0, 0; text = "peak")`.
+_body(io::IO, m::PrimitiveMark) = _call(io, "visual", (m.plottype, _code_arguments(m.plottype, m.points)...), pairs(m.attributes))
 
-# The keywords of the style of a mark, without those equal to `defaults`.
-_style(t::MarkTransform, defaults=(;)) = [k => v for (k, v) in pairs(t.style) if !(haskey(defaults, k) && isequal(defaults[k], v))]
-
-# The mark `m` in its own coordinates, as the function that makes it writes it: `TextMark("peak")`,
-# `VSpanMark(3, 5)` or `PolygonMark([(0, 0), (1, 0), (0, 1)])`. A circle prints as the polygon of
-# its points.
-# TODO: keep which function made a mark, so that a circle prints as `CircleMark(...)`.
-function _body(io::IO, m::PrimitiveMark)
-    p = m.points
-    style = _style(m.transform)
-    if m.kind === :text
-        x, y = only(p)
-        at = [k => v for (k, v) in ((:x, x), (:y, y)) if !iszero(v) || v.origin === :edge]
-        _call(io, "TextMark", (m.text,), [at; style])
-    elseif m.kind === :arrow
-        _call(io, "ArrowMark", (p[1], p[2]), style)
-    elseif m.kind === :lines && length(p) == 2 && _is(p[1][2], _rel(0)) && _is(p[2][2], _rel(1)) && p[1][1] == p[2][1]
-        _call(io, "VLineMark", (p[1][1],), style)
-    elseif m.kind === :lines && length(p) == 2 && _is(p[1][1], _rel(0)) && _is(p[2][1], _rel(1)) && p[1][2] == p[2][2]
-        _call(io, "HLineMark", (p[1][2],), style)
-    elseif m.kind === :lines
-        length(p) == 2 ? _call(io, "Segment", (p[1], p[2]), style) : _call(io, "LineMark", (p,), style)
-    elseif m.kind === :poly && length(p) == 4 && all(i -> _is(p[i][2], _rel(i <= 2 ? 0 : 1)), 1:4) &&
-            p[1][1] == p[4][1] && p[2][1] == p[3][1]
-        _call(io, "VSpanMark", (p[1][1], p[2][1]), _style(m.transform, (; color=(:gray50, 0.2))))
-    elseif m.kind === :poly && length(p) == 4 && all(i -> _is(p[i][1], _rel(i in (1, 4) ? 0 : 1)), 1:4) &&
-            p[1][2] == p[2][2] && p[3][2] == p[4][2]
-        _call(io, "HSpanMark", (p[1][2], p[3][2]), _style(m.transform, (; color=(:gray50, 0.2))))
-    elseif m.kind === :poly && length(p) == 4 && all(c -> iszero(c.pixel) && iszero(c.relative) && c.origin !== :edge, Iterators.flatten(p)) &&
-            p[1][2] == p[2][2] && p[3][2] == p[4][2] && p[1][1] == p[4][1] && p[2][1] == p[3][1] &&
-            p[1][1].data < p[2][1].data && p[1][2].data < p[3][2].data
-        (x1, y1), (x2, y2) = (p[1][1].data, p[1][2].data), (p[3][1].data, p[3][2].data)
-        at = [k => _number(v) for (k, v) in ((:x, (x1 + x2) / 2), (:y, (y1 + y2) / 2)) if !iszero(v)]
-        _call(io, "RectMark", (), [:w => _number(x2 - x1); :h => _number(y2 - y1); at; style])
-    else
-        _call(io, "PolygonMark", (p,), style)
-    end
-end
+_code_arguments(::Type, p) = (first.(p), last.(p))
+_code_arguments(::Type{<:Makie.Text}, p) = length(p) == 1 ? only(p) : (first.(p), last.(p))
+_code_arguments(::Type{<:Poly}, p) = (p,)
+_code_arguments(::Type{<:Arrows2D}, p) =
+    (first.(p[1:2:end]), last.(p[1:2:end]), first.(p[2:2:end]) .- first.(p[1:2:end]), last.(p[2:2:end]) .- last.(p[1:2:end]))
 
 # The translation of a mark, `T(x, y)`, or `nothing` when it has none.
 _translation(t::MarkTransform) = t.tx == _NONE && t.ty == _NONE ? nothing : (t.tx, t.ty)
@@ -269,8 +229,8 @@ function Base.show(io::IO, m::PrimitiveMark)
     _body(io, m)
 end
 
-# Marks placed together, as `T(x, y) * (TextMark("peak") + ArrowMark((0, 0), (1, 1)))` places them,
-# print with their common place once.
+# Shapes placed together, as `T(x, y) * (visual(Text, 0, 0; text = "peak") + visual(Lines, [0, 1], [0, 1]))`
+# places them, print with their common place once.
 function Base.show(io::IO, m::CompositeMark)
     places = [child isa PrimitiveMark ? _translation(child.transform) : nothing for child in m.marks]
     common = !isempty(places) && first(places) !== nothing && allequal(places) &&

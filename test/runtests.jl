@@ -13,6 +13,18 @@ function plots_of(fig,T)
     found
 end
 
+@testset "A plot that follows an Observable takes its theme when the figure is built" begin
+    rows = Observable((x = [1., 2.], y = [1., 2.], z = [1., 2.]))
+    plot = @plot data(rows) begin
+        mapping(:x, :y, :z) * visual(Lines)
+        Theme(size = (321, 234), Axis3 = (; azimuth = 0.3))
+    end
+    @test plot isa Observable
+    fig = figure(plot)
+    @test size(fig.scene) == (321, 234)
+    @test only(filter(block -> block isa Axis3, fig.content)).azimuth[] == 0.3
+end
+
 @testset "Observable data and mappings" begin
     rows=Observable((x=[1.,2.,3.],y=[2.,4.,6.],z=[3.,6.,9.]))
     selected=Observable(:y)
@@ -65,7 +77,7 @@ end
     colour=Observable(:red)
     window=Observable((0.,4.))
     graph=data((x=[1.,2.,3.],y=[2.,3.,4.]))*mapping(:x,:y)*counted*visual(Lines;color=colour)
-    graph=graph+coord(x=(;limits=window))
+    graph=graph*coord(x=(;limits=window))
     fig=figure(graph|graph)
     before=calls[]
     original=plots_of(fig,Lines)
@@ -119,29 +131,33 @@ end
 
 @testset "Existing author syntax with reactive data" begin
     rows=Observable((x=[1.,1.,2.,2.],y=[1.,3.,2.,4.]))
-    selected=Observable(:y)
-    declaration=@plot data(rows)*mapping(:x,selected) begin
-        result=aggregate(sum)
-        mapping(result.x,result.sum)*visual(Scatter)
+    declaration=@plot data(rows)*mapping(:x,:y;group=:x) begin
+        result=apply(:y=>sum)
+        result*visual(Scatter)
     end
     fig=figure(declaration)
     @test only(plots_of(fig,Scatter))[1][] ≈ Point2d[(1.,4.),(2.,6.)]
     rows[]=(x=[1.,1.,2.,2.],y=[2.,6.,4.,8.])
     @test only(plots_of(fig,Scatter))[1][] ≈ Point2d[(1.,8.),(2.,12.)]
 
-    curve(x;a,b)=a*x+b
+    ## The straight line through the points by least squares, at the first and the last x.
+    function line_fit(x,y)
+        mx,my=sum(x)/length(x),sum(y)/length(y)
+        a=sum((x.-mx).*(y.-my))/sum(abs2,x.-mx)
+        ends=[first(x),last(x)]
+        (; x=ends, y=a.*(ends.-mx).+my)
+    end
     measurements=Observable((x=[1.,2.,3.,4.],y=[3.,5.,7.,9.]))
     fitted=@plot data(measurements)*mapping(:x,:y) begin
-        result=fit(curve,(a=1.,b=1.))
-        result*visual(Lines)
+        result=apply([:x,:y]=>line_fit)
+        mapping(result.x,result.y)*visual(Lines)
     end
     fig=figure(fitted)
     @test first(only(plots_of(fig,Lines))[1][]) ≈ Point2d(1,3)
     measurements[]=(x=[1.,2.,3.,4.],y=[4.,7.,10.,13.])
     @test last(only(plots_of(fig,Lines))[1][]) ≈ Point2d(4,13)
 
-    header=data(rows)*mapping(:x,:y)
-    fig=figure(header(visual(Lines),visual(Scatter)))
+    fig=figure(data(rows)*mapping(:x,:y)*(visual(Lines)+visual(Scatter)))
     rows[]=(x=[1.,1.,2.,2.],y=[3.,9.,6.,12.])
     @test last.(only(plots_of(fig,Lines))[1][]) ≈ [3,9,6,12]
     @test last.(only(plots_of(fig,Scatter))[1][]) ≈ [3,9,6,12]
@@ -150,7 +166,7 @@ end
 @testset "Live coordinates survive other panel changes" begin
     rows=(x=[1.,2.,3.],y=[2.,3.,4.])
     window=Observable((0.,4.))
-    sibling=data(rows)*mapping(:x,:y)*visual(Lines)+coord(x=(limits=window,))
+    sibling=data(rows)*mapping(:x,:y)*visual(Lines)*coord(x=(limits=window,))
     child=Observable{Any}(data(rows)*mapping(:x,:y)*visual(Scatter))
     fig=figure(child|sibling)
     axis=axes_of(fig)[2]
@@ -208,7 +224,7 @@ end
 
 @testset "Bars coloured by their own categories have a legend" begin
     rows = [(chip = c, I = v) for c in ("A", "B") for v in (1.0, 2.0)]
-    fig = figure(data(rows) * mapping(:chip, :I; color = :chip) * expectation() * visual(BarPlot))
+    fig = figure(data(rows) * mapping(binned(:chip), :I; color = binned(:chip)) * apply(:I => sum) * visual(BarPlot))
     legend = only(filter(block -> block isa Legend, fig.content))
     @test length(only(legend.entrygroups[])[2]) == 2
 end
@@ -228,9 +244,18 @@ end
 
 @testset "Marks with units drawn per row have a legend" begin
     rows = (x = [1.0, 2.0], y = [1.0, 2.0], group = ["a", "b"])
-    fig = figure(data(rows) * mapping(:x, :y; color = :group) * visual((x, y) -> T(x, y) * ArrowMark((0, 0), (20px, 0))))
+    fig = figure(data(rows) * mapping(:x, :y; color = binned(:group)) * visual(CircleMark; r = Grafico.pixels(10)))
     legend = only(filter(block -> block isa Legend, fig.content))
     @test length(only(legend.entrygroups[])[2]) == 2
+end
+
+@testset "Marks drawn per row take colours from a continuous scale" begin
+    rows = (x = [1.0, 2.0], y = [1.0, 2.0], v = [0.0, 1.0])
+    fig = figure(data(rows) * mapping(:x, :y; color = :v) * visual(CircleMark; r = Grafico.pixels(10)))
+    ## One plot draws both disks, with a colour for each.
+    disks = only(only(plots_of(fig, Grafico.PlacedMark)).plots)
+    @test length(disks.color[]) == 2 && disks.color[][1] != disks.color[][2]
+    @test count(block -> block isa Colorbar, fig.content) == 1
 end
 
 @testset "A morph ends on a palette index" begin
@@ -243,36 +268,48 @@ end
     @test size(colorbuffer(fig), 1) > 0
 end
 
+@testset "coord chooses the axis type" begin
+    rows = (angle = [0.0, 1.0, 2.0], radius = [1.0, 2.0, 3.0])
+    graph = data(rows) * mapping(:angle, :radius) * visual(Lines)
+    polar = only(filter(block -> block isa PolarAxis, figure(graph * coord(PolarAxis; rlimits = (0, 4), direction = -1)).content))
+    @test polar.rlimits[] == (0, 4) && polar.direction[] == -1
+    macro_form = @plot data(rows) * mapping(:angle, :radius) begin
+        visual(Lines)
+        coord(PolarAxis; theta_0 = π / 2)
+    end
+    @test only(filter(block -> block isa PolarAxis, figure(macro_form).content)).theta_0[] ≈ π / 2
+    @test occursin("coord(PolarAxis; theta_0", sprint(show, macro_form))
+    turned = data((x = [1., 2.], y = [1., 2.], z = [1., 2.])) * mapping(:x, :y, :z) * visual(Scatter) * coord(Axis3; azimuth = 1.0)
+    @test only(filter(block -> block isa Axis3, figure(turned).content)).azimuth[] == 1.0
+    @test_throws ArgumentError coord(PolarAxis; rgridcolor = :grey)
+    @test_throws ArgumentError coord(Axis; azimuth = 1.0)
+    @test_throws ArgumentError figure(graph * coord(PolarAxis) * coord(Axis3))
+    ## `coord(Axis)` is the default axis, with its limits.
+    flat = only(filter(block -> block isa Axis, figure(graph * coord(Axis; x = (; limits = (-1, 5)))).content))
+    @test flat.limits[][1] == (-1, 5)
+end
+
 @testset "Coordinates exclude labels and appearance" begin
     @test_throws ArgumentError coord(x = (label = "Time",))
     @test_throws ArgumentError coord(y = (ticklabelsvisible = false,))
     @test_throws ArgumentError coord(title = "Signal")
     graph = data((x = [1., 2.], y = [2., 3.])) *
-        mapping(:x => "Time", :y => "Current") * visual(Lines) +
-        coord(x = (limits = (0., 4.),)) +
-        plot_theme(Axis = (ylabelvisible = false,))
+        mapping(:x => "Time", :y => "Current") * visual(Lines) *
+        coord(x = (limits = (0., 4.),)) *
+        Theme(Axis = (ylabelvisible = false,))
     axis = only(axes_of(figure(graph)))
     @test axis.xlabel[] == "Time"
     @test axis.ylabel[] == "Current"
     @test axis.ylabelvisible[] == false
 end
 
-@testset "Histogram closure reaches the actual statistic" begin
-    rows = (current = [0., 1., 2., 3.],)
-    edges = [0., 1., 2., 3.]
-    for closed in (:left, :right)
-        expected = Grafico.StatsBase.fit(Grafico.StatsBase.Histogram, rows.current, edges; closed)
-        graph = data(rows) * mapping(:current) *
-            Grafico.histogram(bins = edges, datalimits = (0., 3.), closed = closed)
-        hist = only(plots_of(figure(graph), BarPlot))
-        @test last.(hist[1][]) == expected.weights
-        weighted = data((current = rows.current, weight = [1., 2., 4., 8.])) *
-            mapping(:current; weights = :weight) *
-            Grafico.histogram(bins = edges, datalimits = (0., 3.), closed = closed)
-        weighted_expected = Grafico.StatsBase.fit(Grafico.StatsBase.Histogram, rows.current,
-            Grafico.StatsBase.weights([1., 2., 4., 8.]), edges; closed)
-        @test last.(only(plots_of(figure(weighted), BarPlot))[1][]) == weighted_expected.weights
-    end
+@testset "The weights role reaches visual(Hist)" begin
+    rows = (current = [0., 1., 2., 3.], weight = [1., 2., 4., 8.])
+    edges = [0., 1., 2., 3.5]
+    plain = data(rows) * mapping(:current) * visual(Hist; bins = edges)
+    @test last.(only(plots_of(figure(plain), Hist)).points[])[1:3] == [1, 1, 2]
+    weighted = data(rows) * mapping(:current; weights = :weight) * visual(Hist; bins = edges)
+    @test last.(only(plots_of(figure(weighted), Hist)).points[])[1:3] == [1, 2, 12]
 end
 
 include("test_motion.jl")
@@ -297,6 +334,36 @@ include("test_plotmarks.jl")
 
 
 include("test_annotations.jl")
+include("test_apply.jl")
+include("test_arguments.jl")
+include("test_bins.jl")
+include("test_shapes.jl")
+include("test_editing.jl")
+
+@testset "A plot takes its items from data(items) and displays as its figure" begin
+    items = (plant = ["basil", "mint"], data = (day = [[0, 7], [0, 7]], height = [[2.0, 5.5], [3.0, 7.0]]))
+    growth = @plot mapping(:data.day, :data.height; color = binned(:plant)) begin
+        visual(Scatter)
+        visual(Lines)
+    end
+    png = MIME"image/png"()
+    @test !showable(png, growth)
+    @test !showable(png, visual(Lines))
+    bound = data(items) * growth
+    @test showable(png, bound)
+    @test length(plots_of(figure(bound), Lines)) == 2
+    @test !isempty(sprint(show, png, bound))
+    @test showable(png, data((x = [1, 2], y = [3, 4])) * mapping(:x, :y) * visual(Lines))
+end
+
+@testset "Settings multiply a plot in any order" begin
+    graph = data((x = [1., 2.], y = [2., 3.])) * mapping(:x, :y) * visual(Lines)
+    limits(plot) = only(axes_of(figure(plot))).finallimits[]
+    a = graph * coord(x = (limits = (0., 4.),)) * legend(position = :bottom)
+    b = legend(position = :bottom) * (coord(x = (limits = (0., 4.),)) * graph)
+    @test limits(a) == limits(b)
+    @test first(limits(a).origin) == 0
+end
 
 # A name of `Main` used by plot code, such as a function of the project.
 grafico_code_scale(v) = 10v
@@ -313,11 +380,11 @@ const grafico_code_x = 1
 end
 
 @testset "a plot without lines gives itself again through its code, also with settings" begin
-    for code in ("@plot mapping(:a, :b) begin end", "@plot mapping(:a, :b) begin\n    nothing\n    theme(fontsize = 20)\nend")
+    for code in ("@plot mapping(:a, :b) begin end", "@plot mapping(:a, :b) begin\n    nothing\n    Theme(fontsize = 20)\nend")
         plot = Grafico.evaluate_code(code)
         @test isempty(plot.lines)
         @test repr(Grafico.evaluate_code(repr(plot))) == repr(plot)
     end
     # A block of settings alone draws the header.
-    @test length(Grafico.evaluate_code("@plot mapping(:a, :b) begin\n    theme(fontsize = 20)\nend").lines) == 1
+    @test length(Grafico.evaluate_code("@plot mapping(:a, :b) begin\n    Theme(fontsize = 20)\nend").lines) == 1
 end

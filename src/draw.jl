@@ -65,7 +65,7 @@ The output can be customized by passing named tuples or dictionaries with settin
 Legend and colorbar are drawn automatically unless `show = false` is passed to the keyword
 arguments of either `legend` or `colorbar`.
 
-For finer control, use [`draw!`](@ref),
+For finer control, use `Grafico.draw!`,
 [`legend!`](@ref), and [`colorbar!`](@ref) independently.
 
 ## Figure options
@@ -318,7 +318,7 @@ function Base.showerror(io::IO, pe::PaletteError)
     msg = """
     The `palette` keyword for `draw` and `draw!` has been removed in Grafico v0.7. Categorical palettes should now be passed as a scale setting using the `scales` function, and they don't apply per plot keyword, but per scale. Different keywords from different plot objects can share the same scale.
 
-    For example, where before you did `draw(spec; palette = (; color = [:red, :green, :blue])` you would now do `draw(spec, scales(Color = (; palette = [:red, :green, :blue]))`. In many cases, the scale name will be a camel-case variant of the keyword, for example `color => Color` or `markersize => MarkerSize` but this depends. To check which aesthetics a plot type, for example `Scatter`, supports, call `Grafico.aesthetic_mapping(Scatter)`. The key passed to `scales` is the aesthetic type without the `Aes` so `AesColor` has the key `Color`, etc.
+    For example, where before you did `draw(spec; palette = (; color = [:red, :green, :blue])` you would now do `draw(spec, scales(Color = (; palette = [:red, :green, :blue]))`. In many cases, the scale name will be a camel-case variant of the keyword, for example `color => Color` or `markersize => Size` but this depends. To check which channels a plot type, for example `Scatter`, supports, call `Grafico.channel_mapping(Scatter)`. The key passed to `scales` is the channel type without the `Channel` suffix, so `ColorChannel` has the key `Color`.
 
     The palette passed was `$(pe.palette)`
     """
@@ -375,7 +375,7 @@ f
 df[] = random_frame()
 ```
 
-See also [`draw`](@ref), [`draw!`](@ref).
+See also [`draw`](@ref), `Grafico.draw!`.
 """
 function draw_to_spec(spec, scales = scales(); facet = (;), axis = (;))
     agrid = compute_axes_grid(spec, scales; axis)
@@ -384,7 +384,7 @@ function draw_to_spec(spec, scales = scales(); facet = (;), axis = (;))
 
     axisspecs = map(agrid) do ase
         ax = ase.axis
-        axtype = ax.type === Axis ? S.Axis : ax.type === Axis3 ? S.Axis3 : error()
+        axtype = getproperty(S, nameof(ax.type))
 
         isempty(ase.entries) && return nothing
 
@@ -449,63 +449,63 @@ function link_axes!(xaxislinks::Vector{Vector{Makie.BlockSpec}}, yaxislinks::Vec
     return
 end
 
-function facet_wrap!(specs::Vector{<:Pair}, aes::AbstractMatrix, categoricalscales; facet)
+function facet_wrap!(specs::Vector{<:Pair}, channel::AbstractMatrix, categoricalscales; facet)
 
-    scale = extract_single(AesWrap, categoricalscales)
+    scale = extract_single(WrapChannel, categoricalscales)
     isnothing(scale) && return
 
     # # Link axes and hide decorations if appropriate
-    attrs = clean_facet_attributes(aes; pairs(facet)...)
-    # link_axes!(aes; attrs.linkxaxes, attrs.linkyaxes)
-    hideinnerdecorations!(aes; attrs.hidexdecorations, attrs.hideydecorations, wrap = true)
+    attrs = clean_facet_attributes(channel; pairs(facet)...)
+    # link_axes!(channel; attrs.linkxaxes, attrs.linkyaxes)
+    hideinnerdecorations!(channel; attrs.hidexdecorations, attrs.hideydecorations, wrap = true)
 
     # # delete empty axes
-    # deleteemptyaxes!(aes)
+    # deleteemptyaxes!(channel)
 
     # add facet labels
-    scale.props.legend && panel_labels!(specs, aes, scale)
+    scale.props.legend && panel_labels!(specs, channel, scale)
 
     # # span axis labels if appropriate
-    # is2d = all(isaxis2d, nonemptyaxes(aes))
+    # is2d = all(isaxis2d, nonemptyaxes(channel))
 
-    # if is2d && consistent_ylabels(aes)
-    #     span_ylabel!(fig, aes)
+    # if is2d && consistent_ylabels(channel)
+    #     span_ylabel!(fig, channel)
     # end
-    # if is2d && consistent_xlabels(aes)
-    #     span_xlabel!(fig, aes)
+    # if is2d && consistent_xlabels(channel)
+    #     span_xlabel!(fig, channel)
     # end
 
     return attrs
 end
 
-function facet_grid!(specs::Vector{<:Pair}, aes::AbstractMatrix, categoricalscales; facet)
-    row_scale = extract_single(AesRow, categoricalscales)
-    col_scale = extract_single(AesCol, categoricalscales)
+function facet_grid!(specs::Vector{<:Pair}, channel::AbstractMatrix, categoricalscales; facet)
+    row_scale = extract_single(RowChannel, categoricalscales)
+    col_scale = extract_single(ColChannel, categoricalscales)
     all(isnothing, (row_scale, col_scale)) && return
 
     # # link axes and hide decorations if appropriate
-    attrs = clean_facet_attributes(aes; pairs(facet)...)
-    # link_axes!(aes; attrs.linkxaxes, attrs.linkyaxes)
-    hideinnerdecorations!(aes; attrs.hidexdecorations, attrs.hideydecorations, wrap = false)
+    attrs = clean_facet_attributes(channel; pairs(facet)...)
+    # link_axes!(channel; attrs.linkxaxes, attrs.linkyaxes)
+    hideinnerdecorations!(channel; attrs.hidexdecorations, attrs.hideydecorations, wrap = false)
 
     # # span axis labels if appropriate
-    # is2d = all(isaxis2d, nonemptyaxes(aes))
+    # is2d = all(isaxis2d, nonemptyaxes(channel))
 
-    # is2d && consistent_ylabels(aes) && span_ylabel!(fig, aes)
-    # is2d && consistent_xlabels(aes) && span_xlabel!(fig, aes)
+    # is2d && consistent_ylabels(channel) && span_ylabel!(fig, channel)
+    # is2d && consistent_xlabels(channel) && span_xlabel!(fig, channel)
 
     if !isnothing(row_scale)
-        row_scale.props.legend && row_labels!(specs, aes, row_scale)
+        row_scale.props.legend && row_labels!(specs, channel, row_scale)
     end
     if !isnothing(col_scale)
-        col_scale.props.legend && col_labels!(specs, aes, col_scale)
+        col_scale.props.legend && col_labels!(specs, channel, col_scale)
     end
     return attrs
 end
 
-function facet_labels!(specs::Vector{<:Pair}, aes, scale, dir)
+function facet_labels!(specs::Vector{<:Pair}, channel, scale, dir)
     # reference axis to extract attributes
-    ax = first(nonemptyaxes(aes))
+    ax = first(nonemptyaxes(channel))
 
     axdefaults = Makie.block_defaults(Axis, Dict(), nothing)
 
@@ -521,34 +521,34 @@ function facet_labels!(specs::Vector{<:Pair}, aes, scale, dir)
         specs, map(plotvalues(scale), datalabels(scale)) do index, label
             rotation = dir == :row ? -π / 2 : 0.0
             figpos = dir == :col ? (1, index, Top()) :
-                dir == :row ? (index, size(aes, 2), Right()) : (index..., Top())
+                dir == :row ? (index, size(channel, 2), Right()) : (index..., Top())
             return figpos => Makie.SpecApi.Label(; text = label, rotation, padding, color, font, fontsize, visible)
         end
     )
 end
 
 function hideinnerdecorations!(
-        aes::AbstractMatrix{<:Union{Nothing, <:Pair}};
+        channel::AbstractMatrix{<:Union{Nothing, <:Pair}};
         hidexdecorations, hideydecorations, wrap
     )
-    I, J = size(aes)
+    I, J = size(channel)
 
     if hideydecorations
         for i in 1:I, j in 2:J
-            aes[i, j] !== nothing && hide_ydecorations!(aes[i, j][2])
+            channel[i, j] !== nothing && hide_ydecorations!(channel[i, j][2])
         end
     end
 
     return if hidexdecorations
         for i in 1:(I - 1), j in 1:J
-            if wrap && aes[i + 1, j] === nothing
+            if wrap && channel[i + 1, j] === nothing
                 # In facet_wrap, don't hide x decorations if axis below is empty,
                 # but instead improve alignment.
-                if aes[i, j] !== nothing
-                    aes[i, j][2].alignmode = Mixed(bottom = Protrusion(0))
+                if channel[i, j] !== nothing
+                    channel[i, j][2].alignmode = Mixed(bottom = Protrusion(0))
                 end
             else
-                aes[i, j] !== nothing && hide_xdecorations!(aes[i, j][2])
+                channel[i, j] !== nothing && hide_xdecorations!(channel[i, j][2])
             end
         end
     end

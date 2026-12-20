@@ -1,93 +1,18 @@
 using Dictionaries: dictionary
 using GeometryBasics: Point2f, Polygon
-using Makie: Makie, DataAspect, Figure, Lines, Poly
+using Makie: Makie, Arrows2D, DataAspect, Figure, Lines, LineSegments, Poly, Scatter, ScatterLines
 import Makie: boundingbox
 import Makie.SpecApi as S
 
-# Graphic mark algebra inspired by Vizagrams: geometric primitives, 2D affine transforms
-# (`T`, `U`, `R`), styling (`Style`), superposition (`+`), and a mark for each row (`visual(f)`).
+# Shapes: visuals with all their arguments fixed, such as `visual(Lines, [0, 1], [0, 1])`, placed
+# around the origin and composed with `T`, `U`, `R` and `+`, an algebra inspired by Vizagrams.
 
 _contains_plot(::AbstractMark) = false
 
-# A coordinate of a mark: a value on the axis, plus pixels, plus fractions of the panel, as in
-# `4.2 + 14px`. `origin` says where the coordinate is measured from: the zero of the axis (`:data`),
-# the left or bottom edge of the panel (`:edge`), or nothing yet (`:none`, a pure offset such as
-# `14px`).
-struct Measure
-    data::Float64
-    pixel::Float64
-    relative::Float64
-    origin::Symbol
-end
+## Transformations
 
-const _NONE = Measure(0.0, 0.0, 0.0, :none)
-_measure(x::Real) = Measure(Float64(x), 0.0, 0.0, :data)
-_measure(m::Measure) = m
-const _Number = Union{Real,Measure}
-
-_origin(a::Symbol, b::Symbol) = a === :none ? b : b === :none ? a : a === b ? a : :edge
-Base.:+(a::Measure, b::Measure) =
-    Measure(a.data + b.data, a.pixel + b.pixel, a.relative + b.relative, _origin(a.origin, b.origin))
-Base.:+(a::Measure, b::Real) = a + _measure(b)
-Base.:+(a::Real, b::Measure) = _measure(a) + b
-Base.:-(m::Measure) = Measure(-m.data, -m.pixel, -m.relative, m.origin)
-Base.:-(a::Union{Measure,Real}, b::Measure) = a + (-b)
-Base.:-(a::Measure, b::Real) = a + (-b)
-# A term multiplied by zero takes no part in the coordinate, so it does not set where it is measured from.
-Base.:*(k::Real, m::Measure) = iszero(k) ? _NONE : Measure(k * m.data, k * m.pixel, k * m.relative, m.origin)
-Base.:*(m::Measure, k::Real) = k * m
-Base.:/(m::Measure, k::Real) = inv(k) * m
-Base.iszero(m::Measure) = iszero(m.data) && iszero(m.pixel) && iszero(m.relative)
-Base.zero(::Type{Measure}) = _NONE
-
-# The value of `m` on the axis, for code that draws without a panel, such as the placement of a chart.
-function _plain(m::Measure)
-    iszero(m.pixel) && iszero(m.relative) && m.origin !== :edge && return m.data
-    throw(ArgumentError("`$m` uses `rel` or `px`, which only a mark inside a plot can use."))
-end
-_plain(x::Real) = Float64(x)
-
-_number(x::Real) = isinteger(x) && abs(x) < 1e6 ? Int(x) : x
-
-function Base.show(io::IO, m::Measure)
-    terms = String[]
-    iszero(m.data) || push!(terms, repr(_number(m.data)))
-    iszero(m.pixel) || push!(terms, string(_number(m.pixel), "px"))
-    iszero(m.relative) || push!(terms, string(_number(m.relative), "rel"))
-    print(io, isempty(terms) ? (m.origin === :edge ? "0rel" : "0") : join(terms, " + "))
-end
-
-"""
-Unit of a number of a mark, written after the number: `0.85rel` or `14px`. See [`rel`](@ref) and
-[`px`](@ref).
-"""
-struct MarkUnit
-    unit::Symbol
-end
-Base.:*(x::Real, u::MarkUnit) =
-    u.unit === :relative ? Measure(0.0, 0.0, Float64(x), :edge) : Measure(0.0, Float64(x), 0.0, :none)
-
-"""
-    rel
-
-Fractions of the panel, from its left or bottom edge (`0rel`) to its right or top edge (`1rel`):
-`T(0.85rel, 0.06rel) * scalebar` stays in the corner of the panel when you zoom. A number without a
-unit is a value on the axis, and both can appear in one mark: `VSpanMark(0rel, 5)`. Write `w * rel`
-for a variable `w`.
-"""
-const rel = MarkUnit(:relative)
-
-"""
-    px
-
-Pixels, the unit of `fontsize` and `markersize`: `Segment((0, 0), (14px, 0))` is 14 px long on
-screen whatever the limits. Added to a value on the axis, as in `T(x, y) * T(0, 4px)`, it moves a
-mark by pixels from that value. Write `w * px` for a variable `w`.
-"""
-const px = MarkUnit(:pixel)
-
-# 2D affine transformation [a b tx; c d ty; 0 0 1] and style attributes. The matrix has no unit;
-# the translation is a `Measure`.
+# 2D affine transformation [a b tx; c d ty; 0 0 1]. The matrix has no unit; the translation is a
+# `Measure`.
 struct MarkTransform
     a::Float64
     b::Float64
@@ -95,48 +20,41 @@ struct MarkTransform
     c::Float64
     d::Float64
     ty::Measure
-    style::NamedTuple
 end
 
-MarkTransform(; a=1.0, b=0.0, tx=_NONE, c=0.0, d=1.0, ty=_NONE, style=(;)) =
-    MarkTransform(Float64(a), Float64(b), _measure(tx), Float64(c), Float64(d), _measure(ty), style)
+MarkTransform(; a=1.0, b=0.0, tx=_NONE, c=0.0, d=1.0, ty=_NONE) =
+    MarkTransform(Float64(a), Float64(b), _measure(tx), Float64(c), Float64(d), _measure(ty))
 
 """
     T(dx, dy)
 
-Translate a mark by `(dx, dy)` when multiplied on the left: `T(1, 2) * CircleMark()`. Inside a plot,
-`dx` and `dy` can carry a unit, [`rel`](@ref) or [`px`](@ref): `T(0.85rel, 0.06rel) * scalebar`
-puts a scale bar in the corner of the panel.
+Translate a shape by `(dx, dy)` when multiplied on the left: `T(1, 2) * visual(CircleMark; r = 1)`.
+`dx` and `dy` can be in [`pixels`](@ref), [`relative`](@ref) to the panel or [`scaled`](@ref):
+`T(relative(0.85), relative(0.06)) * scalebar` puts a scale bar in the corner of the panel.
 """
 T(dx::_Number, dy::_Number) = MarkTransform(; tx=_measure(dx), ty=_measure(dy))
 
 """
     U(sx, [sy=sx])
 
-Scale a mark by `(sx, sy)` when multiplied on the left: `U(2) * Circle()`.
+Scale a shape by `(sx, sy)` when multiplied on the left: `U(2) * visual(CircleMark; r = 1)`.
 """
 U(sx::Real, sy::Real=sx) = MarkTransform(; a=sx, d=sy)
 
 """
     R(θ)
 
-Rotate a mark counter-clockwise by `θ` radians when multiplied on the left: `R(π / 4) * Rect()`.
+Rotate a shape counter-clockwise by `θ` radians when multiplied on the left:
+`R(π / 4) * visual(RectMark; w = 2, h = 1)`.
 """
 function R(θ::Real)
     s, c = sincos(Float64(θ))
     return MarkTransform(; a=c, b=-s, c=s, d=c)
 end
 
-"""
-    Style(; attributes...)
-
-Apply Makie visual attributes (such as `color`, `strokecolor`, `strokewidth`, `linewidth`,
-`linestyle`, `fontsize`) to a mark when multiplied on the left: `Style(color=:tomato) * Circle()`.
-"""
-Style(; kwargs...) = MarkTransform(; style=NamedTuple(kwargs))
-
-# The outer translation decides where a coordinate is measured from: in `T(0.85rel, 0) *
-# Segment((0, 0), (1, 0))`, the bar starts from the edge of the panel and is 1 long on the axis.
+# The outer translation decides where a coordinate is measured from: in
+# `T(relative(0.85), 0) * visual(Lines, [0, 1], [0, 0])`, the bar starts from the edge of the panel
+# and is 1 long on the axis.
 _translate(outer::Measure, inner::Measure) =
     Measure(outer.data + inner.data, outer.pixel + inner.pixel, outer.relative + inner.relative,
             outer.origin === :none ? inner.origin : outer.origin)
@@ -149,7 +67,6 @@ function Base.:*(t1::MarkTransform, t2::MarkTransform)
         t1.c * t2.a + t1.d * t2.c,
         t1.c * t2.b + t1.d * t2.d,
         _translate(t1.ty, t1.c * t2.tx + t1.d * t2.ty),
-        merge(t2.style, t1.style),
     )
 end
 
@@ -157,171 +74,57 @@ end
 place_point(t::MarkTransform, x::_Number, y::_Number) =
     (_translate(t.tx, t.a * _measure(x) + t.b * _measure(y)), _translate(t.ty, t.c * _measure(x) + t.d * _measure(y)))
 
-# Where `t` takes the point `(x, y)`, on the axes: for marks without `rel` or `px`.
+# Where `t` takes the point `(x, y)`, on the axes: for shapes in data units alone.
 apply_point(t::MarkTransform, x::_Number, y::_Number) = Point2f(map(_plain, place_point(t, x, y))...)
 
+# The angle by which `t` turns a shape, for text, whose letters turn with it.
+_angle(t::MarkTransform) = atan(t.c, t.a)
+
+## Shapes
+
+# A shape: a plot type with all its arguments fixed, kept as the points of its coordinates, and the
+# transformation that places it.
 struct PrimitiveMark <: AbstractMark
-    kind::Symbol
+    plottype::Type
     points::Vector{NTuple{2,Measure}}
-    text::String
+    attributes::NamedTuple
     transform::MarkTransform
 end
 
-"""
-    CircleMark(; r=1.0, x=0.0, y=0.0, n=64, style...)
+# The plot types whose arguments are points, which `T`, `U` and `R` can move: `x` and `y` give a
+# point each, and `Poly` also takes them as one list of points, its `shape`.
+const PointShape = Union{Scatter, Lines, ScatterLines, LineSegments, Makie.Text, Poly}
 
-A filled circle mark of radius `r` centered at `(x, y)`.
+_points(xs::AbstractVector, ys::AbstractVector) = [(_measure(x), _measure(y)) for (x, y) in zip(xs, ys)]
+_points(x::_Number, y::_Number) = [(_measure(x), _measure(y))]
+_points(shape::AbstractVector) = [(_measure(p[1]), _measure(p[2])) for p in shape]
+
 """
-function CircleMark(; r::_Number=1.0, x::_Number=0.0, y::_Number=0.0, n::Int=64, style...)
-    angles = range(0.0, 2π; length=n + 1)[1:n]
-    pts = [(_measure(x + r * cos(θ)), _measure(y + r * sin(θ))) for θ in angles]
-    return PrimitiveMark(:poly, pts, "", Style(; style...))
+    shape(plottype, arguments, attributes) -> Union{PrimitiveMark,Nothing}
+
+The shape that `plottype` draws with all its `arguments` fixed, in Makie's order, or `nothing` for a
+plot type whose arguments are not points, such as `Heatmap`.
+"""
+shape(P::Type{<:PointShape}, arguments, attributes) =
+    PrimitiveMark(P, _points(arguments...), attributes, MarkTransform())
+# An arrow is the point of its tail and the point of its tip.
+function shape(P::Type{<:Arrows2D}, arguments, attributes)
+    x, y, u, v = map(a -> a isa AbstractVector ? a : [a], arguments)
+    points = reduce(vcat, ([(_measure(x[i]), _measure(y[i])), (x[i] + _measure(u[i]), y[i] + _measure(v[i]))] for i in eachindex(x)))
+    return PrimitiveMark(P, points, attributes, MarkTransform())
 end
-const Circle = CircleMark
+shape(::Type, arguments, attributes) = nothing
 
-"""
-    RectMark(; w=1.0, h=1.0, x=0.0, y=0.0, style...)
+# The arguments of the plot type of a shape, drawn at the points `pts` on the axes.
+_draw_arguments(::Type{<:PointShape}, pts) = (pts,)
+_draw_arguments(::Type{<:Makie.Text}, pts) = (length(pts) == 1 ? only(pts) : pts,)
+_draw_arguments(::Type{<:Poly}, pts) = (Polygon(pts),)
+_draw_arguments(::Type{<:Arrows2D}, pts) = (pts[1:2:end], pts[2:2:end] .- pts[1:2:end])
 
-A filled rectangle mark of width `w` and height `h` centered at `(x, y)`.
-"""
-function RectMark(; w::_Number=1.0, h::_Number=1.0, x::_Number=0.0, y::_Number=0.0, style...)
-    hw, hh = w / 2, h / 2
-    pts = [(_measure(x - hw), _measure(y - hh)), (_measure(x + hw), _measure(y - hh)),
-           (_measure(x + hw), _measure(y + hh)), (_measure(x - hw), _measure(y + hh))]
-    return PrimitiveMark(:poly, pts, "", Style(; style...))
-end
-const Rect = RectMark
-
-"""
-    PolygonMark(points; style...)
-
-A filled polygon mark with vertices `points` (a vector of `(x, y)` tuples or points).
-"""
-function PolygonMark(points; style...)
-    pts = [(_measure(p[1]), _measure(p[2])) for p in points]
-    return PrimitiveMark(:poly, pts, "", Style(; style...))
-end
-
-"""
-    LineMark(points; style...)
-
-A polyline mark through `points` (a vector of `(x, y)` tuples or points).
-"""
-function LineMark(points; style...)
-    pts = [(_measure(p[1]), _measure(p[2])) for p in points]
-    return PrimitiveMark(:lines, pts, "", Style(; style...))
-end
-
-"""
-    Segment(p1, p2; style...)
-
-A line segment mark between `p1` and `p2`.
-"""
-Segment(p1, p2; style...) = LineMark([p1, p2]; style...)
-
-"""
-    SectorMark(r, θ1, θ2; r_inner=0.0, n=32, style...)
-    Wedge(...)
-
-A circular sector (wedge) mark extending from radius `r_inner` to `r` between angles `θ1` and `θ2` (in radians).
-Useful for polar rose diagrams, coxcomb diagrams, Nightingale diagrams, and pie slices.
-"""
-function SectorMark(r::_Number, θ1::Real, θ2::Real; r_inner::_Number=0.0, n::Int=32, style...)
-    a1, a2 = Float64(θ1), Float64(θ2)
-    angles_outer = range(a1, a2; length=max(2, n))
-    outer_pts = [(_measure(r * cos(a)), _measure(r * sin(a))) for a in angles_outer]
-    if !iszero(r_inner)
-        angles_inner = range(a2, a1; length=max(2, n))
-        inner_pts = [(_measure(r_inner * cos(a)), _measure(r_inner * sin(a))) for a in angles_inner]
-        pts = [outer_pts; inner_pts]
-    else
-        pts = [(_measure(0.0), _measure(0.0)); outer_pts]
-    end
-    return PrimitiveMark(:poly, pts, "", Style(; style...))
-end
-const Wedge = SectorMark
-
-"""
-    RibbonMark(points, widths; style...)
-
-A ribbon polygon following a centerline path through `points` with varying `widths` at each point.
-At each point, the width extends perpendicularly to the path segment, constructing a polygonal strip.
-"""
-function RibbonMark(points, widths; style...)
-    pts = [(Float64(p[1]), Float64(p[2])) for p in points]
-    w = Float64.(widths)
-    n = length(pts)
-    n >= 2 || error("RibbonMark requires at least 2 points")
-    length(w) == n || error("widths must match the number of points")
-
-    left_pts = Tuple{Float64,Float64}[]
-    right_pts = Tuple{Float64,Float64}[]
-
-    for i in 1:n
-        dx, dy = if i == 1
-            pts[2][1] - pts[1][1], pts[2][2] - pts[1][2]
-        elseif i == n
-            pts[n][1] - pts[n-1][1], pts[n][2] - pts[n-1][2]
-        else
-            pts[i+1][1] - pts[i-1][1], pts[i+1][2] - pts[i-1][2]
-        end
-        len = hypot(dx, dy)
-        nx, ny = len > 0 ? (-dy / len, dx / len) : (0.0, 1.0)
-        half_w = w[i] / 2.0
-        px, py = pts[i]
-        push!(left_pts, (px + nx * half_w, py + ny * half_w))
-        push!(right_pts, (px - nx * half_w, py - ny * half_w))
-    end
-
-    poly_pts = [left_pts; reverse(right_pts)]
-    return PrimitiveMark(:poly, [(_measure(a), _measure(b)) for (a, b) in poly_pts], "", Style(; style...))
-end
-
-"""
-    TextMark(text; x=0.0, y=0.0, style...)
-
-A text mark placed at `(x, y)`.
-"""
-TextMark(text::AbstractString; x::_Number=0.0, y::_Number=0.0, style...) =
-    PrimitiveMark(:text, [(_measure(x), _measure(y))], String(text), Style(; style...))
-
-"""
-    ArrowMark(p1, p2; arrowsize=10, style...)
-
-An arrow from `p1` to `p2`, with a head of `arrowsize` pixels at `p2`, whatever the limits.
-"""
-ArrowMark(p1, p2; style...) = PrimitiveMark(:arrow, [(_measure(p1[1]), _measure(p1[2])), (_measure(p2[1]), _measure(p2[2]))], "", Style(; style...))
-
-"""
-    VSpanMark(xmin, xmax; style...)
-
-A band from `xmin` to `xmax` over the whole height of the panel, as `Makie.vspan!` draws:
-`VSpanMark(3, 5)`, `VSpanMark(0.1rel, 0.5rel)` or `VSpanMark(0rel, 5)`.
-"""
-VSpanMark(xmin::_Number, xmax::_Number; style...) =
-    PolygonMark([(xmin, 0rel), (xmax, 0rel), (xmax, 1rel), (xmin, 1rel)]; merge((; color=(:gray50, 0.2)), NamedTuple(style))...)
-
-"""
-    HSpanMark(ymin, ymax; style...)
-
-A band from `ymin` to `ymax` over the whole width of the panel, as `Makie.hspan!` draws.
-"""
-HSpanMark(ymin::_Number, ymax::_Number; style...) =
-    PolygonMark([(0rel, ymin), (1rel, ymin), (1rel, ymax), (0rel, ymax)]; merge((; color=(:gray50, 0.2)), NamedTuple(style))...)
-
-"""
-    VLineMark(x; style...)
-
-A vertical line at `x` over the whole height of the panel, as `Makie.vlines!` draws.
-"""
-VLineMark(x::_Number; style...) = Segment((x, 0rel), (x, 1rel); style...)
-
-"""
-    HLineMark(y; style...)
-
-A horizontal line at `y` over the whole width of the panel, as `Makie.hlines!` draws.
-"""
-HLineMark(y::_Number; style...) = Segment((0rel, y), (1rel, y); style...)
+# The attributes of a shape as drawn: text turns with its shape.
+_drawn_attributes(::Type, p::PrimitiveMark) = p.attributes
+_drawn_attributes(::Type{<:Makie.Text}, p::PrimitiveMark) =
+    merge(p.attributes, (; rotation = get(p.attributes, :rotation, 0.0) + _angle(p.transform)))
 
 struct CompositeMark <: AbstractMark
     marks::Vector{AbstractMark}
@@ -343,57 +146,134 @@ function primitives(m::CompositeMark)
 end
 _contains_plot(m::CompositeMark) = any(_contains_plot, m.marks)
 
-function Base.:*(t::MarkTransform, m::PrimitiveMark)
-    return PrimitiveMark(m.kind, m.points, m.text, t * m.transform)
-end
-
-function Base.:*(t::MarkTransform, m::CompositeMark)
-    return CompositeMark([t * p for p in m.marks])
-end
+Base.:*(t::MarkTransform, m::PrimitiveMark) = PrimitiveMark(m.plottype, m.points, m.attributes, t * m.transform)
+Base.:*(t::MarkTransform, m::CompositeMark) = CompositeMark([t * p for p in m.marks])
 
 Base.:+(a::AbstractMark, b::AbstractMark) = CompositeMark(AbstractMark[a, b])
 
+# The shape with `attributes` for the settings it leaves unset, as the attributes of a mark reach
+# the shapes that draw it.
+with_defaults(m::PrimitiveMark, attributes::NamedTuple) = PrimitiveMark(m.plottype, m.points, merge(attributes, m.attributes), m.transform)
+with_defaults(m::CompositeMark, attributes::NamedTuple) = CompositeMark(AbstractMark[with_defaults(child, attributes) for child in m.marks])
+
+## Shapes from visuals
+
+"""
+    fixed_shape(layer::Layer) -> Union{AbstractMark,Nothing}
+
+The shape that `layer` draws on its own, when its visual fixes all the arguments of a plot type
+whose arguments are points, or all the fields of a mark; otherwise `nothing`. Such a layer draws
+no data, so its data does not count.
+"""
+fixed_shape(layer::Layer) = fixes_all(layer) ? _fixed_shape(layer.transformation, Layer(layer.transformation, nothing, layer.positional, layer.named, false)) : nothing
+_fixed_shape(::Visual, layer::Layer) = _visual_shape(place_arguments(layer))
+_fixed_shape(_, ::Layer) = nothing
+function _visual_shape(placed::Layer)
+    v = placed.transformation
+    v isa Visual || return nothing
+    return shape(v.plottype, placed.positional, (; pairs(v.attributes)...))
+end
+
+# A whole plot placed by `T`, `U` and `R`, or a shape moved by them: a layer that fixes all its
+# arguments is a shape.
+Base.:*(t::MarkTransform, layer::Layer) = _transform(t, layer, fixed_shape(layer))
+function Base.:*(t::MarkTransform, layers::Layers)
+    shapes = map(fixed_shape, layers.layers)
+    return _transform(t, layers, any(isnothing, shapes) ? nothing : CompositeMark(AbstractMark[shapes...]))
+end
+_transform(t::MarkTransform, plot, ::Nothing) = _PlotMark(plot, t)
+_transform(t::MarkTransform, _, m::AbstractMark) = t * m
+
+## Drawing
+
+# Makie spends time on each plot of an axis, which grows faster than their number: a mark drawn for
+# each of a thousand rows takes seconds as a thousand plots. So one plot draws each run of shapes
+# that follow each other, have the same plot type and the same settings except for a colour.
+# Shapes keep their order: a mark made of a disk and a label, drawn for each row, still alternates
+# the two plot types.
+
+# The plot types that draw the shapes of several marks as one plot, with one argument: `Poly` a
+# vector of polygons, `Scatter` and `Lines` a vector of points.
+const JOINED_PLOTS = (:Poly, :Lines, :Scatter, :PlacedMark)
+
+"""
+    joins(kind::Symbol, a, b) -> Bool
+
+Whether one plot draws two shapes of the plot type `kind` whose settings are `a` and `b`: the
+plot type joins shapes, and the settings are equal, except for a colour of one value each.
+"""
+function joins(kind::Symbol, a, b)
+    kind in JOINED_PLOTS || return false
+    issetequal(keys(a), keys(b)) || return false
+    return all(k -> k === :color ? _one_colour(a[k]) && _one_colour(b[k]) : isequal(a[k], b[k]), keys(a))
+end
+_one_colour(color) = !(color isa AbstractArray)
+
+# The runs of shapes that one plot draws, given the plot type and the settings of each shape: the
+# indices of each run, in order.
+function runs(kinds::Vector{Symbol}, settings::AbstractVector)::Vector{UnitRange{Int}}
+    found = UnitRange{Int}[]
+    for i in eachindex(kinds)
+        if !isempty(found) && kinds[i] === kinds[i-1] && joins(kinds[i], settings[i-1], settings[i])
+            found[end] = first(found[end]):i
+        else
+            push!(found, i:i)
+        end
+    end
+    return found
+end
+
+"""
+    joined(Val(kind), parts) -> (argument, counts)
+
+The argument of one plot of type `kind` that draws the arguments `parts` of several shapes, and the
+number of elements of each part that take its colour: one for each polygon of `Poly`, and one for
+each point of `Scatter` and of `Lines`, whose parts a point `NaN` separates.
+"""
+joined(::Val{:Poly}, parts) = reduce(vcat, (p isa AbstractVector ? p : [p] for p in parts)), [p isa AbstractVector ? length(p) : 1 for p in parts]
+joined(::Val{:Scatter}, parts) = reduce(vcat, parts), length.(parts)
+function joined(::Val{:Lines}, parts)
+    gap = Point2f(NaN, NaN)
+    points = reduce(vcat, ([Point2f.(p); [gap]] for p in parts))
+    return points[1:end-1], [length(p) + (i < length(parts)) for (i, p) in enumerate(parts)]
+end
+
+# The settings of the plot that draws shapes with the settings `each`: those of the first, with a
+# colour for each element when the colours of the shapes differ.
+function joined_colour(settings, each::AbstractVector, counts::Vector{Int})
+    haskey(settings, :color) || return settings
+    colours = [s[:color] for s in each]
+    all(isequal(first(colours)), colours) && return settings
+    return _set(settings, :color, reduce(vcat, (fill(c, n) for (c, n) in zip(colours, counts))))
+end
+_set(settings::AbstractDict, key, value) = (settings[key] = value; settings)
+_set(settings::NamedTuple, key, value) = merge(settings, NamedTuple{(key,)}((value,)))
+
+
+# A shape is drawn by the recipe `PlacedMark` when a coordinate is not on the axes alone.
 function mark_plotspecs(m::AbstractMark)::Vector{Makie.PlotSpec}
-    specs = Makie.PlotSpec[]
-    for p in primitives(m)
-        _placed(p) && (push!(specs, Makie.PlotSpec(PlacedMark, PrimitiveMark[p])); continue)
+    return map(primitives(m)) do p
+        _placed(p) && return Makie.PlotSpec(PlacedMark, PrimitiveMark[p])
         pts = [apply_point(p.transform, x, y) for (x, y) in p.points]
-        if p.kind === :poly
-            push!(specs, Makie.PlotSpec(Poly, Polygon(pts); pairs(p.transform.style)...))
-        elseif p.kind === :lines
-            push!(specs, Makie.PlotSpec(Lines, pts; pairs(p.transform.style)...))
-        elseif p.kind === :text
-            θ = atan(p.transform.c, p.transform.a)
-            push!(specs, Makie.PlotSpec(Makie.Text, only(pts); text=p.text, rotation=θ, pairs(p.transform.style)...))
-        end
+        Makie.PlotSpec(p.plottype, _draw_arguments(p.plottype, pts)...; pairs(_drawn_attributes(p.plottype, p))...)
     end
-    return specs
 end
 
+# The layers that draw a shape: visuals that fix all their arguments.
 function mark_layers(m::AbstractMark)::Layers
-    layers_vec = Layer[]
-    for p in primitives(m)
-        if _placed(p)
-            push!(layers_vec, data((; mark=[verbatim(p)])) * mapping(:mark) * visual(PlacedMark))
-            continue
-        end
+    return Layers(map(primitives(m)) do p
+        _placed(p) && return visual(PlacedMark, [verbatim(p)])
         pts = [apply_point(p.transform, x, y) for (x, y) in p.points]
-        xs = Float64[pt[1] for pt in pts]
-        ys = Float64[pt[2] for pt in pts]
-        if p.kind === :poly
-            push!(layers_vec, data((; geometry=[Polygon(pts)])) * mapping(:geometry) * visual(Poly; pairs(p.transform.style)...))
-        elseif p.kind === :lines
-            push!(layers_vec, data((; x=xs, y=ys)) * mapping(:x, :y) * visual(Lines; pairs(p.transform.style)...))
-        elseif p.kind === :text
-            θ = atan(p.transform.c, p.transform.a)
-            push!(layers_vec, data((; x=xs, y=ys)) * mapping(:x, :y) * visual(Makie.Text; text=p.text, rotation=θ, pairs(p.transform.style)...))
-        end
-    end
-    return Layers(layers_vec)
+        _visual(p.plottype, pts, _drawn_attributes(p.plottype, p))
+    end)
 end
+_visual(P::Type{<:PointShape}, pts, attributes) = visual(P, first.(pts), last.(pts); pairs(attributes)...)
+_visual(P::Type{<:Poly}, pts, attributes) = visual(P, pts; pairs(attributes)...)
+_visual(P::Type{<:Arrows2D}, pts, attributes) =
+    visual(P, first.(pts[1:2:end]), last.(pts[1:2:end]), first.(pts[2:2:end] .- pts[1:2:end]), last.(pts[2:2:end] .- pts[1:2:end]); pairs(attributes)...)
 
-# A mark on its own line of a plot is drawn once, where its `T` places it: it takes neither the
-# data nor the mapping of the header. The line keeps the mark, which becomes layers when drawn.
+# A shape on its own line of a plot is drawn once, where its `T` places it: it takes neither the
+# data nor the mapping of the header. The line keeps the shape, which becomes layers when drawn.
 inherit(::Layer, line::AbstractMark) = line
 resolve(m::AbstractMark, _, _, _=nothing) = m
 drawable(m::AbstractMark) = mark_layers(m)
@@ -409,7 +289,7 @@ end
 
 function spec(m::AbstractMark, args...; axis=nothing, options...)
     _contains_plot(m) && return _spatial_spec(m, args...; axis=something(axis, (;)), options...)
-    isempty(args) || throw(ArgumentError("Bind input data to a chart or use visual(f) to draw a mark for each row."))
+    isempty(args) || throw(ArgumentError("A shape draws no data. Map columns to a mark to draw one for each row: `mapping(:x, :y) * visual(CircleMark; r = 1)`."))
     settings = something(axis, (; aspect = DataAspect()))
     return S.GridLayout([(1, 1) => S.Axis(; plots=mark_plotspecs(m), pairs(settings)...)])
 end
@@ -421,8 +301,9 @@ end
 """
     boundingbox(mark::AbstractMark)
 
-Calculate the axis-aligned bounding box `(xmin, xmax, ymin, ymax)` of a mark in its current transformed coordinate space.
+The axis-aligned bounding box `(xmin, xmax, ymin, ymax)` of a shape, with its transformation.
 """
+boundingbox(plot::Union{Layer,Layers}) = boundingbox(_as_shape(plot))
 function boundingbox(p::PrimitiveMark)
     pts = [apply_point(p.transform, x, y) for (x, y) in p.points]
     isempty(pts) && return (xmin=0.0, xmax=0.0, ymin=0.0, ymax=0.0)
@@ -430,6 +311,7 @@ function boundingbox(p::PrimitiveMark)
     ys = (pt[2] for pt in pts)
     return (xmin=minimum(xs), xmax=maximum(xs), ymin=minimum(ys), ymax=maximum(ys))
 end
+
 
 function boundingbox(m::CompositeMark)
     ps = m.marks
@@ -452,6 +334,7 @@ Supported positions:
 - `:bottom`, `:top`, `:left`, `:right`
 - `:bottom_left`, `:bottom_right`, `:top_left`, `:top_right`
 """
+anchor(plot::Union{Layer,Layers}, pos::Symbol=:center) = anchor(_as_shape(plot), pos)
 function anchor(m::AbstractMark, pos::Symbol=:center)
     bb = boundingbox(m)
     ax = if pos in (:left, :bottom_left, :top_left)
@@ -505,81 +388,5 @@ end
 
 Superimpose mark `a` on top of mark `b` (`b + a`).
 """
-atop(a::AbstractMark, b::AbstractMark) = b + a
+atop(a, b) = b + a
 
-struct MarkTransformation
-    f::Function
-end
-
-function (mt::MarkTransformation)(input::ProcessedLayer)
-    out_layers = ProcessedLayer[]
-    for idx in eachindex(first(input.positional))
-        pos_group = [p[idx] for p in input.positional]
-        named_group = NamedTuple(k => v[idx] for (k, v) in pairs(input.named))
-        primary_group = copy(input.primary)
-        for (k, v) in pairs(primary_group)
-            primary_group[k] = v[idx:idx]
-        end
-        npoints = length(first(pos_group))
-        combined = CompositeMark(PrimitiveMark[])
-        for row in 1:npoints
-            args = [col[row] for col in pos_group]
-            kwargs = NamedTuple(k => (col isa AbstractVector ? col[row] : col) for (k, col) in pairs(named_group))
-            m = isempty(kwargs) ? mt.f(args...) : mt.f(args...; kwargs...)
-            m isa AbstractMark && push!(combined.marks, m)
-        end
-        for p in primitives(combined)
-            if _placed(p)
-                push!(out_layers, ProcessedLayer(
-                    input;
-                    plottype=PlacedMark,
-                    positional=Any[[[verbatim(p)]]],
-                    primary=primary_group,
-                    named=dictionary(Pair{Symbol,Any}[]),
-                    attributes=input.attributes,
-                ))
-                continue
-            end
-            pts = [apply_point(p.transform, x, y) for (x, y) in p.points]
-            if p.kind === :poly
-                push!(out_layers, ProcessedLayer(
-                    input;
-                    plottype=Poly,
-                    positional=Any[[[Polygon(pts)]]],
-                    primary=primary_group,
-                    named=dictionary(Pair{Symbol,Any}[]),
-                    attributes=merge(input.attributes, dictionary(pairs(p.transform.style))),
-                ))
-            elseif p.kind === :lines
-                push!(out_layers, ProcessedLayer(
-                    input;
-                    plottype=Lines,
-                    positional=Any[[Float64[pt[1] for pt in pts]], [Float64[pt[2] for pt in pts]]],
-                    primary=primary_group,
-                    named=dictionary(Pair{Symbol,Any}[]),
-                    attributes=merge(input.attributes, dictionary(pairs(p.transform.style))),
-                ))
-            elseif p.kind === :text
-                θ = atan(p.transform.c, p.transform.a)
-                push!(out_layers, ProcessedLayer(
-                    input;
-                    plottype=Makie.Text,
-                    positional=Any[[Float64[pts[1][1]]], [Float64[pts[1][2]]]],
-                    primary=primary_group,
-                    named=dictionary(Pair{Symbol,Any}[]),
-                    attributes=merge(input.attributes, dictionary([:text => p.text, :rotation => θ, pairs(p.transform.style)...])),
-                ))
-            end
-        end
-    end
-    return ProcessedLayers(out_layers)
-end
-
-"""
-    visual(f)
-
-Draw each row as the mark that `f` returns, such as
-`visual((x, y) -> T(x, y) * CircleMark(r=0.2))`. `f` takes the positional mappings of the row, and
-its named mappings as keywords.
-"""
-visual(f::Function) = transformation(MarkTransformation(f))
