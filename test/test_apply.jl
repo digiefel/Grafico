@@ -130,6 +130,30 @@ end
     @test sort(reduce(vcat, [last.(p[1][]) for p in _plots(fig, Lines)])) == [2, 2, 15, 15]
 end
 
+@testset "Three positions draw in a 3D axis" begin
+    rows = (x = [0.0, 1.0, 2.0], y = [1.0, 0.0, 1.0], z = [0.0, 1.0, 4.0])
+    fig = figure(data(rows) * mapping(:x, :y, :z) * visual(Scatter))
+    @test count(block -> block isa Axis3, fig.content) == 1
+    @test isempty(_axes(fig))
+    ## The settings of a flat axis in a theme leave the 3D axis alone.
+    themed = figure(data(rows) * mapping(:x, :y, :z) * visual(Scatter) * Theme(Axis = (; topspinevisible = false)))
+    @test count(block -> block isa Axis3, themed.content) == 1
+    ## The third position of a filled contour is its value, so it draws in a flat axis.
+    grid = [(x = x, y = y, v = x * y) for x in 0.0:1.0:3.0 for y in 0.0:1.0:3.0]
+    @test length(_axes(figure(data(grid) * mapping(:x, :y, :v) * visual(Contourf)))) == 1
+end
+
+@testset "A value of a result that is not an array repeats on each row" begin
+    rows = [(g = "a", v = 1.0), (g = "a", v = 2.0), (g = "b", v = 3.0)]
+    shape(v) = (; piece = [Makie.Polygon(Point2f[(0, 0), (1, 0), (1, sum(v))])])
+    plot = @plot data(rows) * mapping(color = :g) begin
+        r = shape(:v)
+        mapping(r.piece) * visual(Poly)
+    end
+    pieces = results(plot).r.piece
+    @test length(pieces) == 2 && all(piece -> piece isa Makie.Polygon, pieces)
+end
+
 @testset "apply(f) passes the group as the kind of table given to data" begin
     tallest(rows) = argmax(row -> row.height, rows)
     result = results(@plot data(_trees) * mapping(:diameter, :height; color = :species) begin

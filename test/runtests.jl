@@ -13,6 +13,18 @@ function plots_of(fig,T)
     found
 end
 
+@testset "A plot that follows an Observable takes its theme when the figure is built" begin
+    rows = Observable((x = [1., 2.], y = [1., 2.], z = [1., 2.]))
+    plot = @plot data(rows) begin
+        mapping(:x, :y, :z) * visual(Lines)
+        Theme(size = (321, 234), Axis3 = (; azimuth = 0.3))
+    end
+    @test plot isa Observable
+    fig = figure(plot)
+    @test size(fig.scene) == (321, 234)
+    @test only(filter(block -> block isa Axis3, fig.content)).azimuth[] == 0.3
+end
+
 @testset "Observable data and mappings" begin
     rows=Observable((x=[1.,2.,3.],y=[2.,4.,6.],z=[3.,6.,9.]))
     selected=Observable(:y)
@@ -235,6 +247,14 @@ end
     fig = figure(data(rows) * mapping(:x, :y; color = :group) * visual((x, y) -> T(x, y) * ArrowMark((0, 0), (20px, 0))))
     legend = only(filter(block -> block isa Legend, fig.content))
     @test length(only(legend.entrygroups[])[2]) == 2
+end
+
+@testset "Marks drawn per row take colours from a continuous scale" begin
+    rows = (x = [1.0, 2.0], y = [1.0, 2.0], v = [0.0, 1.0])
+    fig = figure(data(rows) * mapping(:x, :y; color = :v) * visual((x, y) -> T(x, y) * ArrowMark((0, 0), (20px, 0))))
+    colours = [only(mark.color[]) for mark in plots_of(fig, Grafico.PlacedMark)]
+    @test length(colours) == 2 && colours[1] != colours[2]
+    @test count(block -> block isa Colorbar, fig.content) == 1
 end
 
 @testset "A morph ends on a palette index" begin
