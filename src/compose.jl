@@ -9,17 +9,42 @@ const _AXIS_CHANNEL_KEYS = (:label, :limits, :scale, :reversed, :ticks, :tickfor
     Axes([f]; x=(;), y=(;), y2=(;), z=(;), title=..., aspect=..., kwargs...)
     Axes(axis_type; kwargs...)
 
-The coordinate system and axes of a plot. Per-axis settings (`x`, `y`, `y2`, `z`) accept `label`,
-`limits`, `scale`, `reversed`, `ticks`, `tickformat`, `categories`, `unit`, and `position`.
-`limits` is always a non-destructive viewport zoom and never drops rows before `apply`.
+Configure the coordinate system, axes, and viewport of a plot. Use `Axes(...)` as a line inside
+[`@plot`](@ref) or multiply it with a plot (`plot * Axes(...)`). Multiple `Axes` modifiers are
+merged in order.
 
-`axis_type` chooses the Makie axis type (`Axis`, `Axis3`, `PolarAxis`), and extra keywords are
-forwarded to that axis (e.g. `title`, `aspect`, `xgridvisible`, or `rlimits`, `direction`,
-`theta_0` for `PolarAxis`, or `azimuth`, `elevation` for `Axis3`). A function `f` passed as the
-first argument transforms each plotted point `(x, y) -> (x', y')` after analyses.
+## Per-axis settings
 
-Can be used inside [`@plot`](@ref) or multiplied with a plot, as in `plot * Axes(...)`.
-Observable axis settings update the display without repeating analyses.
+The `x`, `y`, `y2` (and `y3`, ...), and `z` keywords each accept a `NamedTuple` with any of:
+
+- `label`: Axis label string (or `rich` text).
+- `limits`: Viewport limits `(lo, hi)`. `limits` is always a non-destructive zoom and never drops
+  rows before [`apply`](@ref).
+- `scale`: Axis transform function (e.g. `identity`, `log10`, `sqrt`).
+- `reversed`: Boolean controlling whether the axis runs in reverse.
+- `ticks`: Explicit tick positions or `(positions, labels)`.
+- `tickformat`: Tick label formatter function or format string.
+- `categories`: Explicit category order or subset for categorical axes.
+- `unit`: Axis unit annotation.
+- `position`: Axis placement (e.g. `:bottom`, `:top`, `:left`, `:right`).
+
+Defining `y2` (or `y3`, ...) adds an independent right-hand secondary axis with its own scale and
+label.
+
+## Axis type and forwarded Makie attributes
+
+Passing `Axis`, `Axis3`, or `PolarAxis` as the first argument selects the Makie axis type. All
+remaining keyword arguments are validated and forwarded directly to that axis, including common
+options such as `title`, `aspect` (e.g. `DataAspect()`), `xgridvisible`, `ygridvisible`,
+`rlimits` / `radius_at_origin` / `theta_0` / `direction` for `PolarAxis`, and `azimuth` /
+`elevation` for `Axis3`.
+
+## Coordinate transform
+
+Passing a function `f` as the first argument transforms plotted coordinates `(x, y) -> (x', y')`
+after analyses run.
+
+Values wrapped in `Observable` update the displayed axes without rerunning analyses.
 """
 struct Axes
     step::NamedTuple
@@ -168,10 +193,15 @@ function joined(plot::Graphic, join::Function)::Graphic
 end
 
 """
-A multi-panel figure built by composing plots with `|` (`hcat`), `/` (`vcat`), or `[a b; c d]`
-(`hvcat`). Multiply by `Layout(...)` or `Theme(...)` (including `Theme(Legend = (; merge = true))`)
-to configure the composition. Draw it with `figure(composed, [input])` or compile it with
-`spec(composed, [input])`.
+    ComposedFigure
+
+A multi-panel figure built by combining plots or shapes with `|` (`hcat`), `/` (`vcat`), or
+`[a b; c d]` (`hvcat`). Passing `nothing` reserves an empty grid cell without creating an axis.
+
+Multiply a `ComposedFigure` by [`Layout`](@ref) to control sizes, gaps, axis linking, and inner
+decoration hiding, or by a Makie `Theme` (including `Theme(Legend = (; merge = true, position = :bottom))`)
+to configure styling and shared legends. Render with [`figure`](@ref) or compile to a
+`Makie.GridLayoutSpec` with [`spec`](@ref).
 """
 struct ComposedFigure
     cells::Vector{Pair{Tuple{Int,Int},Any}}
@@ -192,6 +222,14 @@ Base.:*(mod::Union{Layout,PlotTheme}, composed::ComposedFigure) = apply_modifier
 Base.:*(composed::ComposedFigure, theme::Makie.Attributes) = apply_modifier(composed, PlotTheme(theme))
 Base.:*(theme::Makie.Attributes, composed::ComposedFigure) = apply_modifier(composed, PlotTheme(theme))
 
+"""
+    AbstractMark
+
+Abstract supertype for geometric shapes and composite marks produced by `visual(Mark; ...)`,
+fixed-argument `visual(PlotType, args...)`, and transforms [`T`](@ref), [`U`](@ref), [`R`](@ref).
+Marks can be combined with `+`, positioned with [`anchor`](@ref), [`above`](@ref), and
+[`beside`](@ref), or measured with [`boundingbox`](@ref).
+"""
 abstract type AbstractMark end
 abstract type _SpatialPlot end
 

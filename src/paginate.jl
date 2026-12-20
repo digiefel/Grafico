@@ -74,28 +74,16 @@ function draw(p::Pagination, ::Scales, args...; kws...)
 end
 
 """
-    paginate(l, sc = scales(); wrap=nothing, row=nothing, col=nothing)
+    paginate(l, sc = _internal_scales(); wrap=nothing, row=nothing, col=nothing)
 
-Paginate `l`, the `Layer` or `Layers` object created by an `Grafico` spec, to create a
-`Pagination` object.
+Split a faceted `Layer` or `Layers` object into a `Pagination` containing multiple pages of
+subplots while fitting all scales once across the full dataset so palettes and colorbars remain
+consistent across pages. Pass the returned `Pagination` to [`draw`](@ref) to render a
+`Vector{FigureGrid}`.
 
-!!! info
-    The pages are created by internally starting with one big facet plot first which includes all
-    the input data, and then splitting it into pages. All scales are fit to the full data,
-    not just the data that is visible on a given page, so a color legend, for example, will
-    show all the categories and not just the ones that happen to be visible on the current page.
-    This behavior changed with version 0.9 - before, each page had separately fit scales.
-    The old behavior had the drawback that palettes were not guaranteed to be consistent across pages,
-    for example, the same category could have different colors on two separate pages.
-
-The `Pagination` object can be passed to `draw` which will return a `Vector{FigureGrid}`
-rather than a single figure.
-
-The keywords that limit the number of subplots on each page are the same that are used
-to specify facets in `mapping`:
-  - `wrap`: Maximum number of subplots in a wrapped linear layout.
-  - `row`: Maximum number of rows in a 2D layout.
-  - `col`: Maximum number of columns in a 2D layout.
+- `wrap`: Maximum number of subplots per page in a wrapped grid layout.
+- `row`: Maximum number of rows per page in a 2D facet grid.
+- `col`: Maximum number of columns per page in a 2D facet grid.
 
 ## Example
 

@@ -53,18 +53,30 @@ end
     annotate(kind::Symbol, content=nothing; visible=true, kwargs...) -> AnnotationSpec
     annotate(text::AbstractString; visible=true, kwargs...) -> AnnotationSpec
 
-Create a plot annotation specification inside [`@plot`](@ref) or multiplied with a plot, as in `plot * annotate(...)`.
+Create a declarative annotation overlay for a [`@plot`](@ref) block or via `plot * annotate(...)`.
+Calling `annotate("label"; x=..., y=...)` is shorthand for `annotate(:text, "label"; ...)`.
 
-Supported `kind` values:
-- `:text`: Text label at `(x, y)` in `:data` or `:relative` coordinates.
-- `:arrow`: Arrow from `(x, y)` to `(x2, y2)` with optional `text`.
-- `:callout`: Leader arrow from label position `(tx, ty)` card to anchor point `(x, y)`.
-- `:vspan`: Vertical shaded region between `xmin` and `xmax`.
-- `:hspan`: Horizontal shaded region between `ymin` and `ymax`.
-- `:rect`: Rectangle region spanning `(xmin, xmax)` by `(ymin, ymax)`.
-- `:hline`: Horizontal reference line at `y`.
-- `:vline`: Vertical reference line at `x`.
-- `:fit_label`: Box of the values of each group of a result passed as `content`, such as the parameters of a curve fitted to each group.
+## Annotation kinds
+
+- `:text`: Text label at `(x, y)` (default `space = :data`).
+- `:arrow`: Arrow from `(x, y)` to `(x2, y2)` with optional midpoint `text`.
+- `:callout`: Leader arrow from label position `(tx, ty)` (or `(x + dx, y + dy)`) to target `(x, y)`.
+- `:vspan`: Shaded vertical band spanning `xmin` to `xmax` with optional `text` at `y`.
+- `:hspan`: Shaded horizontal band spanning `ymin` to `ymax` with optional `text` at `x`.
+- `:rect`: Rectangle spanning `(xmin, xmax)` × `(ymin, ymax)` with optional corner `text`.
+- `:hline`: Horizontal reference line at `y` with optional `text` at `x`.
+- `:vline`: Vertical reference line at `x` with optional `text` at `y`.
+- `:fit_label`: Framed summary box displaying constant per-group fields of a named [`apply`](@ref)
+  result passed as `content` (defaults to `space = :relative`, `x = 0.04`, `y = 0.94`).
+
+## Common keyword options
+
+- Geometry & placement: `x`, `y`, `x2`, `y2`, `tx`, `ty`, `dx`, `dy`, `xmin`, `xmax`, `ymin`,
+  `ymax`, `space` (`:data`, `:relative`, or `:pixel`), `align`, `rotation`.
+- Styling: `color`, `textcolor`, `bgcolor`, `bordercolor`, `borderwidth`, `fontsize`, `linewidth`,
+  `linestyle`, `arrowsize`, `strokecolor`, `strokewidth`.
+- Result formatting (`:fit_label`): `digits` (default `3`), `title`.
+- Visibility: `visible` (default `true`).
 """
 function annotate(
     kind::Symbol,
@@ -120,8 +132,17 @@ end
 """
     inset(; bbox=(0.56, 0.95, 0.56, 0.95), xlimits=nothing, ylimits=nothing, show_box=true, visible=true, kwargs...) -> InsetSpec
 
-Add an inset zoom axis to a [`@plot`](@ref) block or composed figure. `bbox` sets
-`(xmin, xmax, ymin, ymax)` as fractions of the host panel from `0` to `1`.
+Add a zoomed inset axis inside a panel, either inside [`@plot`](@ref) or via `plot * inset(...)`.
+
+## Keywords
+
+- `bbox`: `(xmin, xmax, ymin, ymax)` as fractions of the host panel from `0` to `1`.
+- `xlimits`, `ylimits`: Zoom limits `(lo, hi)` for the inset axis (default `nothing`, inheriting auto limits).
+- `show_box`: Draw a bounding box on the host axis highlighting the zoomed region (default `true`).
+- `bordercolor`, `borderwidth`: Styling for the host highlight box (defaults `:gray40`, `1.5`).
+- `backgroundcolor`: Inset axis background color (default `:white`).
+- `title`, `xlabel`, `ylabel`: Optional labels forwarded to the inset axis.
+- `visible`: Toggle visibility of the inset (default `true`).
 """
 function inset(;
     id::Int=0,
@@ -139,12 +160,31 @@ function inset(;
 end
 
 """
-    Layout(; colsizes, rowsizes, colgaps, rowgaps, alignmode, linkxaxes, linkyaxes, hidexdecorations, hideydecorations, cols, rows, by_col, wrap, col, row, singlexlabel, singleylabel, size) -> Layout
+    Layout(; kwargs...) -> Layout
 
-Set the sizes, gaps, axis linking, and facet grid options of a plot or composed figure, as a line
-of a [`@plot`](@ref) block or multiplied with a plot (`plot * Layout(...)`). Grid keywords are
-those of Makie's `GridLayout`: `Layout(colsizes = [Auto(2), Auto(1)])` makes the first column twice
-as wide as the second, and a number is a size or a gap in pixels.
+Configure grid sizing, spacing, axis linking, and facet layout for a plot or
+[`ComposedFigure`](@ref). Use inside [`@plot`](@ref) or multiply with a plot (`plot * Layout(...)`).
+
+## Grid sizing and spacing
+
+Forwarded to Makie's `GridLayout`:
+
+- `colsizes`, `rowsizes`: Vector of `Auto`, `Relative`, `Fixed`, or numeric pixel sizes (e.g.
+  `[Auto(2), Auto(1)]`).
+- `colgaps`, `rowgaps`: Gap size(s); a plain number is interpreted as `Fixed` pixels.
+- `alignmode`: Grid alignment mode (e.g. `Inside()`, `Outside()`).
+
+## Axis linking and decoration hiding
+
+- `linkxaxes`, `linkyaxes`: Axis linking mode (`:none`, `:all`, `:colwise`, `:rowwise`, or `true`/`false`).
+- `hidexdecorations`, `hideydecorations`: Hide inner panel tick labels/ticks (`automatic`, `true`, or `false`).
+- `singlexlabel`, `singleylabel`: Collapse repeated facet axis labels into one spanning label (`automatic`, `true`, or `false`).
+
+## Faceting options
+
+- `cols`, `rows`, `by_col`: Grid wrapping shape for `wrap` facets.
+- `wrap`, `col`, `row`: Named tuples of per-facet scale settings (e.g. `title`, `categories`, `legend`).
+- `size`: Panel sizing policy (see [`FacetSize`](@ref)).
 """
 struct Layout
     settings::NamedTuple

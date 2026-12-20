@@ -30,8 +30,20 @@ panel or [`scaled`](@ref).
 """
 abstract type NumberChannel <: Real end
 
-for name in (:XChannel, :YChannel, :ZChannel, :DeltaXChannel, :DeltaYChannel, :SizeChannel)
+for (name, desc) in (
+    (:XChannel, "Position on the x axis, used as a field type in custom marks (e.g. `x::XChannel`)."),
+    (:YChannel, "Position on the y axis, used as a field type in custom marks (e.g. `y::YChannel`)."),
+    (:ZChannel, "Position on the z axis, used as a field type in custom marks (e.g. `z::ZChannel`)."),
+    (:DeltaXChannel, "Length or width along the x axis (or in [`pixels`](@ref)), used as a field type in custom marks (e.g. `r::DeltaXChannel`)."),
+    (:DeltaYChannel, "Length or height along the y axis (or in [`pixels`](@ref)), used as a field type in custom marks (e.g. `h::DeltaYChannel`)."),
+    (:SizeChannel, "Size value passed through the size scale, used as a field type in custom marks (e.g. `size::SizeChannel`)."),
+)
     @eval begin
+        @doc """
+            $($name) <: NumberChannel
+
+        $($desc)
+        """
         struct $name <: NumberChannel
             value::Union{Float64,Measure}
             $name(value::Real) = new(Float64(value))
@@ -59,13 +71,19 @@ Base.convert(::Type{RGBAf}, c::ColorChannel) = c.value
 Makie.to_color(c::ColorChannel) = c.value
 
 """
-    MarkerChannel, LineStyleChannel
+    MarkerChannel
 
-A marker or a line style of their palettes, as a field of a mark holds it.
+A marker from the marker palette, used as a field type in custom marks (e.g. `marker::MarkerChannel`).
 """
 struct MarkerChannel
     value::Any
 end
+
+"""
+    LineStyleChannel
+
+A line style from the linestyle palette, used as a field type in custom marks (e.g. `linestyle::LineStyleChannel`).
+"""
 struct LineStyleChannel
     value::Any
 end
@@ -139,8 +157,9 @@ const VisualChannel = Union{
 """
     scale_key(channel::Type)
 
-The name of the scale of `channel` as `scales(...)` and legends know it: the channel type without
-its `Channel` suffix, so `:Color` for `ColorChannel`.
+Return the internal scale key for `channel` (its type name without the `Channel` suffix, e.g.
+`:Color` for `ColorChannel`). User-facing scale configuration uses lowercase role names in
+[`Scales`](@ref).
 """
 scale_key(channel::Type{<:VisualChannel}) = Symbol(chopsuffix(string(nameof(channel)), "Channel"))
 
@@ -195,17 +214,33 @@ end
 """
     Scales(; kwargs...)
 
-Configure non-spatial visual channel scales such as `color`, `marker`, `linestyle`, `size`,
-`linewidth`, or a custom named scale created with [`scale`](@ref).
+Configure non-spatial visual channel scales: `color`, `marker`, `linestyle`, `size` (alias
+`markersize`), `linewidth`, or a custom named scale created with [`scale`](@ref).
 
-Shorthand values set the primary property directly:
+## Shorthand values
+
+Passing a non-container value sets the channel's primary property directly:
+
 - `Scales(color = [:seagreen, :darkorange, :purple])` or `Scales(color = :batlow)` sets `palette`.
 - `Scales(size = (10, 30))` or `Scales(linewidth = (1, 5))` sets `range`.
 
-Pass a `NamedTuple` to combine options such as `palette`, `range`, `scale`, `title`, `labels`,
-`categories`, `ticks`, `tickformat`, `lowclip`, `highclip`, `nan_color`, or `legend`.
-Axis settings (`x`, `y`, `y2`, `z`) belong in [`Axes`](@ref); facet grid settings (`col`, `row`,
-`wrap`) belong in [`Layout`](@ref).
+## Named-tuple options
+
+Pass a `NamedTuple` (or dictionary) to combine options for a role:
+
+- `palette`: Categorical palette (vector of colors/markers/linestyles) or continuous colormap.
+- `range`: Output range `(min, max)` for continuous `size`, `markersize`, or `linewidth` scales.
+- `scale`: Transformation function for continuous scales (e.g. `log10`).
+- `title`: Legend or colorbar title.
+- `labels`: Custom legend entry labels. Inside [`@plot`](@ref), a string template can interpolate
+  columns and named results, e.g. `Scales(color = (; labels = "\$(:cup): mean \$(round(m.temperature; digits = 1)) °C"))`.
+- `categories`: Explicit category order or subset.
+- `ticks`, `tickformat`: Custom ticks and tick formatting for continuous colorbars.
+- `lowclip`, `highclip`, `nan_color`: Colors for out-of-range and `NaN` values.
+- `legend`: Legend-specific overrides for this role (e.g. `(; titlevisible = false)`).
+
+Axis settings (`x`, `y`, `y2`, `z`, ...) belong in [`Axes`](@ref), and facet grid settings
+(`col`, `row`, `wrap`) belong in [`Layout`](@ref).
 """
 function Scales(; kwargs...)
     dict = Dictionary{Symbol, Dictionary{Symbol, Any}}()

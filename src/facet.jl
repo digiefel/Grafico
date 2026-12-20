@@ -188,6 +188,14 @@ function facet_grid!(fig, channel::AbstractMatrix{AxisEntries}; facet)
     return
 end
 
+"""
+    facet!(fig, grid::AbstractMatrix{AxisEntries}; facet)
+    facet!(fg::FigureGrid; facet)
+
+Apply facet wrapping, grid row/column labels, axis linking, and inner decoration hiding to an
+existing figure grid produced by [`draw`](@ref) or `draw!`. For standard plots, configure faceting
+declaratively with [`Layout`](@ref) instead.
+"""
 function facet!(fig, channel::AbstractMatrix{AxisEntries}; facet)
     update(fig) do f
         facet_wrap!(f, channel; facet)
@@ -251,6 +259,13 @@ hide_ydecorations!(ax) = hideydecorations!(ax; grid = false, minorgrid = false)
 _has_hidden_decorations(ae::AxisEntries, var::Symbol) =
     isaxis2d(ae) && isempty(ae.entries) && !to_value(getproperty(ae.axis, Symbol(var, :ticksvisible)))
 
+"""
+    hideinnerdecorations!(grid::AbstractArray{AxisEntries}; hidexdecorations, hideydecorations, wrap)
+
+Hide tick marks, tick labels, and axis labels on inner panels of a facet `grid` while keeping grid
+lines visible. Panels adjacent to empty cells keep their outer decorations via `Protrusion(0)`
+alignment so no extra whitespace gutter is introduced.
+"""
 function hideinnerdecorations!(
         channel::AbstractArray{AxisEntries};
         hidexdecorations, hideydecorations, wrap
@@ -312,6 +327,12 @@ end
 nonemptyaxes(channel) = (ae.axis for ae in channel if !isempty(ae.entries))
 nonemptyaxes(channel::AbstractArray{<:Union{Nothing, Pair{Tuple{Int64, Int64}, Makie.BlockSpec}}}) = (a[2] for a in channel if a !== nothing)
 
+"""
+    deleteemptyaxes!(grid::AbstractArray{AxisEntries})
+
+Delete any axes in `grid` that contain no plotted entries (for example, trailing unused cells in a
+wrapped facet layout).
+"""
 function deleteemptyaxes!(channel::AbstractArray{AxisEntries})
     for ae in channel
         if isempty(ae.entries)

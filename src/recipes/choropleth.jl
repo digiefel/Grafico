@@ -38,6 +38,11 @@ function to_geometry(transf, shape)
     end
 end
 
+"""
+    geodata(featuretable)
+
+Deprecated helper retained from AlgebraOfGraphics.jl. Use [`data`](@ref) with `Choropleth` instead.
+"""
 function geodata(featuretable)
     @warn(
         """

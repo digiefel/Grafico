@@ -28,14 +28,6 @@ function figure(
     _reactive_figure(specification, args...; legend, texts, groups, options...)
 end
 
-"""
-    spec(plot, [input]; options...) -> Makie.GridLayoutSpec
-
-Compile `plot`, over `input` when it takes one, into a declarative
-`Makie.SpecApi.GridLayout` without creating a `Figure` or `Scene`. Observable data and mappings
-are read at their current values; visual and axis settings keep their live connections. Use
-`figure(plot)` to connect future data and mapping updates.
-"""
 function _annotation_plotspecs(annotations::AbstractVector)::Vector{Makie.PlotSpec}
     specs = Makie.PlotSpec[]
     for ann in annotations
@@ -169,6 +161,14 @@ function _bind_legend_plots!(leg::Makie.Legend, sections, plot_slots::AbstractVe
     return nothing
 end
 
+"""
+    spec(plot, [input]; options...) -> Makie.GridLayoutSpec
+
+Compile `plot`, over `input` when it takes one, into a declarative
+`Makie.SpecApi.GridLayout` without creating a `Figure` or `Scene`. Observable data and mappings
+are read at their current values; visual and axis settings keep their live connections. Use
+`figure(plot)` to connect future data and mapping updates.
+"""
 function spec(
     specification::Union{Layer, Layers, ProcessedLayer, ProcessedLayers},
     args...;
@@ -198,7 +198,7 @@ function spec(
     first_base_plots = Makie.PlotSpec[]
     for (idx, ase) in enumerate(ae)
         _trace === nothing || push!(_trace, ase)
-        base_plots = Makie.PlotSpec[_entry_spec(entry) for entry in ase.entries]
+        base_plots = Makie.PlotSpec[_entry_spec(_resolve_entry_measures(entry, ase)) for entry in ase.entries]
         plots = if idx == 1 && (!isempty(annotations) || !isempty(insets))
             vcat(base_plots, _annotation_plotspecs(annotations), _inset_box_plotspecs(insets))
         else
@@ -502,7 +502,7 @@ function scaled_y_spec(lines::Vector{PlotLine}, yscales, args...; legend=(;), te
         axis=_kwdict(axis, :axis), facet=_kwdict(facet, :facet))
     size(ae_primary) == (1, 1) || error("Independent y scales currently require one panel")
     ase_primary = only(ae_primary)
-    primary_plots = Makie.PlotSpec[Makie.PlotSpec(e.plottype, e.positional...; pairs(e.named)...) for e in ase_primary.entries]
+    primary_plots = Makie.PlotSpec[_entry_spec(_resolve_entry_measures(e, ase_primary)) for e in ase_primary.entries]
     full_primary_plots = (!isempty(annotations) || !isempty(insets)) ?
         vcat(primary_plots, _annotation_plotspecs(annotations), _inset_box_plotspecs(insets)) :
         primary_plots
@@ -523,7 +523,7 @@ function scaled_y_spec(lines::Vector{PlotLine}, yscales, args...; legend=(;), te
         ae_sec = compute_axes_grid(pieces(role), scale_settings(role, shared);
             axis=_kwdict(secondaryaxis, :axis), facet=_kwdict(facet, :facet))
         ase_sec = only(ae_sec)
-        sec_plots = Makie.PlotSpec[Makie.PlotSpec(e.plottype, e.positional...; pairs(e.named)...) for e in ase_sec.entries]
+        sec_plots = Makie.PlotSpec[_entry_spec(_resolve_entry_measures(e, ase_sec)) for e in ase_sec.entries]
         sec_spec = S.Axis(; plots=sec_plots, pairs(ase_sec.axis.attributes)...)
         push!(sec_ases, ae_sec)
         push!(sec_specs, sec_spec)
@@ -1289,9 +1289,11 @@ function inherit(header::Layer, line::Layer)
     line.data === nothing || return line
     fixes_all(line) && return line
     own = isempty(line.positional)
-    positional = own ? header.positional : line.positional
+    dropped_pos = Set(k for (k, v) in pairs(line.named) if v === nothing && k in (:x, :y, :z))
+    base_pos, base_named = own ? _promote_dropped_positions(header.positional, header.named, dropped_pos) : (line.positional, header.named)
+    positional = base_pos
     fixed = Set(k for step in steps(line.transformation) if step isa Visual for k in keys(step.fixed))
-    named = filter(!isnothing, merge(filterkeys(!in(fixed), header.named), line.named))
+    named = filter(!isnothing, merge(filterkeys(!in(fixed), base_named), line.named))
     return Layer(header.transformation ⨟ line.transformation, header.data, positional, named, own && !isempty(positional))
 end
 
@@ -1429,8 +1431,8 @@ function one_y(table, positional::Vector, named::Vector)
     count = length(first(columns))
     stacked = (; repeated..., y=reduce(vcat, [category.(Ref(v), columns[column(v)]) for v in ys]),
         ydims=reduce(vcat, [fill(title(v), count) for v in ys]))
-    order = sorter(unique(title.(ys))...)
-    named = [role => (column(value) isa DimsSelector ? :ydims => order => "" : value) for (role, value) in named]
+    order = unique(title.(ys))
+    named = [role => (column(value) isa DimsSelector ? binned(:ydims; by = order) => "" : value) for (role, value) in named]
     return stacked, [positional[1], :y => ""], named
 end
 resolve(layers::Layers, items, axes, points=nothing) = foldl(+, (resolve(layer, items, axes, points) for layer in layers.layers))
