@@ -101,6 +101,18 @@ grouping(named::Vector, columns) = Pair{Symbol,Any}[role => value for (role, val
     if column(value) isa Symbol && haskey(columns, column(value)) &&
        (role === :group || !all(v -> v isa Number || ismissing(v), columns[column(value)]))]
 
+# The rows of each group, given the key of each row: one vector of rows for each distinct key, in the
+# order of their first rows, so a result keeps the order of the data. Keys are compared with
+# `isequal`, so `missing` and `NaN` form groups of their own.
+function group_rows(row_keys::AbstractVector)::Vector{Vector{Int}}
+    index = Dict{eltype(row_keys),Int}()
+    groups = Vector{Int}[]
+    for (row, key) in pairs(row_keys)
+        push!(groups[get!(() -> (push!(groups, Int[]); length(groups)), index, key)], row)
+    end
+    return groups
+end
+
 """
 A table that a line of a plot computed, such as the result of `apply`: its columns, and the
 mapping of the roles that its columns had in the rows it came from. A result is a layer:
@@ -147,11 +159,7 @@ Base.show(io::IO, result::Result) = print(io, "Result(", join(keys(getfield(resu
 # rows, such as a parameter fitted to the group: one named tuple for each group.
 function group_values(result::Result)::Vector{NamedTuple}
     table, keyed = getfield(result, :table), getfield(result, :keys)
-    rows = length(result)
-    keys_of(row) = Tuple(table[k][row] for k in keyed)
-    order = unique(keys_of.(1:rows))
-    map(order) do key
-        members = [row for row in 1:rows if keys_of(row) == key]
+    map(group_rows([Tuple(table[k][row] for k in keyed) for row in 1:length(result)])) do members
         constant = [name => table[name][first(members)] for name in Base.keys(table)
             if all(row -> isequal(table[name][row], table[name][first(members)]), members)]
         (; constant...)
@@ -280,10 +288,9 @@ function Result(step::Apply, columns::NamedTuple, positional::Vector, named::Vec
     readers = [roles[findfirst(((_, v),) -> column(v) === k, roles)][2] for k in keyed]
     count = isempty(columns) ? 0 : length(first(columns))
     keys_of(row) = NamedTuple{Tuple(keyed)}(Tuple(category(v, columns[k][row]) for (k, v) in zip(keyed, readers)))
-    ## The groups in the order of their first rows, so a result keeps the order of the data.
-    groups = unique(keys_of.(1:count))
-    tables = [group_table(step, columns, [row for row in 1:count if keys_of(row) == key], key, positional, named, axes, form)
-              for key in groups]
+    row_keys = keys_of.(1:count)
+    tables = [group_table(step, columns, rows, row_keys[first(rows)], positional, named, axes, form)
+              for rows in group_rows(row_keys)]
     names = unique(reduce(vcat, [collect(keys(t)) for t in tables]; init = Symbol[]))
     all(t -> Set(keys(t)) == Set(names), tables) || error("apply: each group gives the same columns")
     table = (; (name => identity.(reduce(vcat, [t[name] for t in tables]; init = Any[])) for name in names)...)
