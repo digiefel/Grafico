@@ -141,30 +141,26 @@ function _LegendBindHook(spec::Makie.BlockSpec, sections, plot_slots)
         (filter(p -> first(p) !== :entrygroups, spec.kwargs), entries), sections, plot_slots)
 end
 
+_resolve_slot(slots::AbstractVector, idx::Int) = 1 <= idx <= length(slots) ? slots[idx] : nothing
+_resolve_slot(slot_groups::AbstractVector, (g, idx)::Tuple{Int,Int}) = _resolve_slot(slot_groups[g], idx)
+
 function _bind_legend_plots!(leg::Makie.Legend, sections, plot_slots::AbstractVector)
     groups = leg.entrygroups[]
     length(groups) == length(sections) || return nothing
     bound = false
     for (sidx, (_, entries)) in enumerate(groups)
         sec = sections[sidx]
-        hasproperty(sec, :indices) || continue
-        length(entries) == length(sec.indices) || continue
+        hasproperty(sec, :indices) && length(entries) == length(sec.indices) || continue
         for (eidx, entry) in enumerate(entries)
             isempty(entry.elements) && continue
             matched = Makie.AbstractPlot[]
-            for pidx in sec.indices[eidx]
-                if 1 <= pidx <= length(plot_slots)
-                    pl = plot_slots[pidx]
-                    if pl !== nothing && !any(x -> x === pl, matched)
-                        push!(matched, pl)
-                    end
-                end
+            for ref in sec.indices[eidx]
+                pl = _resolve_slot(plot_slots, ref)
+                pl !== nothing && !any(x -> x === pl, matched) && push!(matched, pl)
             end
             # Put matched plots only on the first element so Makie's toggle flips each plot once.
             all(i -> i == 1 ? entry.elements[1].plots == matched : isempty(entry.elements[i].plots), eachindex(entry.elements)) && continue
-            for el in entry.elements
-                empty!(el.plots)
-            end
+            foreach(el -> empty!(el.plots), entry.elements)
             append!(entry.elements[1].plots, matched)
             bound = true
         end
@@ -821,31 +817,21 @@ function continuous_section(channel, scale, processed)
     return (; samples, texts=string.(labels), title=string(getlabel(scale)), indices=[Int[] for _ in labels])
 end
 
-# Grafico-specific keys accepted inside `Theme(Legend = ...)` and `Theme(Colorbar = ...)`, which
-# Grafico reads and strips before passing the remaining attributes to Makie.
-const _GRAFICO_LEGEND_KEYS = (:show, :position, :merge)
-const _GRAFICO_COLORBAR_KEYS = (:show, :position, :vertical)
+# Grafico-specific keys inside `Theme(Legend = ...)` and `Theme(Colorbar = ...)`, stripped before
+# building a Makie `Theme`.
+const _GRAFICO_THEME_DROPS = Dict(:Legend => (:show, :position, :merge), :Colorbar => (:show, :position, :vertical))
 
-_theme_block(theme::Nothing, ::Symbol) = (;)
-function _theme_block(theme::PlotTheme, block::Symbol)
-    val = get(theme.settings, block, nothing)
-    return val isa NamedTuple ? val : (;)
-end
+_theme_block(::Nothing, ::Symbol) = (;)
+_theme_block(theme::PlotTheme, block::Symbol) = (val = get(theme.settings, block, nothing); val isa NamedTuple ? val : (;))
 _theme_legend_settings(theme) = _theme_block(theme, :Legend)
 _theme_colorbar_settings(theme) = _theme_block(theme, :Colorbar)
-
-function _strip_theme_block(nt::NamedTuple, drop::Tuple{Vararg{Symbol}})
-    return (; (k => v for (k, v) in pairs(nt) if !(k in drop))...)
-end
 
 function _strip_grafico_theme_keys(settings::NamedTuple)
     out = Pair{Symbol,Any}[]
     for (k, v) in pairs(settings)
-        if k === :Legend && v isa NamedTuple
-            cleaned = _strip_theme_block(v, _GRAFICO_LEGEND_KEYS)
-            isempty(cleaned) || push!(out, k => cleaned)
-        elseif k === :Colorbar && v isa NamedTuple
-            cleaned = _strip_theme_block(v, _GRAFICO_COLORBAR_KEYS)
+        if haskey(_GRAFICO_THEME_DROPS, k) && v isa NamedTuple
+            drop = _GRAFICO_THEME_DROPS[k]
+            cleaned = (; (sk => sv for (sk, sv) in pairs(v) if !(sk in drop))...)
             isempty(cleaned) || push!(out, k => cleaned)
         else
             push!(out, k => v)
@@ -854,12 +840,10 @@ function _strip_grafico_theme_keys(settings::NamedTuple)
     return (; out...)
 end
 
-# Legend element signature for deduplicating identical samples across merged panels.
 _legend_elem_sig(e) = (typeof(e), Dict(k => to_value(v) for (k, v) in e.attributes))
 
 function _strip_composed_blocks(grid::Makie.GridLayoutSpec, target::Symbol, collected::Vector{Makie.BlockSpec}, copies)
-    cells = Pair{Any,Any}[]
-    removed = false
+    cells, removed = Pair{Any,Any}[], false
     for (pos, child) in grid.content
         if child isa Makie.BlockSpec && child.type === target
             push!(collected, child)
@@ -871,95 +855,40 @@ function _strip_composed_blocks(grid::Makie.GridLayoutSpec, target::Symbol, coll
         end
     end
     if removed && !isempty(cells)
-        min_r = minimum(first(pos[1]) for (pos, _) in cells)
-        min_c = minimum(first(pos[2]) for (pos, _) in cells)
-        if min_r > 1 || min_c > 1
-            dr, dc = min_r - 1, min_c - 1
-            cells = [((pos[1] .- dr), (pos[2] .- dc), pos[3]) => child for (pos, child) in cells]
-        end
+        dr = minimum(first(pos[1]) for (pos, _) in cells) - 1
+        dc = minimum(first(pos[2]) for (pos, _) in cells) - 1
+        (dr > 0 || dc > 0) && (cells = [((pos[1] .- dr), (pos[2] .- dc), pos[3]) => child for (pos, child) in cells])
     end
-    links(groups) = Vector{Makie.BlockSpec}[Makie.BlockSpec[copies[axis] for axis in group if haskey(copies, axis)] for group in groups]
-    if removed
-        return S.GridLayout(cells;
-            grid.alignmode, grid.tellheight, grid.tellwidth, grid.halign, grid.valign,
-            xaxislinks = links(grid.xaxislinks), yaxislinks = links(grid.yaxislinks))
-    end
-    return S.GridLayout(cells;
-        grid.colsizes, grid.rowsizes, grid.colgaps, grid.rowgaps,
+    links(groups) = Vector{Makie.BlockSpec}[Makie.BlockSpec[copies[ax] for ax in group if haskey(copies, ax)] for group in groups]
+    sizing = removed ? (;) : (; grid.colsizes, grid.rowsizes, grid.colgaps, grid.rowgaps)
+    return S.GridLayout(cells; sizing...,
         grid.alignmode, grid.tellheight, grid.tellwidth, grid.halign, grid.valign,
         xaxislinks = links(grid.xaxislinks), yaxislinks = links(grid.yaxislinks))
 end
 
-function _bind_merged_legend_plots!(leg::Makie.Legend, sections, slot_groups::Vector)
-    groups = leg.entrygroups[]
-    length(groups) == length(sections) || return nothing
-    bound = false
-    for (sidx, (_, entries)) in enumerate(groups)
-        sec = sections[sidx]
-        hasproperty(sec, :slot_refs) || continue
-        length(entries) == length(sec.slot_refs) || continue
-        for (eidx, entry) in enumerate(entries)
-            isempty(entry.elements) && continue
-            matched = Makie.AbstractPlot[]
-            for (gidx, pidx) in sec.slot_refs[eidx]
-                slots = slot_groups[gidx]
-                if 1 <= pidx <= length(slots)
-                    pl = slots[pidx]
-                    if pl !== nothing && !any(x -> x === pl, matched)
-                        push!(matched, pl)
-                    end
-                end
-            end
-            all(i -> i == 1 ? entry.elements[1].plots == matched : isempty(entry.elements[i].plots), eachindex(entry.elements)) && continue
-            for el in entry.elements
-                empty!(el.plots)
-            end
-            append!(entry.elements[1].plots, matched)
-            bound = true
-        end
-    end
-    bound && Makie.notify(leg.entrygroups)
-    return nothing
-end
-
 function _merge_legend_specs(legends::Vector{Makie.BlockSpec}, leg_settings::NamedTuple)
-    slot_groups = Any[]
-    section_order = Any[]
-    section_map = Dict{Any, Dict{String, Any}}()
-    entry_order = Dict{Any, Vector{String}}()
-
-    for block in legends
-        hook = nothing
-        for fn in block.then_funcs
-            fn isa _LegendBindHook && (hook = fn; break)
-        end
-        hook === nothing && continue
+    slot_groups, section_order = Any[], Any[]
+    section_entries = Dict{Any, Tuple{Vector{String}, Dict{String, Any}}}()
+    for block in legends, hook in block.then_funcs
+        hook isa _LegendBindHook || continue
         push!(slot_groups, hook.plot_slots)
         gidx = length(slot_groups)
         for sec in hook.sections
-            t = sec.title
-            if !haskey(section_map, t)
-                push!(section_order, t)
-                section_map[t] = Dict{String, Any}()
-                entry_order[t] = String[]
+            order, entries = get!(section_entries, sec.title) do
+                push!(section_order, sec.title)
+                (String[], Dict{String, Any}())
             end
-            entries = section_map[t]
-            order = entry_order[t]
             for (i, txt) in enumerate(sec.texts)
                 samples = sec.samples[i]
                 refs = hasproperty(sec, :indices) ? Tuple{Int,Int}[(gidx, pidx) for pidx in sec.indices[i]] : Tuple{Int,Int}[]
                 if !haskey(entries, txt)
                     push!(order, txt)
-                    seen_sigs = Set(_legend_elem_sig(e) for e in samples)
-                    entries[txt] = (; samples = collect(LegendElement, samples), sigs = seen_sigs, refs)
+                    entries[txt] = (; samples = collect(LegendElement, samples), sigs = Set(_legend_elem_sig.(samples)), refs)
                 else
                     existing = entries[txt]
                     for e in samples
                         sig = _legend_elem_sig(e)
-                        if !(sig in existing.sigs)
-                            push!(existing.sigs, sig)
-                            push!(existing.samples, e)
-                        end
+                        sig in existing.sigs || (push!(existing.sigs, sig); push!(existing.samples, e))
                     end
                     append!(existing.refs, refs)
                 end
@@ -968,63 +897,47 @@ function _merge_legend_specs(legends::Vector{Makie.BlockSpec}, leg_settings::Nam
     end
     isempty(section_order) && return nothing
     merged_sections = map(section_order) do t
-        order = entry_order[t]
-        entries = section_map[t]
-        (;
-            samples = [entries[txt].samples for txt in order],
-            texts = order,
-            title = t,
-            slot_refs = [entries[txt].refs for txt in order],
-        )
+        order, entries = section_entries[t]
+        (; samples = [entries[txt].samples for txt in order], texts = order, title = t,
+           indices = [entries[txt].refs for txt in order])
     end
     leg_spec = _legend_block_spec(merged_sections, leg_settings)
-    values(attributes) = Dict(k => to_value(v) for (k, v) in attributes)
-    content = (
-        filter(p -> first(p) !== :entrygroups, leg_spec.kwargs),
-        [(title, [([(typeof(e), values(e.attributes)) for e in entry.elements], values(entry.attributes)) for entry in group])
-         for (title, group) in leg_spec.kwargs[:entrygroups]],
-    )
-    leg_spec.then(_LegendBindHook(leg -> _bind_merged_legend_plots!(leg, merged_sections, slot_groups), content, merged_sections, slot_groups))
+    leg_spec.then(_LegendBindHook(leg_spec, merged_sections, slot_groups))
     return leg_spec
 end
 
 function _apply_composed_guides(grid::Makie.GridLayoutSpec, theme::Union{Nothing,PlotTheme})
     theme === nothing && return grid
-    leg = _theme_legend_settings(theme)
-    cb = _theme_colorbar_settings(theme)
-    if get(cb, :show, true) === false
-        grid = _strip_composed_blocks(grid, :Colorbar, Makie.BlockSpec[], IdDict{Any,Any}())
+    leg, cb = _theme_legend_settings(theme), _theme_colorbar_settings(theme)
+    get(cb, :show, true) === false && (grid = _strip_composed_blocks(grid, :Colorbar, Makie.BlockSpec[], IdDict{Any,Any}()))
+    get(leg, :show, true) === false && return _strip_composed_blocks(grid, :Legend, Makie.BlockSpec[], IdDict{Any,Any}())
+    get(leg, :merge, false) === true || return grid
+
+    collected = Makie.BlockSpec[]
+    stripped = _strip_composed_blocks(grid, :Legend, collected, IdDict{Any,Any}())
+    leg_spec = isempty(collected) ? nothing : _merge_legend_specs(collected, leg)
+    leg_spec === nothing && return stripped
+    cells = copy(stripped.content)
+    max_r = isempty(cells) ? 1 : maximum(last(pos[1]) for (pos, _) in cells)
+    max_c = isempty(cells) ? 1 : maximum(last(pos[2]) for (pos, _) in cells)
+    inner = Makie.GridLayoutBase.Inner()
+    pos = get(leg, :position, :right)
+    if pos === :inside
+        push!(cells, (1:1, 1:1, inner) => leg_spec)
+    elseif pos === :top
+        cells = [((p[1] .+ 1), p[2], p[3]) => s for (p, s) in cells]
+        push!(cells, (1:1, 1:max_c, inner) => leg_spec)
+    elseif pos === :left
+        cells = [(p[1], (p[2] .+ 1), p[3]) => s for (p, s) in cells]
+        push!(cells, (1:max_r, 1:1, inner) => leg_spec)
+    elseif pos === :bottom
+        push!(cells, ((max_r + 1):(max_r + 1), 1:max_c, inner) => leg_spec)
+    else
+        push!(cells, (1:max_r, (max_c + 1):(max_c + 1), inner) => leg_spec)
     end
-    if get(leg, :show, true) === false
-        return _strip_composed_blocks(grid, :Legend, Makie.BlockSpec[], IdDict{Any,Any}())
-    elseif get(leg, :merge, false) === true
-        collected = Makie.BlockSpec[]
-        stripped = _strip_composed_blocks(grid, :Legend, collected, IdDict{Any,Any}())
-        isempty(collected) && return stripped
-        leg_spec = _merge_legend_specs(collected, leg)
-        leg_spec === nothing && return stripped
-        cells = copy(stripped.content)
-        max_r = isempty(cells) ? 1 : maximum(last(pos[1]) for (pos, _) in cells)
-        max_c = isempty(cells) ? 1 : maximum(last(pos[2]) for (pos, _) in cells)
-        pos = get(leg, :position, :right)
-        if pos === :inside
-            push!(cells, (1:1, 1:1, Makie.GridLayoutBase.Inner()) => leg_spec)
-        elseif pos === :top
-            cells = [((p[1] .+ 1), p[2], p[3]) => s for (p, s) in cells]
-            push!(cells, (1:1, 1:max_c, Makie.GridLayoutBase.Inner()) => leg_spec)
-        elseif pos === :left
-            cells = [(p[1], (p[2] .+ 1), p[3]) => s for (p, s) in cells]
-            push!(cells, (1:max_r, 1:1, Makie.GridLayoutBase.Inner()) => leg_spec)
-        elseif pos === :bottom
-            push!(cells, ((max_r + 1):(max_r + 1), 1:max_c, Makie.GridLayoutBase.Inner()) => leg_spec)
-        else
-            push!(cells, (1:max_r, (max_c + 1):(max_c + 1), Makie.GridLayoutBase.Inner()) => leg_spec)
-        end
-        return S.GridLayout(cells;
-            stripped.alignmode, stripped.tellheight, stripped.tellwidth, stripped.halign, stripped.valign,
-            stripped.xaxislinks, stripped.yaxislinks)
-    end
-    return grid
+    return S.GridLayout(cells;
+        stripped.alignmode, stripped.tellheight, stripped.tellwidth, stripped.halign, stripped.valign,
+        stripped.xaxislinks, stripped.yaxislinks)
 end
 
 # A step of `Axes` that runs after the analyses of a layer and moves its points: `functions` take
