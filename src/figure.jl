@@ -429,7 +429,9 @@ function processed_lines(lines::Vector{PlotLine}, settings::Scales=scales())::Ve
         (line.layers === nothing || line.layers === false) && return Pair{ProcessedLayer,Any}[]
         # TODO: a line without a name is known by its place, which changes when a line is added above it.
         name = something(line.name, Symbol("line ", i))
-        map(ProcessedLayers(drawable(line.layers), transforms).layers) do p
+        layers = mapped_layers(drawable(line.layers))
+        isempty(layers.layers) && return Pair{ProcessedLayer,Any}[]
+        map(ProcessedLayers(layers, transforms).layers) do p
             shown = aesthetic_mapping(p)
             skipped = [key for key in line.shared if !haskey(shown, key) && hardcoded_mapping(key) === nothing]
             primary, named, labels = copy(p.primary), copy(p.named), copy(p.labels)
@@ -439,6 +441,14 @@ function processed_lines(lines::Vector{PlotLine}, settings::Scales=scales())::Ve
             ProcessedLayer(p; primary, named, labels, line = name) => p.primary
         end
     end
+end
+
+# The layers that map a value. A layer that maps none, such as the line `visual(Scatter)` under a
+# header without a mapping, has no points, and draws nothing until the editor or the code gives it
+# a mapping.
+function mapped_layers(drawn::AbstractAlgebraic)::Layers
+    layers::Layers = drawn
+    return Layers(filter(layer -> any(!isnothing, layer.positional) || !isempty(layer.named), layers.layers))
 end
 
 # The grid of the drawn `lines`: one axis, or one for each y scale when a line has several.
