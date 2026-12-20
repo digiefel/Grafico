@@ -393,6 +393,26 @@ end
     end
     @test only(axes_of(figure(p_collide))).ylabel[] == ""
     @test only(axes_of(figure(p_collide * Axes(y = (; label = "Response"))))).ylabel[] == "Response"
+
+    ## A @plot header's labels are authoritative over sub-line column names, and Axes overrides them.
+    trows = [(diameter = Float64(d), height = 2.0d, species = s) for s in ("oak", "pine") for d in (5, 15, 25)]
+    spread(h) = (; height = sum(h) / length(h), sd = 1.0)
+    p_hdr = @plot data(trows) * mapping(
+        :diameter => "Diameter (cm)",
+        :height => "Height (m)";
+        color = binned(:species) => "Species",
+    ) begin
+        visual(Scatter; alpha = 0.3)
+        s = mapping(binned(:diameter, 0:10:30), :height) * apply(:height => spread)
+        s * visual(Scatter)
+        mapping(s.diameter, s.height, s.sd) * visual(Errorbars)
+    end
+    fig_hdr = figure(p_hdr)
+    ax_hdr = only(axes_of(fig_hdr))
+    @test ax_hdr.xlabel[] == "Diameter (cm)"
+    @test ax_hdr.ylabel[] == "Height (m)"
+    @test only(only(filter(b -> b isa Legend, fig_hdr.content)).entrygroups[])[1] == "Species"
+    @test only(axes_of(figure(p_hdr * Axes(x = (; label = "Custom X"))))).xlabel[] == "Custom X"
 end
 
 @testset "The weights role reaches visual(Hist)" begin

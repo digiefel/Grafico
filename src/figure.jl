@@ -178,6 +178,7 @@ function spec(
     axis=(;),
     facet=(;),
     colorbar=(;),
+    header_labels=Dict{Type{<:VisualChannel},Any}(),
     inspector_spec::Union{Nothing,Inspector}=nothing,
     annotations::AbstractVector=Any[],
     insets::AbstractVector{InsetSpec}=InsetSpec[],
@@ -189,7 +190,7 @@ function spec(
     ## A layer with an `apply`, such as `mapping(:x) * apply(:x => mean) * visual(VLines)`, draws its result.
     specification isa Union{Layer, Layers} && (specification = resolve(specification, nothing, (;)))
     ae = compute_axes_grid(drawable(specification), settings;
-        axis=_kwdict(axis, :axis), facet=_kwdict(facet, :facet))
+        axis=_kwdict(axis, :axis), facet=_kwdict(facet, :facet), header_labels)
     total_slots = sum(length(ase.processedlayers) for ase in ae; init=0)
     plot_slots = Vector{Union{Nothing,Makie.Plot}}(nothing, total_slots)
     slot_offset = 0
@@ -1134,6 +1135,47 @@ function figure(plot::Graphic, args...; options...)
     plot.theme === nothing ? draw_fig() : Makie.with_theme(draw_fig, makie_theme(plot.theme))
 end
 
+const _HEADER_NAMED_CHANNELS = Dict{Symbol, Type{<:VisualChannel}}(
+    :x => XChannel, :y => YChannel, :z => ZChannel,
+    :color => ColorChannel, :marker => MarkerChannel, :linestyle => LineStyleChannel,
+    :size => SizeChannel, :markersize => SizeChannel, :linewidth => LineWidthChannel,
+)
+
+function _mapping_label(value)
+    value isa AbstractVector && return nothing
+    value isa Binned && return _mapping_label(value.selector)
+    if value isa Pair
+        r = last(value)
+        r isa Union{AbstractString, Makie.RichText} && return r
+        r isa Symbol && return string(r)
+        if r isa Pair
+            rr = last(r)
+            rr isa Union{AbstractString, Makie.RichText} && return rr
+            rr isa Symbol && return string(rr)
+        end
+        return _mapping_label(first(value))
+    end
+    value isa Path && return string(last(value.names))
+    value isa Symbol && return string(value)
+    value isa AbstractString && return value
+    return nothing
+end
+
+function _header_labels(header)
+    labels = Dict{Type{<:VisualChannel}, Any}()
+    header isa Layer || return labels
+    for (ch, val) in zip((XChannel, YChannel, ZChannel), header.positional)
+        lbl = _mapping_label(val)
+        lbl === nothing || (labels[ch] = lbl)
+    end
+    for (role, val) in pairs(header.named)
+        haskey(_HEADER_NAMED_CHANNELS, role) || continue
+        lbl = _mapping_label(val)
+        lbl === nothing || (labels[_HEADER_NAMED_CHANNELS[role]] = lbl)
+    end
+    return labels
+end
+
 function spec(plot::Graphic, args...; options...)
     if takes_input(plot)
         isempty(args) && throw(ArgumentError("The plot reads paths of its input, such as `:data.V`; draw it with `figure(plot, input)`"))
@@ -1143,7 +1185,8 @@ function spec(plot::Graphic, args...; options...)
     plot = resolve(plot, nothing)
     _hasobs(plot) && return spec(_snapshot(plot),args...;options...)
     lines, settings, axis_kw, legend, colorbar, facet_kw, yscales = prepare_scaled(plot; options...)
-    build_spec() = spec(lines, settings, args...; options..., axis=axis_kw, facet=facet_kw,
+    hlabels = _header_labels(plot.header)
+    build_spec() = spec(lines, settings, args...; options..., axis=axis_kw, facet=facet_kw, header_labels=hlabels,
         texts=Pair{Symbol,Function}[role => (text isa Function ? text : _ -> string(text)) for (role, text) in plot.texts], legend, colorbar, inspector_spec=plot.inspector,
         annotations=plot.annotations, insets=plot.insets, layout=plot.layout, yscales)
     return plot.theme === nothing ? build_spec() : Makie.with_theme(build_spec, makie_theme(plot.theme))
