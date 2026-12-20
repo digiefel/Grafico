@@ -106,8 +106,8 @@ that figure as a value, and `repr(plot)` prints the plot's code.
 
 A plot without `data(...)` takes its items when it is multiplied by `data(items)`, which joins its
 header: the values of its lines, its named lines such as `f = apply(...)`, and the legend texts that
-read them come from those items. Multiplying a plot by settings, such as `plot * coord(...)`,
-applies them to the whole plot.
+read them come from those items. Multiplying a plot by settings, such as `plot * Axes(...)`,
+`plot * Scales(...)`, `plot * Layout(...)`, or `plot * Theme(...)`, applies them to the whole plot.
 """
 struct Graphic
     ## The layer that each line takes its data and mapping from, such as `data(df) * mapping(:x, :y)`
@@ -119,33 +119,30 @@ struct Graphic
     ## The named lines of the block, such as `:f => apply(...)`, in order, which run when the plot is
     ## drawn over its input. Lines, legend texts and annotations read their results by name.
     steps::Vector{Pair{Symbol,InputLine}}
-    ## Each role's scale settings, such as `:color => (; categories=["72b", "719a"])`.
+    ## Each role's scale settings, such as `:color => (; palette = [:red, :blue])`.
     scales::Vector{Pair{Symbol,Any}}
     ## The text of each entry in the section that holds a role: `:color => entry -> text`, or a
-    ## `LegendText` until the plot is drawn over its input.
+    ## `LegendText` until the plot is drawn over its input, set via `Scales(color = (; labels = ...))`.
     texts::Vector{Pair{Symbol,Any}}
-    ## The legend's settings, such as `merge` and `position`.
-    legend::NamedTuple
+    ## Makie theme defaults plus Grafico Legend/Colorbar settings (`position`, `show`, `merge`).
     theme::Union{Nothing,PlotTheme}
-    ## The settings of each `coord(...)` line, in order, such as `(; y = (; scale = log10))`; the
-    ## function of the points that a line takes by place is under `points`.
-    coords::Vector{NamedTuple}
-    ## Optional hover inspector configuration set by `inspector(...)`.
-    inspector::Union{Nothing,InspectorSpec}
+    ## The settings of each `Axes(...)` line, in order, such as `(; y = (; scale = log10))`; the
+    ## function of the points that a line takes by place is under `points`, and the axis type under `axis`.
+    axes::Vector{NamedTuple}
+    ## Optional hover inspector configuration set by `Inspector(...)`.
+    inspector::Union{Nothing,Inspector}
     ## Declarative annotation specs or live Observables attached to the primary axis.
     annotations::Vector{Any}
     ## Zoom inset axis specifications.
     insets::Vector{InsetSpec}
-    ## The sizes and gaps of the grid of subplots, set by `layout(...)`.
-    layout::Union{Nothing,LayoutSpec}
-    ## Colorbar guide settings set by `colorbar(...)`.
-    colorbar::NamedTuple
+    ## Grid sizes, gaps, linking, and facet layout set by `Layout(...)`.
+    layout::Union{Nothing,Layout}
 end
 
 Graphic(lines::Vector{PlotLine}; header=nothing, steps=Pair{Symbol,InputLine}[], scales=Pair{Symbol,Any}[], texts=Pair{Symbol,Any}[],
-        legend=(;), theme=nothing, coords=NamedTuple[], inspector=nothing, annotations=Any[], insets=InsetSpec[],
-        layout=nothing, colorbar=(;)) =
-    Graphic(header, lines, steps, scales, texts, legend, theme, coords, inspector, annotations, insets, layout, colorbar)
+        theme=nothing, axes=NamedTuple[], inspector=nothing, annotations=Any[], insets=InsetSpec[],
+        layout=nothing) =
+    Graphic(header, lines, steps, scales, texts, theme, axes, inspector, annotations, insets, layout)
 
 # The plot with `f` applied to the layers of each line.
 map_layers(f, plot::Graphic) =
@@ -259,7 +256,7 @@ macro plot(header, block)
     lines = filter(line -> !(line isa LineNumberNode), block.args)
     invisible = [Meta.isexpr(line, :macrocall) && line.args[1] === Symbol("@invisible") for line in lines]
     lines = [hidden ? last(line.args) : line for (line, hidden) in zip(lines, invisible)]
-    setting_names = (:scales, :legend, :Theme, :coord, :inspector, :annotate, :inset, :layout, :colorbar)
+    setting_names = (:Scales, :Axes, :Theme, :Layout, :Inspector, :annotate, :inset)
     is_setting(line) = Meta.isexpr(line, :call) && line.args[1] in setting_names
     statements = filter(line -> Meta.isexpr(line, :(=)), lines)
     names = Symbol[first(statement.args) for statement in statements]

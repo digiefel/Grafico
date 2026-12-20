@@ -118,7 +118,7 @@ figuregrid = draw(paginated_2, 1) # draw only the first grid
 """
 function paginate(
         l::Union{Layer, Layers},
-        sc = scales();
+        sc = _internal_scales();
         wrap::Union{Int, Nothing} = nothing,
         row::Union{Int, Nothing} = nothing,
         col::Union{Int, Nothing} = nothing,

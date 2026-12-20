@@ -321,7 +321,7 @@ end
     visual(Scatter; alpha = 0.4)
     g = apply(scaled(:y) => mean)
     g * visual(Scatter; marker = :hline, markersize = 40)
-    coord(y = (; scale = log10))
+    Axes(y = (; scale = log10))
 end
 
 ## Without @plot:
@@ -332,7 +332,7 @@ end
 ##     apply(scaled(:y) => mean) *
 ##     visual(Scatter; marker = :hline, markersize = 40)
 ## ) *
-## coord(y = (; scale = log10))
+## Axes(y = (; scale = log10))
 #-
 #
 # ## Points coloured by a value of their group
@@ -677,9 +677,11 @@ chart(rows; symbol, value) =
         mapping(:vx, :vy; text = :kelvin, color = nothing) *
         visual(Makie.Text; fontsize = 7, rotation = 0, value...)
     ) *
-    scales(color = (; palette)) *
-    legend(position = :bottom) *
-    dark(size = (1000, 640), Legend = (; nbanks = 2, patchsize = (14, 14)))
+    Scales(color = palette) *
+    dark(
+        size = (1000, 640),
+        Legend = (; position = :bottom, nbanks = 2, patchsize = (14, 14)),
+    )
 
 table = chart(
     cells;
@@ -801,16 +803,14 @@ pulses = @plot data(samples) begin
         color = :pulse,
         group = :pulse,
     ) * visual(Pulse)
-    scales(
-        color = (;
-            colormap = [
-                colorant"#bcd6ff",
-                colorant"#f4f1ea",
-                colorant"#ffd9a8",
-            ]
-        ),
+    Scales(
+        color = [
+            colorant"#bcd6ff",
+            colorant"#f4f1ea",
+            colorant"#ffd9a8",
+        ],
     )
-    colorbar(show = false)
+    Theme(Colorbar = (; show = false))
 end
 pulses * dark(size = (600, 760), Axis = blank)
 #-
@@ -886,7 +886,7 @@ attractor = @plot data(states) begin
     data(now) *
     mapping(:x, :y, :z; color = :speed => "Speed") *
     visual(Scatter; markersize = 18, strokecolor = :white, strokewidth = 2)
-    scales(color = (; colormap = speedcolours))
+    Scales(color = speedcolours)
     Theme(size = (640, 520), Axis3 = (; azimuth = 1.62π, elevation = 0.08π))
 end
 nothing #hide
@@ -1036,7 +1036,7 @@ electric = @plot mapping() begin
     T(-1.2, 0) * charge(colorant"#ef4444", +1)
     T(1.0, 0.9) * charge(colorant"#3b82f6", -1)
     T(1.0, -0.9) * charge(colorant"#3b82f6", -1)
-    coord(
+    Axes(
         aspect = DataAspect(),
         x = (; limits = (-3.2, 3.2)),
         y = (; limits = (-2.2, 2.2)),
@@ -1252,17 +1252,15 @@ weather = @plot mapping() begin
         color = :knots => "Wind (knots)",
     ) *
     visual(StationModel)
-    scales(
-        color = (;
-            colormap = cgrad([
-                colorant"#3b82f6",
-                colorant"#0d9488",
-                colorant"#d97706",
-                colorant"#b91c1c",
-            ])
-        ),
+    Scales(
+        color = cgrad([
+            colorant"#3b82f6",
+            colorant"#0d9488",
+            colorant"#d97706",
+            colorant"#b91c1c",
+        ]),
     )
-    coord(aspect = DataAspect())
+    Axes(aspect = DataAspect())
 end
 weather * Theme(
     size = (1000, 760),
@@ -1273,7 +1271,7 @@ weather * Theme(
 #
 # ## Radio: the beam of an antenna array, on a polar axis
 #
-# `coord(PolarAxis)` draws the plot on a polar axis: x is an angle in radians, and y the distance
+# `Axes(PolarAxis)` draws the plot on a polar axis: x is an angle in radians, and y the distance
 # from the centre. Antennas in a row, half a wavelength apart, send most of their power in two
 # opposite directions, and more antennas make a narrower beam. `gain` is the power sent at the
 # angle `θ` by `n` antennas, in decibels below the strongest direction, and stops at -40 dB.
@@ -1296,8 +1294,8 @@ pattern = [
 beams = @plot data(pattern) *
       mapping(:angle, :gain; color = binned(:antennas) => "Antennas") begin
     visual(Lines; linewidth = 1.6)
-    coord(PolarAxis; rlimits = (-40, 0), radius_at_origin = -40)
-    scales(color = (; palette = ["#63e6be", "#4dabf7", "#f783ac"]))
+    Axes(PolarAxis; rlimits = (-40, 0), radius_at_origin = -40)
+    Scales(color = ["#63e6be", "#4dabf7", "#f783ac"])
 end
 beams * dark(
     size = (640, 560),
@@ -1468,7 +1466,7 @@ end
         color = :depth => "Depth (km)",
     ) * visual(BeachBall)
     visual(Lines, trench.(34:43), 34:43; color = :gray50, linestyle = :dash)
-    scales(size = (; sizerange = (10, 30)), color = (; colormap = :batlow))
+    Scales(size = (10, 30), color = :batlow)
     Theme(size = (640, 700))
 end
 #-
@@ -1671,6 +1669,6 @@ end
         color = binned(:hemisphere) => "Hemisphere",
         group = :city,
     ) * visual(Year)
-    scales(color = (; palette = ["#c2410c", "#0369a1"]))
+    Scales(color = ["#c2410c", "#0369a1"])
     Theme(size = (720, 520))
 end

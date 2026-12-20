@@ -97,28 +97,64 @@ function input_line(line, names::Vector{Symbol}, yroles)
         "such as `$name * visual(Lines)`; `$line` does neither")
 end
 
-# The `scales(...)`, `legend(...)` and `Theme(...)` lines as the keyword arguments of `Graphic`. A
-# legend text becomes a `LegendText`, a function of a `LegendEntry`: a path reads the entry's value
-# in the rows of the header, the value named `header_value`, and a name of the block reads that value
-# for the entry's group in the result of its line.
+# Split `:labels => template` out of a NamedTuple literal expression inside `Scales(role = (; ...))`.
+function _split_scale_labels_expr(expr)
+    Meta.isexpr(expr, :tuple) || return nothing, expr
+    label_expr = nothing
+    kept = Any[]
+    for arg in expr.args
+        if Meta.isexpr(arg, :parameters)
+            kept_params = Any[]
+            for p in arg.args
+                if Meta.isexpr(p, :kw, 2) && p.args[1] === :labels
+                    label_expr = p.args[2]
+                else
+                    push!(kept_params, p)
+                end
+            end
+            isempty(kept_params) || push!(kept, Expr(:parameters, kept_params...))
+        elseif Meta.isexpr(arg, :(=), 2) && arg.args[1] === :labels
+            label_expr = arg.args[2]
+        else
+            push!(kept, arg)
+        end
+    end
+    label_expr === nothing && return nothing, expr
+    return label_expr, isempty(kept) ? nothing : Expr(:tuple, kept...)
+end
+
+function _declare_scale_entry(key::Symbol, value)
+    if haskey(_DISALLOWED_SCALE_ROLES, key) || occursin(r"^y[1-9]\d*$", String(key))
+        owner = get(_DISALLOWED_SCALE_ROLES, key, "Axes")
+        throw(ArgumentError("Set `$key` on $owner(...), not Scales(...)."))
+    end
+    return key => NamedTuple(pairs(_normalize_scale_value(key, value)))
+end
+
+# The `Scales(...)`, `Axes(...)`, `Theme(...)`, `Layout(...)`, and `Inspector(...)` lines as the
+# keyword arguments of `Graphic`. A scale entry label template (`Scales(color = (; labels = "..."))`)
+# becomes a `LegendText`, a function of a `LegendEntry`: a path reads the entry's value in the rows
+# of the header, and a name of the block reads that value for the entry's group in the result of its
+# line.
 function declare_settings(settings, header, header_value::Symbol, names::Vector{Symbol})
     isempty(settings) && return Expr[]
-    scales, templates, legend, theme, coords = Expr[], Pair{Symbol,Any}[], Expr[], nothing, Expr[]
+    scales_exprs, templates, axes_exprs = Expr[], Pair{Symbol,Any}[], Expr[]
+    theme_expr = nothing
     inspector_expr = nothing
     ann_exprs, inset_exprs = Expr[], Expr[]
     layout_expr = nothing
-    colorbar_exprs = Expr[]
     for line in filter(line -> line.args[1] === :Theme, settings)
-        theme = :($PlotTheme($line))
+        next_theme = :($PlotTheme($line))
+        theme_expr = theme_expr === nothing ? next_theme : :($_merge_theme($theme_expr, $next_theme))
     end
-    for line in filter(line -> line.args[1] === :coord, settings)
+    for line in filter(line -> line.args[1] === :Axes, settings)
         positional, named = call_arguments(line)
-        length(positional) <= 1 || error("coord takes one function of the points, such as `coord((x, y) -> (y, x))`, or one axis type, such as `coord(PolarAxis)`")
-        call = Expr(:call, GlobalRef(@__MODULE__, :_coord_step), Expr(:parameters, (Expr(:kw, k, v) for (k, v) in named)...), positional...)
-        push!(coords, call)
+        length(positional) <= 1 || error("Axes takes one function of the points, such as `Axes((x, y) -> (y, x))`, or one axis type, such as `Axes(PolarAxis)`")
+        call = Expr(:call, GlobalRef(@__MODULE__, :_axes_step), Expr(:parameters, (Expr(:kw, k, v) for (k, v) in named)...), positional...)
+        push!(axes_exprs, call)
     end
-    for line in filter(line -> line.args[1] === :inspector, settings)
-        inspector_expr = Expr(:call, GlobalRef(@__MODULE__, :inspector), line.args[2:end]...)
+    for line in filter(line -> line.args[1] === :Inspector, settings)
+        inspector_expr = Expr(:call, GlobalRef(@__MODULE__, :Inspector), line.args[2:end]...)
     end
     for line in filter(line -> line.args[1] === :annotate, settings)
         push!(ann_exprs, Expr(:call, GlobalRef(@__MODULE__, :annotate), line.args[2:end]...))
@@ -126,17 +162,18 @@ function declare_settings(settings, header, header_value::Symbol, names::Vector{
     for line in filter(line -> line.args[1] === :inset, settings)
         push!(inset_exprs, Expr(:call, GlobalRef(@__MODULE__, :inset), line.args[2:end]...))
     end
-    for line in filter(line -> line.args[1] === :layout, settings)
-        layout_expr = Expr(:call, GlobalRef(@__MODULE__, :layout), line.args[2:end]...)
+    for line in filter(line -> line.args[1] === :Layout, settings)
+        next_lay = Expr(:call, GlobalRef(@__MODULE__, :Layout), line.args[2:end]...)
+        layout_expr = layout_expr === nothing ? next_lay : :($Layout(merge($layout_expr.settings, $next_lay.settings)))
     end
-    for line in filter(line -> line.args[1] === :colorbar, settings)
-        for (key, value) in last(call_arguments(line))
-            push!(colorbar_exprs, Expr(:kw, key, value))
+    for line in filter(line -> line.args[1] === :Scales, settings), (key, value) in last(call_arguments(line))
+        template, rest = _split_scale_labels_expr(value)
+        if template !== nothing
+            push!(templates, key => template)
         end
-    end
-    for line in filter(line -> !(line.args[1] in (:Theme, :coord, :inspector, :annotate, :inset, :layout, :colorbar)), settings), (key, value) in last(call_arguments(line))
-        line.args[1] === :scales ? push!(scales, :($(QuoteNode(key)) => $value)) :
-        key in LEGEND_ROLES ? push!(templates, key => value) : push!(legend, Expr(:kw, key, value))
+        if rest !== nothing
+            push!(scales_exprs, :($_declare_scale_entry($(QuoteNode(key)), $rest)))
+        end
     end
     ## The paths the texts read, in order, each a column of the rows of the header.
     reads = Any[]
@@ -144,7 +181,7 @@ function declare_settings(settings, header, header_value::Symbol, names::Vector{
         replace_reads(template, names; onpath=p -> (any(r -> isequal(r, p), reads) || push!(reads, p)), onname=identity)
     end
     has_data(header) && any(p -> length(path(p)) > 1, reads) &&
-        error("A legend text of a plot of data(...) reads its columns by name, such as :Wafer")
+        error("A legend label template of a plot of data(...) reads its columns by name, such as :Wafer")
     ## The texts share the header with the paths they read, which the plot reads once when drawn.
     rows_of = isempty(reads) ? nothing : :($inherit($header_value, mapping($(map(path_value, reads)...))))
     shared = gensym("rows")
@@ -155,16 +192,14 @@ function declare_settings(settings, header, header_value::Symbol, names::Vector{
         :($(QuoteNode(role)) => $LegendText(($entry, $rows, $results) -> string($text), $shared, $(QuoteNode(template))))
     end
     return [
-        Expr(:kw, :scales, :(Pair{Symbol,Any}[$(scales...)])),
+        Expr(:kw, :scales, :(Pair{Symbol,Any}[$(scales_exprs...)])),
         Expr(:kw, :texts, :(let $shared = $rows_of; Pair{Symbol,Any}[$(texts...)] end)),
-        Expr(:kw, :legend, Expr(:tuple, Expr(:parameters, legend...))),
-        Expr(:kw, :theme, theme),
-        Expr(:kw, :coords, :(NamedTuple[$(coords...)])),
+        Expr(:kw, :theme, theme_expr),
+        Expr(:kw, :axes, :(NamedTuple[$(axes_exprs...)])),
         Expr(:kw, :inspector, inspector_expr),
         Expr(:kw, :annotations, :(Any[$(ann_exprs...)])),
         Expr(:kw, :insets, :($InsetSpec[$(inset_exprs...)])),
-        Expr(:kw, :layout, layout_expr),
-        Expr(:kw, :colorbar, Expr(:tuple, Expr(:parameters, colorbar_exprs...)))]
+        Expr(:kw, :layout, layout_expr)]
 end
 
 # A legend text with each path `p` replaced by `onpath(p)` and each name of the block by
@@ -288,7 +323,7 @@ end
 
 # Whether `data(value)` is a collection of items whose paths can be unnested, rather than an
 # ordinary table: any value that is not a table, such as a named tuple whose `data` holds a named
-# tuple of columns. Packages such as DataBrowserPlots specialize this for `ItemTable`.
+# tuple of columns. Downstream packages may specialize this for custom item collections.
 is_item_source(value) = !Tables.istable(value)
 is_item_source(::Union{Nothing,Columns,Pregrouped}) = false
 
@@ -296,10 +331,9 @@ is_item_source(::Union{Nothing,Columns,Pregrouped}) = false
     sample_columns(input) -> Union{Nothing,NamedTuple}
 
 The values that the paths of a plot can read from `input`, the items that `figure(plot, input)`
-draws, for the plot editor to list: a column for each path, named as the path is written without
+draws, for a plot editor to list: a column for each path, named as the path is written without
 its colon, such as `chip` for `:chip` and `data.V` for `:data.V`, with the first values of that
-path. `nothing` when `input` gives no columns. Packages such as DataBrowserPlots add methods for
-their items.
+path. `nothing` when `input` gives no columns. Downstream packages may add methods for custom inputs.
 """
 sample_columns(_) = nothing
 
@@ -452,15 +486,26 @@ function resolve(plot::Graphic, input)
     return Accessors.setproperties(plot; lines, steps=Pair{Symbol,InputLine}[], texts, annotations)
 end
 
-# The settings of the x and y scales of `plot` that its computations take, from its `scales(...)`
-# lines, and the function of each axis, such as `scale = log10` of a logarithmic axis, from its
-# `coord(...)` lines. The limits of `coord` only show part of the axes: the computations take all
-# the rows, so changing them redraws the axes without changing any result.
+# The settings of the x and y axes of `plot` that its computations take, from `Theme(Axis = ...)`
+# defaults overridden by its `Axes(...)` lines. Limits never filter rows before `apply`.
 function axis_settings(plot::Graphic)
-    settings = Dict{Symbol,Any}(role => value for (role, value) in plot.scales if role === :x || is_y_scale(role))
-    for step in plot.coords, role in (:x, :y)
-        haskey(step, role) && haskey(step[role], :scale) &&
-            (settings[role] = merge(get(settings, role, (;)), (; scale = step[role].scale)))
+    settings = Dict{Symbol,Any}()
+    if plot.theme !== nothing
+        ax_theme = _theme_block(plot.theme, :Axis)
+        for (ax_key, role) in ((:xscale, :x), (:yscale, :y))
+            if haskey(ax_theme, ax_key) && ax_theme[ax_key] !== identity
+                settings[role] = (; scale = ax_theme[ax_key])
+            end
+        end
+    end
+    for step in plot.axes, (key, value) in pairs(step)
+        if (key === :x || is_y_scale(key)) && value isa NamedTuple
+            settings[key] = merge(get(settings, key, (;)), value)
+        elseif key === :xscale
+            settings[:x] = merge(get(settings, :x, (;)), (; scale = value))
+        elseif key === :yscale
+            settings[:y] = merge(get(settings, :y, (;)), (; scale = value))
+        end
     end
     return (; settings...)
 end

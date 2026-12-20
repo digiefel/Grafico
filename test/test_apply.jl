@@ -52,7 +52,7 @@ end
 @testset "scaled(:y) computes on the axis, and the result goes back to the data" begin
     plot = @plot data(_trees) * mapping(binned(:species), :height; color = binned(:species)) begin
         g = apply(scaled(:y) => mean)
-        coord(y = (; scale = log10))
+        Axes(y = (; scale = log10))
     end
     @test results(plot).g.height ≈ [cbrt(10 * 12 * 15), sqrt(20 * 25)]
 end
@@ -217,14 +217,14 @@ end
     @test Grafico.group_rows([3, 1, 3, 2, 1]) == [[1, 3], [2, 5], [4]]
 end
 
-@testset "The limits of coord change the axes, never the rows that apply computes on" begin
+@testset "The limits of Axes change the viewport, never the rows that apply computes on" begin
     rows = (x = [1, 1, 2, 2], y = [0.0, 10.0, 5.0, 20.0])
     plot = @plot data(rows) * mapping(:x, :y; group = :x) begin
         m = apply(:y => mean)
     end
     @test results(plot).m.y == [5.0, 12.5]
-    @test results(plot * coord(y = (; limits = (1, 15)))).m.y == [5.0, 12.5]
-    drawn = data(rows) * mapping(:x, :y; group = :x) * apply(:y => mean) * visual(Scatter) * coord(y = (; limits = (1, 15)))
+    @test results(plot * Axes(y = (; limits = (1, 15)))).m.y == [5.0, 12.5]
+    drawn = data(rows) * mapping(:x, :y; group = :x) * apply(:y => mean) * visual(Scatter) * Axes(y = (; limits = (1, 15)))
     fig = figure(drawn)
     @test last.(only(_plots(fig, Scatter))[1][]) == [5.0, 12.5]
     @test only(_axes(fig)).limits[][2] == (1, 15)

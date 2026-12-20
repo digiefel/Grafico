@@ -1,9 +1,9 @@
 """
-    InspectorSpec
+    Inspector
 
-Settings for hover inspection created by [`inspector`](@ref).
+Settings for hover inspection.
 """
-struct InspectorSpec
+struct Inspector
     show::Bool
     title::Union{Nothing,String}
     fields::Vector{Symbol}
@@ -13,23 +13,23 @@ struct InspectorSpec
 end
 
 """
-    inspector(show::Bool) -> InspectorSpec
-    inspector(callback::Function) -> InspectorSpec
-    inspector(fields...; show=true, title=nothing, show_coords=true, digits=4) -> InspectorSpec
+    Inspector(show::Bool) -> Inspector
+    Inspector(callback::Function) -> Inspector
+    Inspector(fields...; show=true, title=nothing, show_coords=true, digits=4) -> Inspector
 
 Configure hover inspection on a `@plot` or composed figure.
 
-- `inspector(false)` hides hover tooltips for the plot.
-- `inspector(f)` calls `f(plot, index, position)` to format each tooltip in Julia.
-- `inspector(:a, :b; title="Run", show_coords=true, digits=4)` shows coordinates and the
+- `Inspector(false)` hides hover tooltips for the plot.
+- `Inspector(f)` calls `f(plot, index, position)` to format each tooltip in Julia.
+- `Inspector(:a, :b; title="Run", show_coords=true, digits=4)` shows coordinates and the
   listed fields in both Makie's inspector and the `WgpuMakie` GPU inspector without calling
   back into Julia on hover.
 """
-inspector(show::Bool) = InspectorSpec(show, nothing, Symbol[], true, 4, nothing)
+Inspector(show::Bool) = Inspector(show, nothing, Symbol[], true, 4, nothing)
 
-inspector(callback::Function) = InspectorSpec(true, nothing, Symbol[], true, 4, callback)
+Inspector(callback::Function) = Inspector(true, nothing, Symbol[], true, 4, callback)
 
-function inspector(
+function Inspector(
     fields::Union{Symbol,AbstractString}...;
     show::Bool=true,
     title::Union{Nothing,AbstractString}=nothing,
@@ -37,7 +37,7 @@ function inspector(
     digits::Integer=4,
 )
     digits >= 1 || throw(ArgumentError("digits must be at least 1"))
-    return InspectorSpec(
+    return Inspector(
         show,
         title === nothing ? nothing : String(title),
         Symbol[Symbol(field) for field in fields],
@@ -50,7 +50,7 @@ end
 """
     DeclarativeInspector
 
-Callable tooltip formatter generated from an [`InspectorSpec`](@ref) and layer metadata.
+Callable tooltip formatter generated from an [`Inspector`](@ref) and layer metadata.
 """
 struct DeclarativeInspector
     label::String

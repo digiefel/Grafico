@@ -46,15 +46,20 @@ plt =
 plt
 #-
 #
-# Adding two layers with `+` draws both on the same axes. Multiplying a plot by *settings*, plot-wide rules for scales, coordinates and the legend, applies them to the whole plot, and multiplying it by a Makie `Theme` sets its appearance. The order of the settings does not matter:
+# Adding two layers with `+` draws both on the same axes. Multiplying a plot by *settings* —
+# `Axes` for the coordinate system and axes, `Scales` for visual channel encodings, `Layout` for
+# multi-panel and facet layout, and Makie's `Theme` for appearance and legend/colorbar defaults —
+# applies them to the whole plot. The order of the settings does not matter:
 #
 #-
 styled =
     plt *
-    scales(color = (; palette = [:seagreen, :darkorange, :purple])) *
-    coord(y = (; limits = (-10, 30))) *
-    legend(position = :bottom) *
-    Theme(Axis = (; xgridvisible = false))
+    Scales(color = [:seagreen, :darkorange, :purple]) *
+    Axes(y = (; limits = (-10, 30))) *
+    Theme(
+        Axis = (; xgridvisible = false),
+        Legend = (; position = :bottom),
+    )
 #-
 #
 # ### Arguments and channels
@@ -96,7 +101,7 @@ climate = @plot data(weather) * mapping(
     visual(Scatter)
     visual(Lines)
     @invisible mapping(binned(:month), :rainfall) * visual(BarPlot)
-    legend(color = "$(:city)")
+    Scales(color = (; labels = "$(:city)"))
 end
 
 ## Without @plot, the same plot is a sum of lines over the header. The hidden
@@ -170,7 +175,7 @@ end
 feels
 #-
 #
-# Giving `y2` its own entry in `scales` or `coord` draws `y2` against a right-hand vertical axis with its own scale and label:
+# Giving `y2` its own entry in `Axes` draws `y2` against a right-hand vertical axis with its own scale and label:
 #
 #-
 two_axes = @plot data(oslo) * mapping(;
@@ -180,7 +185,7 @@ two_axes = @plot data(oslo) * mapping(;
     color = ydims(),
 ) begin
     visual(Lines)
-    scales(
+    Axes(
         y = (; label = "Temperature (°C)"),
         y2 = (; label = "Rainfall (mm)"),
     )
@@ -218,7 +223,7 @@ cooled = @plot data(cups) * mapping(
     visual(Scatter)
     m = apply(:temperature => mean)
     mapping(y = m.temperature) * visual(HLines)
-    legend(color = "$(:cup): mean $(round(m.temperature; digits = 1)) °C")
+    Scales(color = (; labels = "$(:cup): mean $(round(m.temperature; digits = 1)) °C"))
 end
 
 cooled
@@ -380,7 +385,8 @@ bottom_bar =
     apply(:rainfall => mean) *
     visual(BarPlot)
 
-(left_panel | right_panel) / bottom_bar
+((left_panel | right_panel) / bottom_bar) *
+    Theme(Legend = (; merge = true, position = :bottom))
 #-
 #
 # ## Reactive figures with `Observable`s and `@manipulate`
@@ -415,7 +421,7 @@ fig
     data(curve_rows) *
     mapping(:x, :y; color = binned(:group)) *
     shown *
-    scales(color = (; colormap = palette))
+    Scales(color = palette)
 end
 #-
 #
@@ -434,7 +440,7 @@ end
 plot = Grafico.set_visual(plot, 1, :color, :red)
 plot =
     Grafico.add_line(plot, T(7, 25) * visual(Makie.Text, 0, 0; text = "summer"))
-plot = Grafico.set_legend(plot, :position, :top)
+plot = Grafico.set_theme(plot, :Legend, :position, :top)
 print(repr(plot))
 #-
 #
@@ -464,7 +470,7 @@ signal =
 
 window = Observable((0.0, 10.0))
 placement = Observable(T(0, 0) * U(1))
-detail = signal * coord(x = (limits = window,))
+detail = signal * Axes(x = (limits = window,))
 fig = figure(signal + placement * detail)
 
 story = Grafico.plan(
@@ -497,14 +503,14 @@ animation(fig, story, "inset.gif") #hide
 # Mappings may contain Observable selectors or transformations. Plot attributes
 # such as `visual(Lines; color=colour)` keep their Observable connections through
 # SpecApi compilation. Coordinate settings such as
-# `coord(x=(limits=window,))` update the axes without rerunning analyses.
+# `Axes(x=(limits=window,))` update the axes without rerunning analyses.
 #
 #-
 readings = Observable((t = [0.0, 1.0, 2.0], y = [1.0, 2.0, 1.5]))
 colour = Observable(:navy)
 window = Observable((0.0, 2.0))
 curve = data(readings) * mapping(:t, :y) * visual(Lines; color = colour)
-curve = curve * coord(x = (limits = window,))
+curve = curve * Axes(x = (limits = window,))
 comparison = Observable{Any}(curve)
 fig = figure([curve comparison; nothing curve])
 readings[] = (t = [0.0, 1.0, 2.0], y = [2.0, 4.0, 3.0])

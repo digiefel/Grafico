@@ -18,7 +18,7 @@ function update(f, fig)
     return output
 end
 
-function Makie.plot!(fig, d::AbstractDrawable, scales::Scales = scales(); axis = NamedTuple(), facet = NamedTuple())
+function Makie.plot!(fig, d::AbstractDrawable, scales::Scales = _internal_scales(); axis = NamedTuple(), facet = NamedTuple())
     if isa(fig, Union{Axis, Axis3}) && !isempty(axis)
         @warn("Axis got passed, but also axis attributes. Ignoring axis attributes $axis.")
     end
@@ -28,7 +28,7 @@ function Makie.plot!(fig, d::AbstractDrawable, scales::Scales = scales(); axis =
 end
 
 function Makie.plot(
-        d::AbstractDrawable, scales::Scales = scales();
+        d::AbstractDrawable, scales::Scales = _internal_scales();
         axis = NamedTuple(), figure = NamedTuple()
     )
     fig = Figure(; figure...)
@@ -105,7 +105,7 @@ Grafico accepts the following keywords under the `facet` keyword:
 - `singleylabel`: Whether to show a single spanning y-axis label instead of labels on each panel. Valid values are `automatic`, `true`, or `false`. Default is `automatic`, which compacts labels when they are consistent across panels.
 """
 function draw(
-        d::AbstractDrawable, scales::Scales = scales();
+        d::AbstractDrawable, scales::Scales = _internal_scales();
         axis = NamedTuple(), figure = NamedTuple(),
         facet = NamedTuple(), legend = NamedTuple(), colorbar = NamedTuple(), palette = nothing
     )
@@ -271,7 +271,7 @@ function _draw(ae::Matrix{AxisSpecEntries}; axis = Dictionary{Symbol, Any}(), fi
 end
 
 # this can be used as a trailing argument to |>
-function draw(scales::Scales = scales(); kwargs...)
+function draw(scales::Scales = _internal_scales(); kwargs...)
     return drawable -> draw(drawable, scales; kwargs...)
 end
 
@@ -285,7 +285,7 @@ In practice, `d` will often be a `Layer` or
 The output can be customized by passing named tuples or dictionaries with settings via the `axis` or `facet` keywords.
 """
 function draw!(
-        fig, d::AbstractDrawable, scales::Scales = scales();
+        fig, d::AbstractDrawable, scales::Scales = _internal_scales();
         axis = NamedTuple(), facet = NamedTuple(), palette = nothing
     )
     check_palette_kw(palette)
@@ -377,7 +377,7 @@ df[] = random_frame()
 
 See also [`draw`](@ref), `Grafico.draw!`.
 """
-function draw_to_spec(spec, scales = scales(); facet = (;), axis = (;))
+function draw_to_spec(spec, scales = _internal_scales(); facet = (;), axis = (;))
     agrid = compute_axes_grid(spec, scales; axis)
 
     S = Makie.SpecApi

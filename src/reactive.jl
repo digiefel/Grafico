@@ -8,7 +8,7 @@ _hasobs(x::NamedTuple) = any(_hasobs, values(x))
 _hasobs(x::Pair) = _hasobs(first(x)) || _hasobs(last(x))
 _hasobs(x::YScaleLayers) = any(p -> _hasobs(last(p)), x.layers)
 _hasobs(x::InputLine) = _hasobs(x.layer)
-_hasobs(x::Graphic) = any(line -> _hasobs(line.layers), x.lines) || any(step -> haskey(step,:points) && _hasobs(step.points),x.coords)
+_hasobs(x::Graphic) = any(line -> _hasobs(line.layers), x.lines) || any(step -> haskey(step,:points) && _hasobs(step.points),x.axes)
 
 _unobserve(x) = x
 _unobserve(x::Makie.Observable) = _unobserve(x[])
@@ -30,7 +30,7 @@ _sources!(out, x::YScaleLayers) = (foreach(p -> _sources!(out,last(p)),x.layers)
 _sources!(out, x::InputLine) = _sources!(out, x.layer)
 function _sources!(out,x::Graphic)
     foreach(line -> _sources!(out, line.layers), x.lines)
-    foreach(step -> haskey(step,:points) && _sources!(out,step.points),x.coords)
+    foreach(step -> haskey(step,:points) && _sources!(out,step.points),x.axes)
     out
 end
 _sources(x) = _sources!(Makie.Observable[], x)
@@ -101,8 +101,8 @@ _snapshot(x) = x
 _snapshot(x::Makie.Observable) = _snapshot(x[])
 _snapshot(x::YScaleLayers) = YScaleLayers([role => _snapshot(layer) for (role,layer) in x.layers])
 _snapshot(x::InputLine) = InputLine(_snapshot(x.layer), x.result, x.yroles)
-_snapshot(x::Graphic) = Accessors.setproperties(map_layers(_snapshot, x), coords =
-    NamedTuple[(; (key => (key === :points ? _unobserve(value) : value) for (key,value) in pairs(step))...) for step in x.coords])
+_snapshot(x::Graphic) = Accessors.setproperties(map_layers(_snapshot, x), axes =
+    NamedTuple[(; (key => (key === :points ? _unobserve(value) : value) for (key,value) in pairs(step))...) for step in x.axes])
 
 spec(x::Makie.Observable,args...;kwargs...) = spec(_snapshot(x),args...;kwargs...)
 spec(x::Makie.GridLayoutSpec,args...;kwargs...) = x
@@ -335,9 +335,9 @@ function _compile_plot(source::Makie.Observable,args...;kwargs...)
         _render_compilation!(replacement)
         fig = current.figure.value
         if fig !== nothing && _restyles_figure(value)
-            th = value isa Graphic ? value.theme : nothing
+            th = value isa Graphic ? value.theme : value isa ComposedFigure ? value.theme : nothing
             if th !== nothing || (haskey(fig.attributes, :_grafico_themed) && fig.attributes[:_grafico_themed][])
-                leg = value isa Graphic ? value.legend : (;)
+                leg = _theme_legend_settings(th)
                 _apply_figure_theme!(fig, th; legend_overrides = leg)
             end
         end
@@ -346,20 +346,26 @@ function _compile_plot(source::Makie.Observable,args...;kwargs...)
 end
 
 function _compile_plot(composed::ComposedFigure,args...;layout=(;),kwargs...)
-    children = [_compile_plot(child,args...;kwargs...) for (_,child) in composed.cells]
+    effective_layout = _composed_layout_settings(composed, layout)
+    build_children() = [_compile_plot(child,args...;kwargs...) for (_,child) in composed.cells]
+    children = composed.theme === nothing ? build_children() : Makie.with_theme(build_children, makie_theme(composed.theme))
     function assemble(nodes, changed = nothing)
         # Reserve unchanged native panels before SpecAPI matches a changing
         # child's new panels. Otherwise an identical new plot can take a sibling's
         # axis from the shared reuse cache.
         order = changed === nothing ? collect(eachindex(nodes)) :
             [filter(i -> i != changed,collect(eachindex(nodes))); changed]
-        _layout_spec(S.GridLayout([first(composed.cells[i]) => nodes[i].specification[]
-                                  for i in order]),layout)
+        make_grid() = begin
+            grid = S.GridLayout([first(composed.cells[i]) => nodes[i].specification[] for i in order])
+            grid = _apply_composed_guides(grid, composed.theme)
+            _layout_spec(grid, effective_layout)
+        end
+        composed.theme === nothing ? make_grid() : Makie.with_theme(make_grid, makie_theme(composed.theme))
     end
     node = _CompiledPlot(assemble(children); declaration = composed)
     node.children=children
     weak=WeakRef(node)
-    for source in _sources(layout)
+    for source in _sources(effective_layout)
         push!(node.observers, Makie.on(source) do _
             current = weak.value
             current === nothing || (current.specification[] = assemble(current.children))
@@ -503,8 +509,8 @@ function _reactive_figure(plot,args...;figure_kw=(;),figure=(;),kwargs...)
     Makie.on(compiled.specification) do _
         GC.@preserve compiled nothing
     end
-    if plot isa Makie.Observable && plot[] isa Graphic && plot[].theme !== nothing
-        _apply_figure_theme!(fig, plot[].theme; legend_overrides = plot[].legend)
+    if plot isa Makie.Observable && (plot[] isa Graphic || plot[] isa ComposedFigure) && plot[].theme !== nothing
+        _apply_figure_theme!(fig, plot[].theme; legend_overrides = _theme_legend_settings(plot[].theme))
     end
     fig
 end

@@ -288,7 +288,8 @@ function check_scale_channels(pl::ProcessedLayer)
 end
 
 function channel_for_symbol(s::Symbol)
-    channelsym = Symbol(s, "Channel")
+    canonical = get(_USER_SCALE_ROLES, s, s)
+    channelsym = Symbol(canonical, "Channel")
     t = isdefined(Grafico, channelsym) ? getproperty(Grafico, channelsym) : nothing
     if !(t isa Type{<:VisualChannel})
         return nothing
@@ -374,7 +375,7 @@ function compute_scale_properties(processedlayers::Vector{ProcessedLayer}, scale
 end
 
 function compute_axes_grid(
-        fig, d::AbstractDrawable, scales::Scales = scales();
+        fig, d::AbstractDrawable, scales::Scales = _internal_scales();
         axis = NamedTuple(), facet = NamedTuple()
     )
 
@@ -444,7 +445,7 @@ function _apply_facet_size!(axis_dict, facet_size::FacetSize, n_rows::Int, n_col
     return
 end
 
-function compute_axes_grid(d::AbstractDrawable, scales::Scales = scales(); axis = NamedTuple(), facet = NamedTuple())
+function compute_axes_grid(d::AbstractDrawable, scales::Scales = _internal_scales(); axis = NamedTuple(), facet = NamedTuple())
 
     # Extract optional `facet_size::FacetSize`. User-supplied `width`/`height` in `axis` take precedence.
     axis_dict::NamedArguments = axis isa NamedArguments ? copy(axis) : dictionary(pairs(axis))

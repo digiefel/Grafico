@@ -26,8 +26,8 @@ end
         annotate(:hline, "Target"; y = 5.0, color = :gray40, linestyle = :dash)
         annotate(:vline; x = 3.0, color = :gray40, linestyle = :dot)
         inset(bbox = (0.58, 0.96, 0.12, 0.46), xlimits = (2.5, 4.2), ylimits = (6.0, 9.5))
-        legend(position = :inside, halign = 0.1, valign = 0.2)
-        layout(colgaps = 12)
+        Theme(Legend = (; position = :inside, halign = 0.1, valign = 0.2))
+        Layout(colgaps = 12)
     end
 
     @test p isa Grafico.Graphic
@@ -46,9 +46,9 @@ end
     # Main axis + zoom inset axis are both materialized in fig.content
     @test count(b -> b isa Axis, fig.content) == 2
 
-    # Continuous color + colorbar modifier
+    # Continuous color + Theme(Colorbar = ...) modifier
     p_cb = data(df) * mapping(:x, :y; color = :z) * visual(Scatter) *
-        colorbar(position = :bottom, label = "Metric")
+        Theme(Colorbar = (; position = :bottom, label = "Metric"))
     fig_cb = figure(p_cb)
     @test any(b -> b isa Colorbar && b.label[] == "Metric", fig_cb.content)
 end
@@ -80,6 +80,6 @@ end
     code = repr(edited)
     @test occursin("annotate(:fit_label, f;", code)
     @test occursin("inset(", code)
-    @test occursin("layout(colgaps = 16)", code)
+    @test occursin("Layout(colgaps = 16)", code)
     @test repr(eval(Meta.parse(code))) == code
 end

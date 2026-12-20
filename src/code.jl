@@ -104,27 +104,50 @@ function _line_code(io::IO, line::PlotLine)
     code(io, line.layers)
 end
 
-# Each setting of `plot` as a line of a `@plot` block, such as `scales(x = (; label = "gap"))`.
+# Each setting of `plot` as a line of a `@plot` block, such as `Scales(color = :batlow)` or
+# `Axes(y = (; limits = (-10, 30)))`.
+function _scale_code_value(role::Symbol, nt::NamedTuple)
+    if length(nt) == 1
+        k, v = first(pairs(nt))
+        if role in (:size, :markersize, :linewidth) && k === :range && !(v isa NamedTuple)
+            return v
+        elseif !(role in (:size, :markersize, :linewidth)) && k === :palette && !(v isa NamedTuple)
+            return v
+        end
+    end
+    return nt
+end
+
 function _setting_lines(io::IO, plot::Graphic)::Vector{String}
     lines = String[]
     add(f) = push!(lines, sprint(f; context=io))
-    roles = first.(plot.scales)
-    if !isempty(plot.scales)
-        allunique(roles) ? add(io -> _call(io, "scales", (), plot.scales)) :
-            foreach(pair -> add(io -> _call(io, "scales", (), [pair])), plot.scales)
+    # Combine scale entries with entry label templates (`labels = ...`) for each role.
+    scale_order = Symbol[]
+    scale_map = Dict{Symbol, NamedTuple}()
+    for (role, val) in plot.scales
+        role in scale_order || push!(scale_order, role)
+        nt = val isa NamedTuple ? val : NamedTuple(pairs(_normalize_scale_value(role, val)))
+        scale_map[role] = haskey(scale_map, role) ? merge(scale_map[role], nt) : nt
     end
-    texts = [role => (text isa AbstractString ? text : text isa LegendText ? text : _Unnamed("legend text")) for (role, text) in plot.texts]
-    isempty(plot.legend) && isempty(texts) || add(io -> _call(io, "legend", (), [collect(pairs(plot.legend)); texts]))
-    for step in plot.coords
-        first = haskey(step, :points) ? (step.points,) : haskey(step, :axis) ? (step.axis,) : ()
-        add(io -> _call(io, "coord", first, pairs(Base.structdiff(step, NamedTuple{(:points, :axis)}))))
+    for (role, text) in plot.texts
+        role in scale_order || push!(scale_order, role)
+        lbl = text isa AbstractString ? text : text isa LegendText ? text : _Unnamed("legend label")
+        prev = get(scale_map, role, (;))
+        scale_map[role] = merge(prev, (; labels = lbl))
+    end
+    if !isempty(scale_order)
+        scale_pairs = Pair{Symbol,Any}[role => _scale_code_value(role, scale_map[role]) for role in scale_order]
+        add(io -> _call(io, "Scales", (), scale_pairs))
+    end
+    for step in plot.axes
+        first_arg = haskey(step, :points) ? (step.points,) : haskey(step, :axis) ? (step.axis,) : ()
+        add(io -> _call(io, "Axes", first_arg, pairs(Base.structdiff(step, NamedTuple{(:points, :axis)}))))
     end
     plot.theme === nothing || add(io -> show(io, plot.theme))
     plot.inspector === nothing || add(io -> show(io, plot.inspector))
     foreach(a -> add(io -> code(io, a)), plot.annotations)
     foreach(inset -> add(io -> show(io, inset)), plot.insets)
     plot.layout === nothing || add(io -> show(io, plot.layout))
-    isempty(plot.colorbar) || add(io -> _call(io, "colorbar", (), pairs(plot.colorbar)))
     return lines
 end
 
@@ -141,14 +164,14 @@ function Base.show(io::IO, theme::PlotTheme)
     theme.base === nothing && return _call(io, "Theme", (), pairs(theme.settings))
     print(io, "merge("); _call(io, "Theme", (), pairs(theme.settings)); print(io, ", theme_", theme.base, "())")
 end
-Base.show(io::IO, layout::LayoutSpec) = _call(io, "layout", (), pairs(layout.settings))
+Base.show(io::IO, layout::Layout) = _call(io, "Layout", (), pairs(layout.settings))
 
-function Base.show(io::IO, ins::InspectorSpec)
-    ins.callback === nothing || return _call(io, "inspector", (ins.callback,))
-    !ins.show && isempty(ins.fields) && return print(io, "inspector(false)")
-    default = inspector()
+function Base.show(io::IO, ins::Inspector)
+    ins.callback === nothing || return _call(io, "Inspector", (ins.callback,))
+    !ins.show && isempty(ins.fields) && return print(io, "Inspector(false)")
+    default = Inspector()
     kwargs = [k => getfield(ins, k) for k in (:show, :title, :show_coords, :digits) if getfield(ins, k) != getfield(default, k)]
-    _call(io, "inspector", ins.fields, kwargs)
+    _call(io, "Inspector", ins.fields, kwargs)
 end
 
 function Base.show(io::IO, ins::InsetSpec)

@@ -77,7 +77,7 @@ end
     colour=Observable(:red)
     window=Observable((0.,4.))
     graph=data((x=[1.,2.,3.],y=[2.,3.,4.]))*mapping(:x,:y)*counted*visual(Lines;color=colour)
-    graph=graph*coord(x=(;limits=window))
+    graph=graph*Axes(x=(;limits=window))
     fig=figure(graph|graph)
     before=calls[]
     original=plots_of(fig,Lines)
@@ -166,7 +166,7 @@ end
 @testset "Live coordinates survive other panel changes" begin
     rows=(x=[1.,2.,3.],y=[2.,3.,4.])
     window=Observable((0.,4.))
-    sibling=data(rows)*mapping(:x,:y)*visual(Lines)*coord(x=(limits=window,))
+    sibling=data(rows)*mapping(:x,:y)*visual(Lines)*Axes(x=(limits=window,))
     child=Observable{Any}(data(rows)*mapping(:x,:y)*visual(Scatter))
     fig=figure(child|sibling)
     axis=axes_of(fig)[2]
@@ -237,7 +237,7 @@ end
     @test sort([maximum(last.(line[1][])) for line in plots_of(figure(two), Lines)]) ≈ [2.0, 20.0]
     scaled = @plot data(rows) * mapping(; x = :x, y = :I, y2 = :I => v -> 10v) begin
         visual(Lines)
-        scales(y2 = (; scale = log10))
+        Axes(y2 = (; scale = log10))
     end
     @test sort([axis.yaxisposition[] for axis in axes_of(figure(scaled))]) == [:left, :right]
 end
@@ -268,39 +268,97 @@ end
     @test size(colorbuffer(fig), 1) > 0
 end
 
-@testset "coord chooses the axis type" begin
+@testset "Axes chooses the axis type and accepts axis attributes" begin
     rows = (angle = [0.0, 1.0, 2.0], radius = [1.0, 2.0, 3.0])
     graph = data(rows) * mapping(:angle, :radius) * visual(Lines)
-    polar = only(filter(block -> block isa PolarAxis, figure(graph * coord(PolarAxis; rlimits = (0, 4), direction = -1)).content))
+    polar = only(filter(block -> block isa PolarAxis, figure(graph * Axes(PolarAxis; rlimits = (0, 4), direction = -1)).content))
     @test polar.rlimits[] == (0, 4) && polar.direction[] == -1
     macro_form = @plot data(rows) * mapping(:angle, :radius) begin
         visual(Lines)
-        coord(PolarAxis; theta_0 = π / 2)
+        Axes(PolarAxis; theta_0 = π / 2)
     end
     @test only(filter(block -> block isa PolarAxis, figure(macro_form).content)).theta_0[] ≈ π / 2
-    @test occursin("coord(PolarAxis; theta_0", sprint(show, macro_form))
-    turned = data((x = [1., 2.], y = [1., 2.], z = [1., 2.])) * mapping(:x, :y, :z) * visual(Scatter) * coord(Axis3; azimuth = 1.0)
+    @test occursin("Axes(PolarAxis; theta_0", sprint(show, macro_form))
+    turned = data((x = [1., 2.], y = [1., 2.], z = [1., 2.])) * mapping(:x, :y, :z) * visual(Scatter) * Axes(Axis3; azimuth = 1.0)
     @test only(filter(block -> block isa Axis3, figure(turned).content)).azimuth[] == 1.0
-    @test_throws ArgumentError coord(PolarAxis; rgridcolor = :grey)
-    @test_throws ArgumentError coord(Axis; azimuth = 1.0)
-    @test_throws ArgumentError figure(graph * coord(PolarAxis) * coord(Axis3))
-    ## `coord(Axis)` is the default axis, with its limits.
-    flat = only(filter(block -> block isa Axis, figure(graph * coord(Axis; x = (; limits = (-1, 5)))).content))
+    ## Valid PolarAxis attributes such as rgridcolor are accepted; wrong-axis attributes fail.
+    @test Makie.to_color(only(filter(block -> block isa PolarAxis, figure(graph * Axes(PolarAxis; rgridcolor = :grey)).content)).rgridcolor[]) == Makie.to_color(:grey)
+    @test_throws ArgumentError Axes(Axis; azimuth = 1.0)
+    @test_throws ArgumentError figure(graph * Axes(PolarAxis) * Axes(Axis3))
+    ## `Axes(Axis)` is the default axis, with its limits, title, and labels.
+    flat = only(filter(block -> block isa Axis, figure(graph * Axes(Axis; title = "Signal", x = (; label = "Time", limits = (-1, 5)))).content))
     @test flat.limits[][1] == (-1, 5)
+    @test flat.title[] == "Signal"
+    @test flat.xlabel[] == "Time"
+    @test_throws ArgumentError Axes(x = (; bogus = 1))
 end
 
-@testset "Coordinates exclude labels and appearance" begin
-    @test_throws ArgumentError coord(x = (label = "Time",))
-    @test_throws ArgumentError coord(y = (ticklabelsvisible = false,))
-    @test_throws ArgumentError coord(title = "Signal")
-    graph = data((x = [1., 2.], y = [2., 3.])) *
-        mapping(:x => "Time", :y => "Current") * visual(Lines) *
-        coord(x = (limits = (0., 4.),)) *
-        Theme(Axis = (ylabelvisible = false,))
-    axis = only(axes_of(figure(graph)))
-    @test axis.xlabel[] == "Time"
-    @test axis.ylabel[] == "Current"
-    @test axis.ylabelvisible[] == false
+@testset "Scales, Theme, Layout, and composed legend merging" begin
+    rows = [(month = m, temp = base + m, rain = 10.0 * m, city = c)
+            for (c, base) in (("Oslo", 5.0), ("Rome", 15.0), ("Lima", 18.0)) for m in 1:3]
+    ## Scales rejects axis and facet roles.
+    @test_throws ArgumentError Scales(x = (; label = "X"))
+    @test_throws ArgumentError Scales(y2 = (; label = "Y2"))
+    @test_throws ArgumentError Scales(wrap = (; cols = 2))
+
+    ## Unified Scales shorthand for discrete colors, continuous colormaps, and size ranges.
+    p_cat = data(rows) * mapping(:month, :temp; color = binned(:city)) * visual(Scatter) *
+        Scales(color = [:seagreen, :darkorange, :purple]) *
+        Theme(Legend = (; position = :bottom))
+    fig_cat = figure(p_cat)
+    @test length(filter(b -> b isa Legend, fig_cat.content)) == 1
+
+    ## Continuous colormap symbol sampled cleanly for binned categorical color.
+    p_vir = data(rows) * mapping(:month, :temp; color = binned(:city)) * visual(Scatter) *
+        Scales(color = :viridis)
+    pts_vir = plots_of(figure(p_vir), Scatter)
+    @test length(unique(Makie.to_color(p.color[]) for p in pts_vir)) == 3
+
+    ## Continuous color with `palette` and `range` and `title`, plus `size` range shorthand.
+    p_cont = data(rows) * mapping(:month, :temp; color = :rain, markersize = :rain) * visual(Scatter) *
+        Scales(color = (; palette = :batlow, range = (0, 50), title = "Rain"), size = (8, 24))
+    fig_cont = figure(p_cont)
+    cb = only(filter(b -> b isa Colorbar, fig_cont.content))
+    @test cb.label[] == "Rain"
+    @test Tuple(cb.limits[]) == (0, 50)
+
+    ## Scale entry label template inside @plot round-trips cleanly through repr.
+    templated = @plot data(rows) * mapping(:month, :temp; color = binned(:city)) begin
+        visual(Scatter)
+        Scales(color = (; title = "City", labels = "City: $(:city)"))
+    end
+    leg_t = only(filter(b -> b isa Legend, figure(templated).content))
+    @test only(leg_t.entrygroups[])[1] == "City"
+    @test all(e -> startswith(e.label[], "City: "), only(leg_t.entrygroups[])[2])
+    @test occursin("Scales(color = (; title = \"City\", labels = ", repr(templated))
+
+    ## Theme(Axis = (; yscale = log10)) informs apply, and Axes overrides Theme.
+    log_plot = @plot data((x = [1, 1], y = [10.0, 1000.0])) * mapping(:x, :y) begin
+        g = apply(scaled(:y) => (v -> sum(v) / length(v)))
+        Theme(Axis = (; yscale = log10))
+    end
+    @test results(log_plot).g.y[1] ≈ 100.0
+    overridden = log_plot * Axes(y = (; scale = identity))
+    @test results(overridden).g.y[1] ≈ 505.0
+
+    ## Layout handles facet wrap options cleanly.
+    faceted = data(rows) * mapping(:month, :temp; wrap = :city) * visual(Lines) * Layout(cols = 3)
+    @test length(axes_of(figure(faceted))) == 3
+
+    ## ComposedFigure merges repeated legends when opted in via Theme(Legend = (; merge = true)).
+    p1 = data(rows) * mapping(:month, :temp; color = binned(:city)) * visual(Lines)
+    p2 = data(rows) * mapping(:month, :rain; color = binned(:city)) * visual(Lines)
+    p3 = data(rows) * mapping(binned(:city), :rain; color = binned(:city)) * apply(:rain => sum) * visual(BarPlot)
+    unmerged = figure((p1 | p2) / p3)
+    @test count(b -> b isa Legend, unmerged.content) == 3
+    merged = figure(((p1 | p2) / p3) * Theme(Legend = (; merge = true, position = :bottom)))
+    @test count(b -> b isa Legend, merged.content) == 1
+    leg_m = only(filter(b -> b isa Legend, merged.content))
+    @test length(only(leg_m.entrygroups[])[2]) == 3
+
+    ## Multiple Themes deep-merge rather than overwriting each other.
+    th_merged = figure(p1 * Theme(Legend = (; position = :bottom)) * Theme(Legend = (; framevisible = false)))
+    @test only(filter(b -> b isa Legend, th_merged.content)).framevisible[] == false
 end
 
 @testset "The weights role reaches visual(Hist)" begin
@@ -359,8 +417,8 @@ end
 @testset "Settings multiply a plot in any order" begin
     graph = data((x = [1., 2.], y = [2., 3.])) * mapping(:x, :y) * visual(Lines)
     limits(plot) = only(axes_of(figure(plot))).finallimits[]
-    a = graph * coord(x = (limits = (0., 4.),)) * legend(position = :bottom)
-    b = legend(position = :bottom) * (coord(x = (limits = (0., 4.),)) * graph)
+    a = graph * Axes(x = (limits = (0., 4.),)) * Theme(Legend = (; position = :bottom))
+    b = Theme(Legend = (; position = :bottom)) * (Axes(x = (limits = (0., 4.),)) * graph)
     @test limits(a) == limits(b)
     @test first(limits(a).origin) == 0
 end

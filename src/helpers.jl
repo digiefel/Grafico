@@ -358,7 +358,7 @@ is sampled evenly.
 Example:
 
 ```julia
-draw(scales(Color = (; palette = from_continuous(:viridis))))
+draw(Scales(color = :viridis))
 ```
 """
 from_continuous(x; relative = true) = FromContinuous(x, relative)

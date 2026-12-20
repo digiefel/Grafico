@@ -139,38 +139,18 @@ function inset(;
 end
 
 """
-    LayoutSpec
+    Layout(; colsizes, rowsizes, colgaps, rowgaps, alignmode, linkxaxes, linkyaxes, hidexdecorations, hideydecorations, cols, rows, by_col, wrap, col, row, singlexlabel, singleylabel, size) -> Layout
 
-The sizes, gaps and alignment of the grid of subplots, created by [`layout`](@ref).
+Set the sizes, gaps, axis linking, and facet grid options of a plot or composed figure, as a line
+of a [`@plot`](@ref) block or multiplied with a plot (`plot * Layout(...)`). Grid keywords are
+those of Makie's `GridLayout`: `Layout(colsizes = [Auto(2), Auto(1)])` makes the first column twice
+as wide as the second, and a number is a size or a gap in pixels.
 """
-struct LayoutSpec
+struct Layout
     settings::NamedTuple
 end
 
-"""
-    layout(; colsizes, rowsizes, colgaps, rowgaps, alignmode) -> LayoutSpec
-
-Set the sizes and gaps of the grid of subplots, as a line of a [`@plot`](@ref) block. The keywords
-are those of Makie's `GridLayout`: `layout(colsizes = [Auto(2), Auto(1)])` makes the first column
-twice as wide as the second, and a number is a size or a gap in pixels.
-"""
-layout(; kwargs...) = LayoutSpec(NamedTuple(kwargs))
-
-"""
-    ColorbarSpec
-
-Colorbar guide placement and style created by [`colorbar`](@ref).
-"""
-struct ColorbarSpec
-    settings::NamedTuple
-end
-
-"""
-    colorbar(; show=true, position=:right, vertical=nothing, kwargs...) -> ColorbarSpec
-
-Configure colorbar visibility, placement (`:left`, `:right`, `:top`, `:bottom`), and style.
-"""
-colorbar(; kwargs...) = ColorbarSpec(NamedTuple(kwargs))
+Layout(; kwargs...) = Layout(NamedTuple(kwargs))
 
 struct _ReactiveAnnotationRef
     obs::Makie.Observable{AnnotationSpec}

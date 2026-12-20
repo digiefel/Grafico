@@ -47,7 +47,7 @@ or a named tuple with Observable columns, gives an Observable of layers. Drawing
 
 There are no type restrictions on this object, as long as it respects the Tables interface.
 In particular, any one of [these formats](https://github.com/JuliaData/Tables.jl/blob/main/INTEGRATIONS.md)
-should work out of the box. A collection of items, such as a selection of DataBrowser, stays as it
+should work out of the box. A collection of items stays as it
 is: the paths of a mapping, such as `:data.V`, read its items when the plot is drawn.
 
 In a [`@plot`](@ref) block, the layer keeps the code of the table, such as `rows`, which
@@ -374,8 +374,8 @@ function _default_categorical_colors(categories::AbstractVector{<:Bin})
     return apply_palette(from_continuous(cmap), categories)
 end
 function _default_categorical_colors(categories::AbstractVector)
-    cycler = Cycler(to_value(Makie.current_default_theme()[:palette][:color]))
-    return cycler.(categories)
+    pal = get_categorical_palette(ColorChannel, to_value(Makie.current_default_theme()[:palette][:color]))
+    return apply_palette(pal, categories)
 end
 
 function get_categorical_palette(scale_props, channeltype, scale_id)
@@ -389,7 +389,11 @@ end
 
 get_categorical_palette(anytype::Type{<:VisualChannel}, ::Nothing) = _default_categorical_palette(anytype)
 get_categorical_palette(::Type{<:VisualChannel}, any) = any
-get_categorical_palette(::Type{ColorChannel}, colormap::Symbol) = Makie.to_colormap(colormap)
+function get_categorical_palette(::Type{ColorChannel}, colormap::Symbol)
+    colors = Makie.to_colormap(colormap)
+    return length(colors) > 32 ? from_continuous(colormap) : colors
+end
+get_categorical_palette(::Type{ColorChannel}, grad::Makie.ColorGradient) = from_continuous(grad)
 
 const ChannelMapping = Dictionary{Union{Int, Symbol}, Type{<:VisualChannel}}
 

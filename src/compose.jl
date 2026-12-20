@@ -3,95 +3,109 @@ import Makie.SpecApi as S
 
 # Non-macro composition of settings, layers, and multi-panel figures.
 
+const _AXIS_CHANNEL_KEYS = (:label, :limits, :scale, :reversed, :ticks, :tickformat, :categories, :unit, :position)
+
 """
-    coord([f]; x=(;), y=(;), aspect=nothing)
-    coord(axis; settings...)
+    Axes([f]; x=(;), y=(;), y2=(;), z=(;), title=..., aspect=..., kwargs...)
+    Axes(axis_type; kwargs...)
 
-The *coordinate system* of a plot: the rule that turns the positions of a row into a place on the
-page. `x` and `y` accept `scale`, `limits`, and `reversed`, and `f` is a function that moves each
-point, such as `coord((x, y) -> (y, x))`.
+The coordinate system and axes of a plot. Per-axis settings (`x`, `y`, `y2`, `z`) accept `label`,
+`limits`, `scale`, `reversed`, `ticks`, `tickformat`, `categories`, `unit`, and `position`.
+`limits` is always a non-destructive viewport zoom and never drops rows before `apply`.
 
-`axis` is the Makie axis type that draws the plot. `Axis` is the default, and `Axis3` the default
-for three positions. `PolarAxis` reads x as an angle in radians and y as a distance from the
-centre, as in `coord(PolarAxis; direction = -1, theta_0 = π / 2)`, which starts at the top and
-turns clockwise. Each type takes its own settings: `PolarAxis` takes `rlimits`, `thetalimits`,
-`direction`, `theta_0` and `radius_at_origin`, and `Axis3` takes `azimuth`, `elevation`,
-`perspectiveness`, `aspect` and `viewmode`.
+`axis_type` chooses the Makie axis type (`Axis`, `Axis3`, `PolarAxis`), and extra keywords are
+forwarded to that axis (e.g. `title`, `aspect`, `xgridvisible`, or `rlimits`, `direction`,
+`theta_0` for `PolarAxis`, or `azimuth`, `elevation` for `Axis3`). A function `f` passed as the
+first argument transforms each plotted point `(x, y) -> (x', y')` after analyses.
 
-Labels belong in `mapping` or `scales`; appearance belongs in a Makie `Theme`, as
-`plot * Theme(...)`, or `Theme(PolarAxis = (; rgridcolor = :grey))` for a polar axis. Can be used
-inside [`@plot`](@ref), or multiplied with a plot, as in `plot * coord(...)`.
-Observable axis settings update the display without repeating analyses. An Observable point
-transformation updates the plotted coordinates after the analyses.
+Can be used inside [`@plot`](@ref) or multiplied with a plot, as in `plot * Axes(...)`.
+Observable axis settings update the display without repeating analyses.
 """
-struct CoordSpec
+struct Axes
     step::NamedTuple
+    Axes(step::NamedTuple) = new(step)
 end
 
-coord(points=nothing; kwargs...) = CoordSpec(_coord_step(points; kwargs...))
-coord(axis::Type{<:Makie.Block}; kwargs...) = CoordSpec(_coord_step(axis; kwargs...))
+Axes(; kwargs...) = Axes(_axes_step(; kwargs...))
+Axes(points::Union{Function,Makie.Observable}; kwargs...) = Axes(_axes_step(points; kwargs...))
+Axes(axis::Type{<:Makie.Block}; kwargs...) = Axes(_axes_step(axis; kwargs...))
 
-_coord_step(::Nothing = nothing; kwargs...) = _validated_coord(NamedTuple(kwargs))
-_coord_step(points; kwargs...) = _validated_coord((; points, kwargs...))
-_coord_step(axis::Type{<:Makie.Block}; kwargs...) = _validated_coord((; axis, kwargs...))
-_validated_coord(step) = (_validate_coord(step); step)
-
-# The settings that each axis type takes in `coord`, besides `x`, `y` and a function of the points.
-coord_settings(::Type{Makie.Axis}) = (:aspect,)
-coord_settings(::Type{Makie.Axis3}) = (:azimuth, :elevation, :perspectiveness, :aspect, :viewmode)
-coord_settings(::Type{Makie.PolarAxis}) = (:rlimits, :thetalimits, :direction, :theta_0, :radius_at_origin)
-coord_settings(axis::Type) = throw(ArgumentError("coord takes the axis types Axis, Axis3 and PolarAxis, not $axis."))
-
-function _validate_coord(step)
-    allowed = coord_settings(get(step, :axis, Makie.Axis))
-    for (key, value) in pairs(step)
-        key in allowed && continue
-        if key in (:x, :y)
-            for setting in keys(value)
-                setting in (:scale, :limits, :reversed) && continue
-                owner = setting === :label ? "mapping or scales" : "a Theme"
-                throw(ArgumentError("coord does not set $key.$setting; use $owner."))
-            end
-        elseif key ∉ (:points, :axis)
-            throw(ArgumentError("coord with $(get(step, :axis, Makie.Axis)) accepts a function of the points, x and y, and $(join(allowed, ", ")), not $key; use mapping or scales for labels and a Theme for appearance."))
-        end
-    end
-    nothing
-end
-
-"""
-    legend(; show=true, position=:right, merge=nothing, roles...)
-
-Legend settings and role entry templates for a plot. Can be used inside [`@plot`](@ref), or multiplied with a
-plot, as in `plot * legend(...)`.
-"""
-struct LegendSpec
-    texts::Vector{Pair{Symbol,Any}}
-    settings::NamedTuple
-end
-
-function legend(; kwargs...)
-    texts = Pair{Symbol,Any}[]
-    settings = Pair{Symbol,Any}[]
+function _normalize_axes_kwargs(kwargs)
+    out = Pair{Symbol,Any}[]
     for (k, v) in pairs(kwargs)
-        if k in LEGEND_ROLES
-            push!(texts, k => v)
-        else
-            push!(settings, k => v)
-        end
+        key = k === :y1 ? :y : k
+        push!(out, key => v)
     end
-    return LegendSpec(texts, (; settings...))
+    return (; out...)
 end
 
-# A Makie theme multiplies a plot, as `plot * Theme(fontsize = 18)`, and sets its appearance. Makie
-# merges two themes with `merge(a, b)`.
+_axes_step(; kwargs...) = _validated_axes(_normalize_axes_kwargs(kwargs))
+_axes_step(::Nothing; kwargs...) = _validated_axes(_normalize_axes_kwargs(kwargs))
+_axes_step(points; kwargs...) = _validated_axes((; points, _normalize_axes_kwargs(kwargs)...))
+_axes_step(axis::Type{<:Makie.Block}; kwargs...) = _validated_axes((; axis, _normalize_axes_kwargs(kwargs)...))
+_validated_axes(step) = (_validate_axes(step); step)
+
+_is_axis_dim_key(key::Symbol) = key in (:x, :y, :z) || is_y_scale(key)
+
+function _allowed_axis_attrs(axis::Type{<:Makie.Block})
+    axis in (Makie.Axis, Makie.Axis3, Makie.PolarAxis) ||
+        throw(ArgumentError("Axes takes the axis types Axis, Axis3 and PolarAxis, not $axis."))
+    return keys(Makie.default_attribute_values(axis, nothing))
+end
+_allowed_axis_attrs(axis::Type) =
+    throw(ArgumentError("Axes takes the axis types Axis, Axis3 and PolarAxis, not $axis."))
+
+function _validate_axes(step)
+    axis_type = get(step, :axis, Makie.Axis)
+    allowed = _allowed_axis_attrs(axis_type)
+    for (key, value) in pairs(step)
+        key in (:points, :axis) && continue
+        if _is_axis_dim_key(key)
+            value isa NamedTuple || throw(ArgumentError(
+                "Axes($key = ...) expects a NamedTuple of per-axis settings such as `(; limits = (0, 10), scale = log10)`."))
+            for setting in keys(value)
+                setting in _AXIS_CHANNEL_KEYS && continue
+                throw(ArgumentError(
+                    "Axes does not recognize `$key.$setting`; available per-axis settings are $(join(_AXIS_CHANNEL_KEYS, ", "))."))
+            end
+        elseif !(key in allowed)
+            throw(ArgumentError(
+                "Axes with $axis_type does not recognize attribute `$key`."))
+        end
+    end
+    return nothing
+end
+
+# A Makie theme multiplies a plot, as `plot * Theme(fontsize = 18)`, and sets its appearance and
+# default Legend / Colorbar settings. Multiple `Theme`s merge recursively.
 PlotTheme(theme::Makie.Attributes) = PlotTheme(nothing, theme_settings(theme))
 theme_settings(theme::Makie.Attributes) = (; (Symbol(k) => theme_settings(v) for (k, v) in theme)...)
 theme_settings(value) = Makie.to_value(value)
+
+function _merge_theme_settings(a::NamedTuple, b::NamedTuple)
+    merged = Pair{Symbol,Any}[]
+    for k in keys(a)
+        haskey(b, k) || push!(merged, k => a[k])
+    end
+    for k in keys(b)
+        if haskey(a, k) && a[k] isa NamedTuple && b[k] isa NamedTuple
+            push!(merged, k => _merge_theme_settings(a[k], b[k]))
+        else
+            push!(merged, k => b[k])
+        end
+    end
+    return (; merged...)
+end
+
+_merge_theme(::Nothing, b::PlotTheme) = b
+_merge_theme(a::PlotTheme, ::Nothing) = a
+_merge_theme(a::PlotTheme, b::PlotTheme) =
+    PlotTheme(b.base === nothing ? a.base : b.base, _merge_theme_settings(a.settings, b.settings))
+
 Base.:*(plot::Union{Graphic,AbstractAlgebraic,Result}, theme::Makie.Attributes) = Graphic(plot) * PlotTheme(theme)
 Base.:*(theme::Makie.Attributes, plot::Union{Graphic,AbstractAlgebraic,Result}) = PlotTheme(theme) * Graphic(plot)
 
-const PlotModifier = Union{Scales, CoordSpec, LegendSpec, PlotTheme, InspectorSpec, AnnotationSpec, InsetSpec, LayoutSpec, ColorbarSpec}
+const PlotModifier = Union{Scales, Axes, PlotTheme, Inspector, AnnotationSpec, InsetSpec, Layout}
 const PlotSpecObject = Union{AbstractAlgebraic, Result, Graphic}
 
 # The plot of one line that draws `plot`, such as `data(df) * mapping(:x, :y)`, as a plot without a
@@ -99,24 +113,41 @@ const PlotSpecObject = Union{AbstractAlgebraic, Result, Graphic}
 Graphic(plot::Graphic) = plot
 Graphic(plot::Union{AbstractAlgebraic, Result}) = Graphic([PlotLine(InputLine(plot, nothing, ()), Symbol[], true)])
 
-function apply_modifier(plot::Graphic, s::Scales)
-    scales = copy(plot.scales)
-    for (k, v) in pairs(s.dict)
-        push!(scales, k => NamedTuple(pairs(v)))
+function _merge_scale_entry(scales_vec::Vector{Pair{Symbol,Any}}, role::Symbol, nt::NamedTuple)
+    isempty(nt) && return scales_vec
+    i = findlast(pair -> first(pair) === role, scales_vec)
+    if i === nothing
+        push!(scales_vec, role => nt)
+    else
+        prev = last(scales_vec[i])
+        scales_vec[i] = role => (prev isa NamedTuple ? merge(prev, nt) : nt)
     end
-    return Accessors.@set plot.scales = scales
+    return scales_vec
 end
 
-apply_modifier(plot::Graphic, c::CoordSpec) = Accessors.@set plot.coords = [plot.coords; c.step]
-apply_modifier(plot::Graphic, l::LegendSpec) =
-    Accessors.setproperties(plot; texts = [plot.texts; l.texts], legend = merge(plot.legend, l.settings))
-apply_modifier(plot::Graphic, t::PlotTheme) = Accessors.@set plot.theme = t
-apply_modifier(plot::Graphic, ins::InspectorSpec) = Accessors.@set plot.inspector = ins
+function apply_modifier(plot::Graphic, s::Scales)
+    scales_vec = copy(plot.scales)
+    texts = copy(plot.texts)
+    for (k, d) in pairs(s.dict)
+        if haskey(d, :labels)
+            filter!(pair -> first(pair) !== k, texts)
+            push!(texts, k => d[:labels])
+            rest = (; (rk => rv for (rk, rv) in pairs(d) if rk !== :labels)...)
+            _merge_scale_entry(scales_vec, k, rest)
+        else
+            _merge_scale_entry(scales_vec, k, NamedTuple(pairs(d)))
+        end
+    end
+    return Accessors.setproperties(plot; scales = scales_vec, texts)
+end
+
+apply_modifier(plot::Graphic, a::Axes) = Accessors.@set plot.axes = [plot.axes; a.step]
+apply_modifier(plot::Graphic, t::PlotTheme) = Accessors.@set plot.theme = _merge_theme(plot.theme, t)
+apply_modifier(plot::Graphic, ins::Inspector) = Accessors.@set plot.inspector = ins
 apply_modifier(plot::Graphic, ann::AnnotationSpec) = Accessors.@set plot.annotations = vcat(plot.annotations, Any[ann])
 apply_modifier(plot::Graphic, ins::InsetSpec) = Accessors.@set plot.insets = vcat(plot.insets, InsetSpec[ins])
-apply_modifier(plot::Graphic, lay::LayoutSpec) =
-    Accessors.@set plot.layout = plot.layout === nothing ? lay : LayoutSpec(merge(plot.layout.settings, lay.settings))
-apply_modifier(plot::Graphic, cb::ColorbarSpec) = Accessors.@set plot.colorbar = merge(plot.colorbar, cb.settings)
+apply_modifier(plot::Graphic, lay::Layout) =
+    Accessors.@set plot.layout = plot.layout === nothing ? lay : Layout(merge(plot.layout.settings, lay.settings))
 
 Base.:*(plot::PlotSpecObject, mod::PlotModifier) = apply_modifier(Graphic(plot), mod)
 Base.:*(mod::PlotModifier, plot::PlotSpecObject) = apply_modifier(Graphic(plot), mod)
@@ -138,11 +169,28 @@ end
 
 """
 A multi-panel figure built by composing plots with `|` (`hcat`), `/` (`vcat`), or `[a b; c d]`
-(`hvcat`). Draw it with `figure(composed, [input])` or compile it with `spec(composed, [input])`.
+(`hvcat`). Multiply by `Layout(...)` or `Theme(...)` (including `Theme(Legend = (; merge = true))`)
+to configure the composition. Draw it with `figure(composed, [input])` or compile it with
+`spec(composed, [input])`.
 """
 struct ComposedFigure
     cells::Vector{Pair{Tuple{Int,Int},Any}}
+    layout::Union{Nothing,Layout}
+    theme::Union{Nothing,PlotTheme}
 end
+ComposedFigure(cells::AbstractVector) = ComposedFigure(Pair{Tuple{Int,Int},Any}[p for p in cells], nothing, nothing)
+
+function apply_modifier(composed::ComposedFigure, lay::Layout)
+    merged = composed.layout === nothing ? lay : Layout(merge(composed.layout.settings, lay.settings))
+    return ComposedFigure(composed.cells, merged, composed.theme)
+end
+apply_modifier(composed::ComposedFigure, t::PlotTheme) =
+    ComposedFigure(composed.cells, composed.layout, _merge_theme(composed.theme, t))
+
+Base.:*(composed::ComposedFigure, mod::Union{Layout,PlotTheme}) = apply_modifier(composed, mod)
+Base.:*(mod::Union{Layout,PlotTheme}, composed::ComposedFigure) = apply_modifier(composed, mod)
+Base.:*(composed::ComposedFigure, theme::Makie.Attributes) = apply_modifier(composed, PlotTheme(theme))
+Base.:*(theme::Makie.Attributes, composed::ComposedFigure) = apply_modifier(composed, PlotTheme(theme))
 
 abstract type AbstractMark end
 abstract type _SpatialPlot end
@@ -178,13 +226,25 @@ child_spec(child::Graphic, args...; options...) = takes_input(child) ? spec(chil
 child_spec(child::ComposedFigure, args...; options...) = spec(child, args...; options...)
 child_spec(child, _...; options...) = spec(child; options...)
 
+function _composed_layout_settings(composed::ComposedFigure, layout)
+    base = composed.layout === nothing ? (;) : composed.layout.settings
+    extra = layout isa Layout ? layout.settings : (; layout...)
+    return merge(base, extra)
+end
+
 function spec(composed::ComposedFigure, args...; layout=(;), options...)
-    grid = S.GridLayout([pos => child_spec(child, args...; options...) for (pos, child) in composed.cells])
-    return _layout_spec(grid, layout)
+    build() = begin
+        cells = Pair{Tuple{Int,Int},Any}[pos => child_spec(child, args...; options...) for (pos, child) in composed.cells]
+        grid = S.GridLayout(cells)
+        grid = _apply_composed_guides(grid, composed.theme)
+        return _layout_spec(grid, _composed_layout_settings(composed, layout))
+    end
+    return composed.theme === nothing ? build() : Makie.with_theme(build, makie_theme(composed.theme))
 end
 
 function figure(composed::ComposedFigure, args...; figure_kw=(;), options...)
-    return _reactive_figure(composed,args...;figure_kw,options...)
+    draw_fig() = _reactive_figure(composed, args...; figure_kw, options...)
+    return composed.theme === nothing ? draw_fig() : Makie.with_theme(draw_fig, makie_theme(composed.theme))
 end
 
 # A plot that has all it needs to draw displays as its Makie figure: in the REPL, in a notebook and

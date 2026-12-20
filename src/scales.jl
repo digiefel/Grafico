@@ -164,17 +164,63 @@ struct Scales
     dict::Dictionary{Symbol, Dictionary{Symbol, Any}}
 end
 
-"""
-    scales(; kwargs...)
+const _USER_SCALE_ROLES = Dict(
+    :color => :Color,
+    :marker => :Marker,
+    :linestyle => :LineStyle,
+    :markersize => :Size,
+    :size => :Size,
+    :linewidth => :LineWidth,
+)
 
-Create a `Scales` object containing properties for channel scales that can be passed to [`draw`](@ref) and `Grafico.draw!`.
-Each keyword should be the name of a scale in the spec that is being drawn.
-That can either be a default one like `Color`, `Marker` or `LineStyle`, or a custom scale name
-defined in a [`mapping`](@ref) using the `scale` function.
+const _DISALLOWED_SCALE_ROLES = Dict(
+    :x => "Axes",
+    :y => "Axes",
+    :z => "Axes",
+    :col => "Layout",
+    :row => "Layout",
+    :wrap => "Layout",
+)
 
-The values attached to the keywords must be dict-like, with `Symbol`s as keys (such as `NamedTuple`s).
+function _normalize_scale_value(kw::Symbol, value)
+    if value isa NamedTuple || value isa AbstractDict || value isa Dictionary
+        return _kwdict(value, kw)
+    elseif kw in (:size, :markersize, :linewidth)
+        return Dictionary{Symbol, Any}([:range], Any[value])
+    else
+        return Dictionary{Symbol, Any}([:palette], Any[value])
+    end
+end
+
 """
-function scales(; kwargs...)
+    Scales(; kwargs...)
+
+Configure non-spatial visual channel scales such as `color`, `marker`, `linestyle`, `size`,
+`linewidth`, or a custom named scale created with [`scale`](@ref).
+
+Shorthand values set the primary property directly:
+- `Scales(color = [:seagreen, :darkorange, :purple])` or `Scales(color = :batlow)` sets `palette`.
+- `Scales(size = (10, 30))` or `Scales(linewidth = (1, 5))` sets `range`.
+
+Pass a `NamedTuple` to combine options such as `palette`, `range`, `scale`, `title`, `labels`,
+`categories`, `ticks`, `tickformat`, `lowclip`, `highclip`, `nan_color`, or `legend`.
+Axis settings (`x`, `y`, `y2`, `z`) belong in [`Axes`](@ref); facet grid settings (`col`, `row`,
+`wrap`) belong in [`Layout`](@ref).
+"""
+function Scales(; kwargs...)
+    dict = Dictionary{Symbol, Dictionary{Symbol, Any}}()
+    for (kw, value) in pairs(kwargs)
+        if haskey(_DISALLOWED_SCALE_ROLES, kw) || occursin(r"^y[1-9]\d*$", String(kw))
+            owner = get(_DISALLOWED_SCALE_ROLES, kw, "Axes")
+            throw(ArgumentError("Set `$kw` on $owner(...), not Scales(...)."))
+        end
+        insert!(dict, kw, _normalize_scale_value(kw, value))
+    end
+    return Scales(dict)
+end
+
+# Internal constructor accepting raw channel keys (`:X`, `:Y`, `:Color`, `:Wrap`, ...).
+function _internal_scales(; kwargs...)
     dict = Dictionary{Symbol, Dictionary{Symbol, Any}}()
     for (kw, value) in pairs(kwargs)
         insert!(dict, kw, _kwdict(value, kw))
@@ -372,8 +418,8 @@ categorical_channel_props_type(::Type{<:VisualChannel}) = EmptyCategoricalProps
 
 categorical_channel_props(type::Type{<:VisualChannel}, props_dict::Dictionary{Symbol, Any}) = channel_props(Val(:categorical), type, props_dict)
 
-const _CATEGORICAL_COMMON_SCALE_KEYS = (:legend, :show_labels, :hide_unused_legend, :label, :categories, :palette, :dim_labels)
-const _CONTINUOUS_COMMON_SCALE_KEYS = (:legend, :label, :unit)
+const _CATEGORICAL_COMMON_SCALE_KEYS = (:legend, :show_labels, :hide_unused_legend, :label, :title, :labels, :categories, :palette, :colormap, :dim_labels)
+const _CONTINUOUS_COMMON_SCALE_KEYS = (:legend, :label, :title, :labels, :unit, :palette, :range)
 
 function _inactive_kind_scale_keys(::Val{:categorical}, type::Type{<:VisualChannel})
     return (_CONTINUOUS_COMMON_SCALE_KEYS..., fieldnames(continuous_channel_props_type(type))...)
@@ -446,9 +492,15 @@ function CategoricalScaleProps(channeltype::Type{<:VisualChannel}, props::Dictio
         legend = _pop!(props_copy, :legend, true)
     end
     hide_unused_legend = _pop!(props_copy, :hide_unused_legend, false)
-    label = _pop!(props_copy, :label, nothing)
+    _pop!(props_copy, :labels, nothing)
+    title = _pop!(props_copy, :title, nothing)
+    label = _pop!(props_copy, :label, title)
     categories = _pop!(props_copy, :categories, nothing)
     palette = _pop!(props_copy, :palette, nothing)
+    if channeltype === ColorChannel
+        cmap = _pop!(props_copy, :colormap, nothing)
+        palette === nothing && (palette = cmap)
+    end
     dim_labels = _pop!(props_copy, :dim_labels, nothing)
     channel_props = categorical_channel_props(channeltype, props_copy)
     return CategoricalScaleProps(
@@ -568,8 +620,19 @@ is_unit(_) = false
 function ContinuousScaleProps(channeltype::Type{<:VisualChannel}, props::Dictionary)
     props_copy = _dictcopy(props)
     legend = _pop!(props_copy, :legend, true)
-    label = _pop!(props_copy, :label, nothing)
+    _pop!(props_copy, :labels, nothing)
+    title = _pop!(props_copy, :title, nothing)
+    label = _pop!(props_copy, :label, title)
     unit = _pop!(props_copy, :unit, nothing)
+    if channeltype === ColorChannel
+        pal = _pop!(props_copy, :palette, nothing)
+        pal !== nothing && !haskey(props_copy, :colormap) && insert!(props_copy, :colormap, pal)
+        rng = _pop!(props_copy, :range, nothing)
+        rng !== nothing && !haskey(props_copy, :colorrange) && insert!(props_copy, :colorrange, rng)
+    elseif channeltype <: Union{SizeChannel, LineWidthChannel}
+        rng = _pop!(props_copy, :range, nothing)
+        rng !== nothing && !haskey(props_copy, :sizerange) && insert!(props_copy, :sizerange, rng)
+    end
     is_unit(unit) || error("`is_unit` returned false for unit = $unit passed to $channeltype scale.")
     channel_props = continuous_channel_props(channeltype, props_copy)
     return ContinuousScaleProps(

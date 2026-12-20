@@ -40,8 +40,8 @@ const ITEM = Symbol("#item")
 """
     unnest_items(items; columns...) -> NamedTuple of vectors
 
-Build the table for a layer over `items`. Packages such as DataBrowserPlots specialize this hook to
-attach item indices for workspace computations.
+Build the table for a layer over `items`. Downstream packages may specialize this hook to attach
+item indices for workspace computations.
 """
 unnest_items(_; columns...) = unnest(; columns...)
 

@@ -74,8 +74,7 @@ The value of `code`, such as the text of `repr(plot)`, which gives the plot agai
 the names of Makie and Grafico. A name that neither defines, and that the code itself does not give
 a value, such as a function of the project, comes from `Main`; a name that the code defines, such as
 `scale` in `scale(x) = 2x`, stays its own, also when `Main` has one. Code of several expressions,
-such as a file with comments and a plot, gives the value of the last one. The plot editor runs with
-it the code typed in its fields, and the plot windows of DataBrowser the file of a plot.
+such as a file with comments and a plot, gives the value of the last one.
 """
 function evaluate_code(code::AbstractString)
     parsed = Meta.parseall(code)
@@ -260,60 +259,46 @@ _set_key(nt::NamedTuple, key::Symbol, value) =
     set_scale(plot::Graphic, role::Symbol, key::Symbol, value) -> Graphic
 
 The plot with the setting `key` of the scale of `role` set to `value`, as
-`scales(role = (; key = value))` sets it, such as `set_scale(plot, :x, :label, "time (s)")`.
+`Scales(role = (; key = value))` sets it, such as `set_scale(plot, :color, :title, "City")` or
+`set_scale(plot, :color, :labels, ...)`. A `value` of `nothing` removes the setting.
 """
 function set_scale(plot::Graphic, role::Symbol, key::Symbol, value)
-    scales = copy(plot.scales)
-    i = findlast(pair -> first(pair) === role, scales)
-    settings = _set_key(i === nothing ? (;) : last(scales[i]), key, value)
-    i === nothing ? push!(scales, role => settings) : (scales[i] = role => settings)
-    filter!(pair -> !isempty(last(pair)), scales)
-    return Accessors.@set plot.scales = scales
-end
-
-"""
-    set_coord(plot::Graphic, key::Symbol, value) -> Graphic
-
-The plot with the coordinate setting `key` of its last `coord(...)` line set to `value`: `:xscale`,
-`:xreversed` and `:xlimits` set `scale`, `reversed` and `limits` of `x`, and likewise for `y`;
-`:aspect` and `:points` set those of `coord` itself.
-"""
-function set_coord(plot::Graphic, key::Symbol, value)
-    coords = isempty(plot.coords) ? NamedTuple[(;)] : copy(plot.coords)
-    step = coords[end]
-    name = String(key)
-    if key in (:aspect, :points)
-        step = _set_key(step, key, value)
-    elseif first(name) in ('x', 'y') && Symbol(name[2:end]) in (:scale, :reversed, :limits)
-        axis = Symbol(first(name))
-        step = _set_key(step, axis, _set_key(get(step, axis, (;)), Symbol(name[2:end]), value))
-    else
-        throw(ArgumentError("coord sets xscale, xreversed, xlimits, the same of y, aspect and points; not $key"))
-    end
-    _validate_coord(step)
-    coords[end] = step
-    return Accessors.@set plot.coords = filter(!isempty, coords)
-end
-
-"""
-    set_legend(plot::Graphic, key::Symbol, value) -> Graphic
-
-The plot with the legend setting `key` set to `value`, as `legend(key = value)` sets it. A role such
-as `:color` sets the text of its entries. A `position` other than `:inside` removes `halign` and
-`valign`, which place a legend inside the panel. When the legend moves into or out of a column of
-the figure, such as from `:right` to `:inside`, the plot also loses the `colsizes` of its
-[`layout`](@ref), which no longer match the columns; the same holds for rows and `rowsizes`.
-"""
-function set_legend(plot::Graphic, key::Symbol, value)
-    if key in LEGEND_ROLES
-        texts = filter(pair -> first(pair) !== key, plot.texts)
-        value === nothing || push!(texts, key => value)
+    if key === :labels
+        texts = filter(pair -> first(pair) !== role, plot.texts)
+        value === nothing || push!(texts, role => value)
         return Accessors.@set plot.texts = texts
     end
-    legend = _set_key(plot.legend, key, value)
-    key === :position && value !== :inside && (legend = Base.structdiff(legend, NamedTuple{(:halign, :valign)}))
-    plot = _without_moved_sizes(plot, plot.legend, legend)
-    return Accessors.@set plot.legend = legend
+    scales_vec = copy(plot.scales)
+    i = findlast(pair -> first(pair) === role, scales_vec)
+    prev = i === nothing ? (;) : (last(scales_vec[i]) isa NamedTuple ? last(scales_vec[i]) : NamedTuple(pairs(_normalize_scale_value(role, last(scales_vec[i])))))
+    settings = _set_key(prev, key, value)
+    i === nothing ? push!(scales_vec, role => settings) : (scales_vec[i] = role => settings)
+    filter!(pair -> !isempty(last(pair)), scales_vec)
+    return Accessors.@set plot.scales = scales_vec
+end
+
+"""
+    set_axes(plot::Graphic, key::Symbol, value) -> Graphic
+
+The plot with the axis setting `key` of its last `Axes(...)` line set to `value`: `:xscale`,
+`:xreversed`, `:xlimits`, `:xlabel`, `:xticks`, `:xtickformat`, `:xposition` set those keys of `x`
+(and likewise for `y` and `z`); other keys such as `:aspect`, `:title`, `:points`, `:axis`, or
+Makie axis attributes are set directly on `Axes`.
+"""
+function set_axes(plot::Graphic, key::Symbol, value)
+    axes_vec = isempty(plot.axes) ? NamedTuple[(;)] : copy(plot.axes)
+    step = axes_vec[end]
+    name = String(key)
+    if length(name) > 1 && first(name) in ('x', 'y', 'z') && Symbol(name[2:end]) in _AXIS_CHANNEL_KEYS
+        axis = Symbol(first(name))
+        sub = _set_key(get(step, axis, (;)), Symbol(name[2:end]), value)
+        step = isempty(sub) ? Base.structdiff(step, NamedTuple{(axis,)}) : _set_key(step, axis, sub)
+    else
+        step = _set_key(step, key, value)
+    end
+    _validate_axes(step)
+    axes_vec[end] = step
+    return Accessors.@set plot.axes = filter(!isempty, axes_vec)
 end
 
 # The plot without the sizes of the columns or the rows that a legend or a colorbar enters or leaves
@@ -329,15 +314,32 @@ end
 
 """
     set_theme(plot::Graphic; base=:keep, key=nothing, value=nothing) -> Graphic
+    set_theme(plot::Graphic, block::Symbol, key::Symbol, value) -> Graphic
 
 The plot with the theme `base`, such as `:dark`, or `nothing` for the theme in use, and with the
 theme setting `key` set to `value`, as `merge(Theme(key = value), theme_<base>())` sets them.
+
+The four-argument form sets a key inside a theme block such as `:Axis`, `:Legend`, or `:Colorbar`,
+for example `set_theme(plot, :Legend, :position, :top)`. Moving a `Legend` or `Colorbar` into or
+out of a column or row clears the corresponding `colsizes` or `rowsizes` of [`Layout`](@ref).
 """
 function set_theme(plot::Graphic; base=:keep, key::Union{Nothing,Symbol}=nothing, value=nothing)
     old = something(plot.theme, PlotTheme(nothing, (;)))
     settings = key === nothing ? old.settings : _set_key(old.settings, key, value)
     theme = PlotTheme(base === :keep ? old.base : base, settings)
     return Accessors.@set plot.theme = theme.base === nothing && isempty(theme.settings) ? nothing : theme
+end
+
+function set_theme(plot::Graphic, block::Symbol, key::Symbol, value)
+    old_block = _theme_block(plot.theme, block)
+    new_block = _set_key(old_block, key, value)
+    if block === :Legend && key === :position && value !== :inside
+        new_block = Base.structdiff(new_block, NamedTuple{(:halign, :valign)})
+    end
+    if block in (:Legend, :Colorbar)
+        plot = _without_moved_sizes(plot, old_block, new_block)
+    end
+    return set_theme(plot; key = block, value = isempty(new_block) ? nothing : new_block)
 end
 
 """
@@ -373,34 +375,21 @@ remove_inset(plot::Graphic, index::Int) = Accessors.@set plot.insets = deleteat!
 """
     set_layout(plot::Graphic, key::Symbol, value) -> Graphic
 
-The plot with the layout setting `key` set to `value`, as `layout(key = value)` sets it, such as
+The plot with the layout setting `key` set to `value`, as `Layout(key = value)` sets it, such as
 `set_layout(plot, :colsizes, [Relative(0.6), Relative(0.4)])`. A `value` of `nothing` removes the
 setting.
 """
 function set_layout(plot::Graphic, key::Symbol, value)
     settings = _set_key(plot.layout === nothing ? (;) : plot.layout.settings, key, value)
-    return Accessors.@set plot.layout = isempty(settings) ? nothing : LayoutSpec(settings)
+    return Accessors.@set plot.layout = isempty(settings) ? nothing : Layout(settings)
 end
 
 """
     set_inspector(plot::Graphic, spec) -> Graphic
 
-The plot with the inspector `spec`, as `inspector(...)` makes it, or `nothing` for the default one.
+The plot with the inspector `spec`, as `Inspector(...)` makes it, or `nothing` for the default one.
 """
-set_inspector(plot::Graphic, spec::Union{Nothing,InspectorSpec}) = Accessors.@set plot.inspector = spec
-
-"""
-    set_colorbar(plot::Graphic, key::Symbol, value) -> Graphic
-
-The plot with the colorbar setting `key` set to `value`, as `colorbar(key = value)` sets it. As with
-[`set_legend`](@ref), a colorbar that enters or leaves a column or a row removes the `colsizes` or
-`rowsizes` of the layout.
-"""
-function set_colorbar(plot::Graphic, key::Symbol, value)
-    colorbar = _set_key(plot.colorbar, key, value)
-    plot = _without_moved_sizes(plot, plot.colorbar, colorbar)
-    return Accessors.@set plot.colorbar = colorbar
-end
+set_inspector(plot::Graphic, spec::Union{Nothing,Inspector}) = Accessors.@set plot.inspector = spec
 
 # The handles of a shape: the points that an editor shows and drags.
 

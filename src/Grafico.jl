@@ -8,13 +8,12 @@ using PrecompileTools: @compile_workload, @setup_workload
 
 export Smooth
 export @plot, @invisible, @manipulate, manipulate, figure, spec, ydims, apply, scaled, pixels, results
-export Graphic, coord, legend, ComposedFigure
-export annotate, inset, layout, colorbar
-export inspector
+export Graphic, Axes, Scales, Layout, Inspector, ComposedFigure
+export annotate, inset
 public mark_handles
 public graphic, evaluate_code, graphic_input, sample_columns, has_data, set_line, set_visual, set_plottype, set_visible, add_line, remove_line, move_line
-public set_mapping, set_analysis, set_scale, set_coord, set_legend, set_theme, set_inspector
-public add_inset, set_inset, remove_inset, set_layout, set_colorbar, move_mark
+public set_mapping, set_analysis, set_scale, set_axes, set_theme, set_inspector
+public add_inset, set_inset, remove_inset, set_layout, move_mark
 export AbstractMark, CircleMark, RectMark, SectorMark, T, U, R, relative
 export XChannel, YChannel, ZChannel, DeltaXChannel, DeltaYChannel, ColorChannel, SizeChannel, LineStyleChannel, MarkerChannel
 export boundingbox, anchor, beside, above, atop
@@ -27,7 +26,7 @@ export renamer, sorter, binned, verbatim, presorted, cols
 export visual, subvisual, transformation, data, geodata, dims, mapping
 export datetimeticks
 export draw, facet!, colorbar!, legend!, paginate
-export scale, scales
+export scale
 export pregrouped, direct, from_continuous, wrapped, clipped, FacetSize, show_channels
 
 include("dict.jl")
@@ -92,15 +91,15 @@ include("save.jl")
         ordinary = @plot data(rows) * mapping(:x, :y; color=binned(:chip)) begin
             visual(Scatter)
             visual(Lines)
-            legend(color = "chip $(:chip)")
+            Scales(color = (; labels = "chip $(:chip)"))
         end
         figure(ordinary)
         edited = set_visual(ordinary, 1, :markersize, 10)
         edited = set_visible(set_visual(edited, 1, :color, :crimson), 2, false)
-        edited = set_legend(set_legend(edited, :position, :inside), :halign, 0.9)
+        edited = set_theme(set_theme(edited, :Legend, :position, :inside), :Legend, :halign, 0.9)
         edited = set_theme(edited; base = :dark, key = :fontsize, value = 16)
-        edited = set_coord(set_mapping(edited, nothing, :x, binned(:chip)), :yscale, log10)
-        edited = set_inspector(edited, inspector(:chip; title = "T", digits = 3))
+        edited = set_axes(set_mapping(edited, nothing, :x, binned(:chip)), :yscale, log10)
+        edited = set_inspector(edited, Inspector(:chip; title = "T", digits = 3))
         figure(edited)
         repr(edited)
     end

@@ -157,7 +157,8 @@ function _layout_spec(original::Makie.GridLayoutSpec, settings)
         end
     end
     _labels_in_empty_cells!(records, grid)
-    controls = (:linkxaxes, :linkyaxes, :hidexdecorations, :hideydecorations)
+    controls = (:linkxaxes, :linkyaxes, :hidexdecorations, :hideydecorations,
+                :cols, :rows, :by_col, :wrap, :col, :row, :singlexlabel, :singleylabel, :size)
     native_value(key, value) = if key in (:rowgaps, :colgaps) && value isa Real
         Makie.Fixed(value)
     elseif key in (:rowsizes, :colsizes) && value isa AbstractVector
@@ -167,6 +168,7 @@ function _layout_spec(original::Makie.GridLayoutSpec, settings)
     end
     native = (; (key => native_value(key, value)
                  for (key, value) in pairs(settings) if key ∉ controls)...)
+    isempty(native) && isempty(xlinks) && isempty(ylinks) && all(k -> !haskey(settings, k), (:linkxaxes, :linkyaxes, :hidexdecorations, :hideydecorations)) && return original
     S.GridLayout(cells;
         grid.colsizes, grid.rowsizes, grid.colgaps, grid.rowgaps,
         grid.alignmode, grid.tellheight, grid.tellwidth, grid.halign, grid.valign,

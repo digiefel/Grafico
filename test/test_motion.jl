@@ -150,7 +150,7 @@ end
     calls = Ref(0)
     counted = transformation(p -> (calls[] += 1; p))
     graph = data(rows) * mapping(:x, :y) * counted * visual(Scatter; alpha, color = Cycled(1)) *
-            coord(x = (limits = window,), y = (limits = (-2., 2.),))
+            Axes(x = (limits = window,), y = (limits = (-2., 2.),))
     fig = figure(graph)
     axis, points = only(axes_of(fig)), only(plots_of(fig, Scatter))
     planned = Grafico.plan(sequence(
