@@ -1,159 +1,272 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>Gallery · Grafico.jl</title><meta name="title" content="Gallery · Grafico.jl"/><meta property="og:title" content="Gallery · Grafico.jl"/><meta property="twitter:title" content="Gallery · Grafico.jl"/><meta name="description" content="Documentation for Grafico.jl."/><meta property="og:description" content="Documentation for Grafico.jl."/><meta property="twitter:description" content="Documentation for Grafico.jl."/><script data-outdated-warner src="../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL=".."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../assets/documenter.js"></script><script src="../search_index.js"></script><script src="../siteinfo.js"></script><script src="../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../assets/themeswap.js"></script></head><body><div id="documenter"><nav class="docs-sidebar"><div class="docs-package-name"><span class="docs-autofit"><a href="../">Grafico.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../">Home</a></li><li class="is-active"><a class="tocitem" href>Gallery</a><ul class="internal"><li><a class="tocitem" href="#Points-coloured-by-a-category"><span>Points coloured by a category</span></a></li><li><a class="tocitem" href="#A-value-computed-for-each-row"><span>A value computed for each row</span></a></li><li><a class="tocitem" href="#Facets"><span>Facets</span></a></li><li><a class="tocitem" href="#Box-plots-with-the-points-on-top"><span>Box plots with the points on top</span></a></li><li><a class="tocitem" href="#A-histogram-of-each-group,-as-a-density"><span>A histogram of each group, as a density</span></a></li><li><a class="tocitem" href="#Bars-coloured-by-their-height"><span>Bars coloured by their height</span></a></li><li><a class="tocitem" href="#The-mean-of-each-group-as-a-line"><span>The mean of each group as a line</span></a></li><li><a class="tocitem" href="#A-smooth-curve-for-each-group-and-one-for-all-trees"><span>A smooth curve for each group and one for all trees</span></a></li><li><a class="tocitem" href="#The-share-of-each-answer-within-each-country"><span>The share of each answer within each country</span></a></li><li><a class="tocitem" href="#Bars-with-their-count-written-on-top"><span>Bars with their count written on top</span></a></li><li><a class="tocitem" href="#The-mean-and-spread-of-each-month,-as-points-and-error-bars"><span>The mean and spread of each month, as points and error bars</span></a></li><li><a class="tocitem" href="#A-mean-on-a-logarithmic-axis"><span>A mean on a logarithmic axis</span></a></li><li><a class="tocitem" href="#Points-coloured-by-a-value-of-their-group"><span>Points coloured by a value of their group</span></a></li><li><a class="tocitem" href="#The-mean-of-each-bin"><span>The mean of each bin</span></a></li><li><a class="tocitem" href="#A-group&#39;s-mean-next-to-its-rows"><span>A group&#39;s mean next to its rows</span></a></li><li><a class="tocitem" href="#A-running-total-for-each-group"><span>A running total for each group</span></a></li><li><a class="tocitem" href="#The-largest-value-of-each-group,-labelled"><span>The largest value of each group, labelled</span></a></li><li><a class="tocitem" href="#Edges-darker-than-their-fill"><span>Edges darker than their fill</span></a></li><li><a class="tocitem" href="#A-theme"><span>A theme</span></a></li><li class="toplevel"><a class="tocitem" href="#Larger-plots"><span>Larger plots</span></a></li><li><a class="tocitem" href="#Art:-a-Mondrian"><span>Art: a Mondrian</span></a></li><li><a class="tocitem" href="#Chemistry:-the-periodic-table,-ranked-by-melting-point"><span>Chemistry: the periodic table, ranked by melting point</span></a></li><li><a class="tocitem" href="#Astronomy:-successive-pulses-of-a-pulsar"><span>Astronomy: successive pulses of a pulsar</span></a></li><li><a class="tocitem" href="#Dynamics:-two-million-points-of-an-attractor"><span>Dynamics: two million points of an attractor</span></a></li><li><a class="tocitem" href="#Physics:-the-Lorenz-attractor-in-three-dimensions"><span>Physics: the Lorenz attractor in three dimensions</span></a></li><li><a class="tocitem" href="#Electromagnetism:-the-field-of-three-charges"><span>Electromagnetism: the field of three charges</span></a></li><li><a class="tocitem" href="#Meteorology:-a-weather-map-drawn-with-marks"><span>Meteorology: a weather map drawn with marks</span></a></li><li><a class="tocitem" href="#Radio:-the-beam-of-an-antenna-array,-on-a-polar-axis"><span>Radio: the beam of an antenna array, on a polar axis</span></a></li></ul></li><li><a class="tocitem" href="../reference/">Reference</a></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li class="is-active"><a href>Gallery</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Gallery</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/digiefel/Grafico" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-navbar-link" href="https://github.com/digiefel/Grafico/blob/main/docs/src/gallery.md" title="Edit source on GitHub"><span class="docs-icon fa-solid"></span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><p>&lt;!– Written from docs/gallery.jl: edit that file, not this one. –&gt;</p><h1 id="Gallery"><a class="docs-heading-anchor" href="#Gallery">Gallery</a><a id="Gallery-1"></a><a class="docs-heading-anchor-permalink" href="#Gallery" title="Permalink"></a></h1><p>Plots that people make every day, and some awkward ones, each written as one Grafico plot. Every example below runs, and the picture under it is what it draws.</p><p>The examples use five tables, made here from formulas so that the page runs without files. Each table is a vector of named tuples, one for each row; any Tables.jl table works the same way.</p><p><code>trees</code> holds 60 trees of three species at two sites, with the diameter of each trunk in centimetres and the height of the tree in metres:</p><pre><code class="language-julia hljs">using Grafico, CairoMakie
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>Gallery · Grafico.jl</title><meta name="title" content="Gallery · Grafico.jl"/><meta property="og:title" content="Gallery · Grafico.jl"/><meta property="twitter:title" content="Gallery · Grafico.jl"/><meta name="description" content="Documentation for Grafico.jl."/><meta property="og:description" content="Documentation for Grafico.jl."/><meta property="twitter:description" content="Documentation for Grafico.jl."/><script data-outdated-warner src="../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL=".."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../assets/documenter.js"></script><script src="../search_index.js"></script><script src="../siteinfo.js"></script><script src="../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../assets/themeswap.js"></script></head><body><div id="documenter"><nav class="docs-sidebar"><div class="docs-package-name"><span class="docs-autofit"><a href="../">Grafico.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../">Home</a></li><li class="is-active"><a class="tocitem" href>Gallery</a><ul class="internal"><li><a class="tocitem" href="#Points-coloured-by-a-category"><span>Points coloured by a category</span></a></li><li><a class="tocitem" href="#A-value-computed-for-each-row"><span>A value computed for each row</span></a></li><li><a class="tocitem" href="#Facets"><span>Facets</span></a></li><li><a class="tocitem" href="#Box-plots-with-the-points-on-top"><span>Box plots with the points on top</span></a></li><li><a class="tocitem" href="#A-bracket-between-two-boxes"><span>A bracket between two boxes</span></a></li><li><a class="tocitem" href="#A-histogram-of-each-group,-as-a-density"><span>A histogram of each group, as a density</span></a></li><li><a class="tocitem" href="#Bars-coloured-by-their-height"><span>Bars coloured by their height</span></a></li><li><a class="tocitem" href="#The-mean-of-each-group-as-a-line"><span>The mean of each group as a line</span></a></li><li><a class="tocitem" href="#A-smooth-curve-for-each-group-and-one-for-all-trees"><span>A smooth curve for each group and one for all trees</span></a></li><li><a class="tocitem" href="#The-share-of-each-answer-within-each-country"><span>The share of each answer within each country</span></a></li><li><a class="tocitem" href="#Bars-with-their-count-written-on-top"><span>Bars with their count written on top</span></a></li><li><a class="tocitem" href="#The-mean-and-spread-of-each-month,-as-points-and-error-bars"><span>The mean and spread of each month, as points and error bars</span></a></li><li><a class="tocitem" href="#A-mean-on-a-logarithmic-axis"><span>A mean on a logarithmic axis</span></a></li><li><a class="tocitem" href="#Points-coloured-by-a-value-of-their-group"><span>Points coloured by a value of their group</span></a></li><li><a class="tocitem" href="#The-mean-of-each-bin"><span>The mean of each bin</span></a></li><li><a class="tocitem" href="#A-group&#39;s-mean-next-to-its-rows"><span>A group&#39;s mean next to its rows</span></a></li><li><a class="tocitem" href="#A-running-total-for-each-group"><span>A running total for each group</span></a></li><li><a class="tocitem" href="#The-largest-value-of-each-group,-labelled"><span>The largest value of each group, labelled</span></a></li><li><a class="tocitem" href="#Edges-darker-than-their-fill"><span>Edges darker than their fill</span></a></li><li><a class="tocitem" href="#A-theme"><span>A theme</span></a></li><li class="toplevel"><a class="tocitem" href="#Larger-plots"><span>Larger plots</span></a></li><li><a class="tocitem" href="#Art:-a-Mondrian"><span>Art: a Mondrian</span></a></li><li><a class="tocitem" href="#Chemistry:-the-periodic-table,-ranked-by-melting-point"><span>Chemistry: the periodic table, ranked by melting point</span></a></li><li><a class="tocitem" href="#Astronomy:-successive-pulses-of-a-pulsar"><span>Astronomy: successive pulses of a pulsar</span></a></li><li><a class="tocitem" href="#Dynamics:-two-million-points-of-an-attractor"><span>Dynamics: two million points of an attractor</span></a></li><li><a class="tocitem" href="#Physics:-the-Lorenz-attractor-in-three-dimensions"><span>Physics: the Lorenz attractor in three dimensions</span></a></li><li><a class="tocitem" href="#Electromagnetism:-the-field-of-three-charges"><span>Electromagnetism: the field of three charges</span></a></li><li><a class="tocitem" href="#Meteorology:-a-weather-map-drawn-with-marks"><span>Meteorology: a weather map drawn with marks</span></a></li><li><a class="tocitem" href="#Radio:-the-beam-of-an-antenna-array,-on-a-polar-axis"><span>Radio: the beam of an antenna array, on a polar axis</span></a></li><li><a class="tocitem" href="#Seismology:-how-the-faults-moved-under-a-subduction-zone"><span>Seismology: how the faults moved under a subduction zone</span></a></li><li><a class="tocitem" href="#Particle-physics:-a-Feynman-diagram"><span>Particle physics: a Feynman diagram</span></a></li><li><a class="tocitem" href="#Climate:-a-year-of-temperatures-in-each-city"><span>Climate: a year of temperatures in each city</span></a></li></ul></li><li><a class="tocitem" href="../reference/">Reference</a></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li class="is-active"><a href>Gallery</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Gallery</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/digiefel/Grafico" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-navbar-link" href="https://github.com/digiefel/Grafico/blob/main/docs/src/gallery.md" title="Edit source on GitHub"><span class="docs-icon fa-solid"></span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><p>&lt;!– Written from docs/gallery.jl: edit that file, not this one. –&gt;</p><h1 id="Gallery"><a class="docs-heading-anchor" href="#Gallery">Gallery</a><a id="Gallery-1"></a><a class="docs-heading-anchor-permalink" href="#Gallery" title="Permalink"></a></h1><p>Plots that people make every day, and some awkward ones, each written as one Grafico plot. Every example below runs, and the picture under it is what it draws.</p><p>The examples use five tables, made here from formulas so that the page runs without files. Each table is a vector of named tuples, one for each row; any Tables.jl table works the same way.</p><p><code>trees</code> holds 60 trees of three species at two sites, with the diameter of each trunk in centimetres and the height of the tree in metres:</p><pre><code class="language-julia hljs">using Grafico, CairoMakie
 using Statistics: mean, median, std
 
-noise(i) = sin(12.9898i) * 43758.5453 % 1          # a fixed number between -1 and 1 for each i
+# a fixed number between -1 and 1 for each i
+noise(i) = sin(12.9898i) * 43758.5453 % 1
 
 function tree(i, species, a, b, site)
     diameter = round(10 + 45abs(noise(7i)); digits = 1)
-    return (; species, site, diameter, height = round(a * diameter^b * (1 + 0.08noise(i)); digits = 1))
+    return (;
+        species,
+        site,
+        diameter,
+        height = round(a * diameter^b * (1 + 0.08noise(i)); digits = 1),
+    )
 end
 
-trees = [tree(100s + 10k + j, species, a, b, site)
-         for (s, (species, a, b)) in enumerate(((&quot;oak&quot;, 2.0, 0.55), (&quot;pine&quot;, 1.2, 0.8), (&quot;birch&quot;, 3.0, 0.4)))
-         for (k, site) in enumerate((&quot;north&quot;, &quot;south&quot;)) for j in 1:10]
+trees = [
+    tree(100s + 10k + j, species, a, b, site) for
+    (s, (species, a, b)) in enumerate((
+        (&quot;oak&quot;, 2.0, 0.55),
+        (&quot;pine&quot;, 1.2, 0.8),
+        (&quot;birch&quot;, 3.0, 0.4),
+    )) for (k, site) in enumerate((&quot;north&quot;, &quot;south&quot;)) for j = 1:10
+]
 
 trees[1:3]</code></pre><pre><code class="nohighlight hljs">3-element Vector{@NamedTuple{species::String, site::String, diameter::Float64, height::Float64}}:
  (species = &quot;oak&quot;, site = &quot;north&quot;, diameter = 14.1, height = 9.0)
  (species = &quot;oak&quot;, site = &quot;north&quot;, diameter = 37.3, height = 13.5)
- (species = &quot;oak&quot;, site = &quot;north&quot;, diameter = 54.3, height = 16.6)</code></pre><p><code>weather</code> holds the mean temperature and rainfall of each month in three cities, over four years:</p><pre><code class="language-julia hljs">weather = [(city = city, year = year, month = m,
-            temperature = round(base + swing * sin(2π * (m - 4) / 12) + 1.5noise(m + 13year); digits = 1),
-            rainfall = round(max(0, rain * (1.2 + cos(2π * (m - 1) / 12)) + 7noise(m + 7year)); digits = 1))
-           for (city, base, swing, rain) in ((&quot;Oslo&quot;, 6.0, 9.0, 60.0), (&quot;Rome&quot;, 16.0, 8.0, 50.0), (&quot;Lima&quot;, 19.0, 3.0, 8.0))
-           for year in 2021:2024 for m in 1:12]
+ (species = &quot;oak&quot;, site = &quot;north&quot;, diameter = 54.3, height = 16.6)</code></pre><p><code>weather</code> holds the mean temperature and rainfall of each month in three cities, over four years:</p><pre><code class="language-julia hljs">weather = [
+    (
+        city = city,
+        year = year,
+        month = m,
+        temperature = round(
+            base + swing * sin(2π * (m - 4) / 12) + 1.5noise(m + 13year);
+            digits = 1,
+        ),
+        rainfall = round(
+            max(0, rain * (1.2 + cos(2π * (m - 1) / 12)) + 7noise(m + 7year));
+            digits = 1,
+        ),
+    ) for (city, base, swing, rain) in (
+        (&quot;Oslo&quot;, 6.0, 9.0, 60.0),
+        (&quot;Rome&quot;, 16.0, 8.0, 50.0),
+        (&quot;Lima&quot;, 19.0, 3.0, 8.0),
+    ) for year = 2021:2024 for m = 1:12
+]
 
 weather[1:3]</code></pre><pre><code class="nohighlight hljs">3-element Vector{@NamedTuple{city::String, year::Int64, month::Int64, temperature::Float64, rainfall::Float64}}:
  (city = &quot;Oslo&quot;, year = 2021, month = 1, temperature = -4.4, rainfall = 134.6)
  (city = &quot;Oslo&quot;, year = 2021, month = 2, temperature = -2.6, rainfall = 122.9)
  (city = &quot;Oslo&quot;, year = 2021, month = 3, temperature = 1.4, rainfall = 101.5)</code></pre><p><code>survey</code> holds the answer of each person asked, in two countries:</p><pre><code class="language-julia hljs">answers = (&quot;yes&quot;, &quot;no&quot;, &quot;maybe&quot;)
-survey = [(country = country, answer = answers[1 + floor(Int, 3abs(noise(i + offset))) % 3])
-          for (country, offset) in ((&quot;Norway&quot;, 0), (&quot;Peru&quot;, 500)) for i in 1:120]
+survey = [
+    (
+        country = country,
+        answer = answers[1+floor(Int, 3abs(noise(i+offset)))%3],
+    ) for (country, offset) in ((&quot;Norway&quot;, 0), (&quot;Peru&quot;, 500)) for i = 1:120
+]
 
 survey[1:3]</code></pre><pre><code class="nohighlight hljs">3-element Vector{@NamedTuple{country::String, answer::String}}:
  (country = &quot;Norway&quot;, answer = &quot;maybe&quot;)
  (country = &quot;Norway&quot;, answer = &quot;yes&quot;)
- (country = &quot;Norway&quot;, answer = &quot;no&quot;)</code></pre><h2 id="Points-coloured-by-a-category"><a class="docs-heading-anchor" href="#Points-coloured-by-a-category">Points coloured by a category</a><a id="Points-coloured-by-a-category-1"></a><a class="docs-heading-anchor-permalink" href="#Points-coloured-by-a-category" title="Permalink"></a></h2><pre><code class="language-julia hljs">data(trees) * mapping(:diameter, :height; color = :species) * visual(Scatter)</code></pre><p><img src="../images/gallery-8.png" alt/></p><h2 id="A-value-computed-for-each-row"><a class="docs-heading-anchor" href="#A-value-computed-for-each-row">A value computed for each row</a><a id="A-value-computed-for-each-row-1"></a><a class="docs-heading-anchor-permalink" href="#A-value-computed-for-each-row" title="Permalink"></a></h2><p><code>[:height, :diameter] =&gt; f</code> passes two columns to <code>f</code>, one row at a time, and <code>=&gt; :slenderness</code> names the value. The name is also the axis title.</p><pre><code class="language-julia hljs">data(trees) * mapping(:diameter, [:height, :diameter] =&gt; ((h, d) -&gt; 100h / d) =&gt; :slenderness; color = :species) *
-    visual(Scatter)</code></pre><p><img src="../images/gallery-10.png" alt/></p><h2 id="Facets"><a class="docs-heading-anchor" href="#Facets">Facets</a><a id="Facets-1"></a><a class="docs-heading-anchor-permalink" href="#Facets" title="Permalink"></a></h2><p><code>col</code> places the trees of each site in a column of panels of their own, and <code>row</code> would place them in rows. <code>wrap</code> fills a grid with one panel for each value, row after row.</p><pre><code class="language-julia hljs">data(trees) * mapping(:diameter, :height; color = :species, col = :site) * visual(Scatter)</code></pre><p><img src="../images/gallery-12.png" alt/></p><h2 id="Box-plots-with-the-points-on-top"><a class="docs-heading-anchor" href="#Box-plots-with-the-points-on-top">Box plots with the points on top</a><a id="Box-plots-with-the-points-on-top-1"></a><a class="docs-heading-anchor-permalink" href="#Box-plots-with-the-points-on-top" title="Permalink"></a></h2><pre><code class="language-julia hljs">@plot data(trees) * mapping(:species, :height) begin
+ (country = &quot;Norway&quot;, answer = &quot;no&quot;)</code></pre><h2 id="Points-coloured-by-a-category"><a class="docs-heading-anchor" href="#Points-coloured-by-a-category">Points coloured by a category</a><a id="Points-coloured-by-a-category-1"></a><a class="docs-heading-anchor-permalink" href="#Points-coloured-by-a-category" title="Permalink"></a></h2><pre><code class="language-julia hljs">data(trees) *
+mapping(:diameter, :height; color = binned(:species)) *
+visual(Scatter)</code></pre><p><img src="../images/gallery-8.png" alt/></p><h2 id="A-value-computed-for-each-row"><a class="docs-heading-anchor" href="#A-value-computed-for-each-row">A value computed for each row</a><a id="A-value-computed-for-each-row-1"></a><a class="docs-heading-anchor-permalink" href="#A-value-computed-for-each-row" title="Permalink"></a></h2><p><code>[:height, :diameter] =&gt; f</code> passes two columns to <code>f</code>, one row at a time, and <code>=&gt; :slenderness</code> names the value. The name is also the axis title.</p><pre><code class="language-julia hljs">data(trees) *
+mapping(
+    :diameter,
+    [:height, :diameter] =&gt; ((h, d) -&gt; 100h / d) =&gt; :slenderness;
+    color = binned(:species),
+) *
+visual(Scatter)</code></pre><p><img src="../images/gallery-10.png" alt/></p><h2 id="Facets"><a class="docs-heading-anchor" href="#Facets">Facets</a><a id="Facets-1"></a><a class="docs-heading-anchor-permalink" href="#Facets" title="Permalink"></a></h2><p><code>col</code> places the trees of each site in a column of panels of their own, and <code>row</code> would place them in rows. <code>wrap</code> fills a grid with one panel for each value, row after row.</p><pre><code class="language-julia hljs">data(trees) *
+mapping(:diameter, :height; color = binned(:species), col = :site) *
+visual(Scatter)</code></pre><p><img src="../images/gallery-12.png" alt/></p><h2 id="Box-plots-with-the-points-on-top"><a class="docs-heading-anchor" href="#Box-plots-with-the-points-on-top">Box plots with the points on top</a><a id="Box-plots-with-the-points-on-top-1"></a><a class="docs-heading-anchor-permalink" href="#Box-plots-with-the-points-on-top" title="Permalink"></a></h2><pre><code class="language-julia hljs">@plot data(trees) * mapping(binned(:species), :height) begin
     visual(BoxPlot)
     visual(Scatter; alpha = 0.5)
 end
 
 # Without @plot:
-# data(trees) * mapping(:species, :height) *
-#     (visual(BoxPlot) + visual(Scatter; alpha = 0.5))</code></pre><p><img src="../images/gallery-14.png" alt/></p><h2 id="A-histogram-of-each-group,-as-a-density"><a class="docs-heading-anchor" href="#A-histogram-of-each-group,-as-a-density">A histogram of each group, as a density</a><a id="A-histogram-of-each-group,-as-a-density-1"></a><a class="docs-heading-anchor-permalink" href="#A-histogram-of-each-group,-as-a-density" title="Permalink"></a></h2><p>Makie&#39;s plot types draw the data, with their own settings: here <code>Hist</code> with 12 bins, each scaled so that the area of each histogram is 1.</p><pre><code class="language-julia hljs">data(trees) * mapping(:height; color = :species) * visual(Hist; bins = 12, normalization = :pdf, alpha = 0.6)</code></pre><p><img src="../images/gallery-16.png" alt/></p><h2 id="Bars-coloured-by-their-height"><a class="docs-heading-anchor" href="#Bars-coloured-by-their-height">Bars coloured by their height</a><a id="Bars-coloured-by-their-height-1"></a><a class="docs-heading-anchor-permalink" href="#Bars-coloured-by-their-height" title="Permalink"></a></h2><p><code>Hist</code> counts the trees in each bin and draws a bar for each bin. <code>color = scaled(:y)</code> colours each bar by its height, the number of trees in it.</p><pre><code class="language-julia hljs">data(trees) * mapping(:height; color = scaled(:y)) * visual(Hist; bins = 12)</code></pre><p><img src="../images/gallery-18.png" alt/></p><h2 id="The-mean-of-each-group-as-a-line"><a class="docs-heading-anchor" href="#The-mean-of-each-group-as-a-line">The mean of each group as a line</a><a id="The-mean-of-each-group-as-a-line-1"></a><a class="docs-heading-anchor-permalink" href="#The-mean-of-each-group-as-a-line" title="Permalink"></a></h2><p>The colour makes a group of each species, so <code>mean(:diameter)</code> computes the mean diameter of each species, with <code>mean</code> from Julia&#39;s <code>Statistics</code>. The result is a table with one row for each species, and <code>* visual(VLines)</code> draws it with the mapping of the plot: the mean diameter on x, in the colour of its species. Inside <code>@plot</code>, a call on columns such as <code>mean(:diameter)</code> is short for <code>apply(:diameter =&gt; mean)</code>, which also works outside <code>@plot</code>.</p><pre><code class="language-julia hljs">@plot data(trees) * mapping(:diameter; color = :species) begin
+# data(trees) * mapping(binned(:species), :height) *
+#     (visual(BoxPlot) + visual(Scatter; alpha = 0.5))</code></pre><p><img src="../images/gallery-14.png" alt/></p><h2 id="A-bracket-between-two-boxes"><a class="docs-heading-anchor" href="#A-bracket-between-two-boxes">A bracket between two boxes</a><a id="A-bracket-between-two-boxes-1"></a><a class="docs-heading-anchor-permalink" href="#A-bracket-between-two-boxes" title="Permalink"></a></h2><p>On an axis of categories, the categories sit at 1, 2, 3 and so on in the space of its scale, and <code>scaled(2.5)</code> is the place halfway between the second and the third. The bracket joins the boxes of the oaks and the pines, the second and the third species in alphabetical order, and the text on it says how much taller the pines are, by their medians. Both are shapes: visuals with all their arguments fixed, drawn once as lines of the plot.</p><pre><code class="language-julia hljs">heights(species) = [t.height for t in trees if t.species == species]
+taller = round(median(heights(&quot;pine&quot;)) - median(heights(&quot;oak&quot;)); digits = 1)
+top = maximum(t.height for t in trees) + 1
+
+@plot data(trees) * mapping(binned(:species), :height) begin
+    visual(BoxPlot)
+    visual(
+        Lines,
+        scaled.([2, 2, 3, 3]),
+        [top - 0.8, top, top, top - 0.8];
+        color = :gray30,
+    )
+    visual(
+        Makie.Text,
+        scaled(2.5),
+        top;
+        text = &quot;+$taller m&quot;,
+        align = (:center, :bottom),
+    )
+end</code></pre><p><img src="../images/gallery-16.png" alt/></p><h2 id="A-histogram-of-each-group,-as-a-density"><a class="docs-heading-anchor" href="#A-histogram-of-each-group,-as-a-density">A histogram of each group, as a density</a><a id="A-histogram-of-each-group,-as-a-density-1"></a><a class="docs-heading-anchor-permalink" href="#A-histogram-of-each-group,-as-a-density" title="Permalink"></a></h2><p>Makie&#39;s plot types draw the data, with their own settings: here <code>Hist</code> with 12 bins, each scaled so that the area of each histogram is 1.</p><pre><code class="language-julia hljs">data(trees) *
+mapping(:height; color = binned(:species)) *
+visual(Hist; bins = 12, normalization = :pdf, alpha = 0.6)</code></pre><p><img src="../images/gallery-18.png" alt/></p><h2 id="Bars-coloured-by-their-height"><a class="docs-heading-anchor" href="#Bars-coloured-by-their-height">Bars coloured by their height</a><a id="Bars-coloured-by-their-height-1"></a><a class="docs-heading-anchor-permalink" href="#Bars-coloured-by-their-height" title="Permalink"></a></h2><p><code>Hist</code> counts the trees in each bin and draws a bar for each bin. <code>color = scaled(:y)</code> colours each bar by its height, the number of trees in it.</p><pre><code class="language-julia hljs">data(trees) * mapping(:height; color = scaled(:y)) * visual(Hist; bins = 12)</code></pre><p><img src="../images/gallery-20.png" alt/></p><h2 id="The-mean-of-each-group-as-a-line"><a class="docs-heading-anchor" href="#The-mean-of-each-group-as-a-line">The mean of each group as a line</a><a id="The-mean-of-each-group-as-a-line-1"></a><a class="docs-heading-anchor-permalink" href="#The-mean-of-each-group-as-a-line" title="Permalink"></a></h2><p>The colour makes a group of each species, so <code>apply(:diameter =&gt; mean)</code> computes the mean diameter of each species, with <code>mean</code> from Julia&#39;s <code>Statistics</code>. The result is a table with one row for each species, and <code>* visual(VLines)</code> draws it with the mapping of the plot: the mean diameter on x, in the colour of its species.</p><pre><code class="language-julia hljs">@plot data(trees) * mapping(:diameter; color = binned(:species)) begin
     visual(Density; alpha = 0.4)
-    mean(:diameter) * visual(VLines; linestyle = :dash)
+    apply(:diameter =&gt; mean) * visual(VLines; linestyle = :dash)
 end
 
 # Without @plot:
-# data(trees) * mapping(:diameter; color = :species) *
+# data(trees) * mapping(:diameter; color = binned(:species)) *
 #     (visual(Density; alpha = 0.4) +
-#      apply(:diameter =&gt; mean) * visual(VLines; linestyle = :dash))</code></pre><p><img src="../images/gallery-20.png" alt/></p><h2 id="A-smooth-curve-for-each-group-and-one-for-all-trees"><a class="docs-heading-anchor" href="#A-smooth-curve-for-each-group-and-one-for-all-trees">A smooth curve for each group and one for all trees</a><a id="A-smooth-curve-for-each-group-and-one-for-all-trees-1"></a><a class="docs-heading-anchor-permalink" href="#A-smooth-curve-for-each-group-and-one-for-all-trees" title="Permalink"></a></h2><p><code>mapping(color = nothing)</code> removes the colour, so the second curve takes all trees as one group.</p><pre><code class="language-julia hljs">@plot data(trees) * mapping(:diameter, :height; color = :species) begin
+#      apply(:diameter =&gt; mean) * visual(VLines; linestyle = :dash))</code></pre><p><img src="../images/gallery-22.png" alt/></p><h2 id="A-smooth-curve-for-each-group-and-one-for-all-trees"><a class="docs-heading-anchor" href="#A-smooth-curve-for-each-group-and-one-for-all-trees">A smooth curve for each group and one for all trees</a><a id="A-smooth-curve-for-each-group-and-one-for-all-trees-1"></a><a class="docs-heading-anchor-permalink" href="#A-smooth-curve-for-each-group-and-one-for-all-trees" title="Permalink"></a></h2><p><code>mapping(color = nothing)</code> removes the colour, so the second curve takes all trees as one group.</p><pre><code class="language-julia hljs">@plot data(trees) * mapping(:diameter, :height; color = binned(:species)) begin
     visual(Scatter; alpha = 0.5)
     visual(Smooth)
     mapping(color = nothing) * visual(Smooth; color = :black, linestyle = :dash)
 end
 
 # Without @plot:
-# data(trees) * mapping(:diameter, :height; color = :species) *
-#     (visual(Scatter; alpha = 0.5) +
-#      visual(Smooth) +
-#      mapping(color = nothing) * visual(Smooth; color = :black, linestyle = :dash))</code></pre><p><img src="../images/gallery-22.png" alt/></p><h2 id="The-share-of-each-answer-within-each-country"><a class="docs-heading-anchor" href="#The-share-of-each-answer-within-each-country">The share of each answer within each country</a><a id="The-share-of-each-answer-within-each-country-1"></a><a class="docs-heading-anchor-permalink" href="#The-share-of-each-answer-within-each-country" title="Permalink"></a></h2><p>To get the share of each answer in each country, count the people who gave each answer, then divide each count by the number of people asked in that country.</p><p><code>c = length(:answer) =&gt; :count</code> counts the rows of each group and puts the count in a column named <code>count</code>. The colour splits the rows by country, and <code>group = :answer</code> splits them further by answer, so <code>c</code> has one row for each country and answer:</p><pre><code class="language-julia hljs">share(n) = n ./ sum(n)
+# data(trees) *
+# mapping(:diameter, :height; color = binned(:species)) *
+# (
+#     visual(Scatter; alpha = 0.5) +
+#     visual(Smooth) +
+#     mapping(color = nothing) *
+#     visual(Smooth; color = :black, linestyle = :dash)
+# )</code></pre><p><img src="../images/gallery-24.png" alt/></p><h2 id="The-share-of-each-answer-within-each-country"><a class="docs-heading-anchor" href="#The-share-of-each-answer-within-each-country">The share of each answer within each country</a><a id="The-share-of-each-answer-within-each-country-1"></a><a class="docs-heading-anchor-permalink" href="#The-share-of-each-answer-within-each-country" title="Permalink"></a></h2><p><code>share</code> takes the answers of one country and returns a small table: each answer, and the share of the people asked who gave it. The colour splits the rows by country, so <code>share</code> runs once for each country, and <code>s</code> has one row for each country and answer:</p><pre><code class="language-julia hljs">share(answers) = (;
+    answer = unique(answers),
+    share = [count(==(a), answers) for a in unique(answers)] ./ length(answers),
+)
 
-shares = @plot data(survey) * mapping(:answer; color = :country, dodge = :country, group = :answer) begin
-    c = length(:answer) =&gt; :count
-    s = c * share(:count) =&gt; :share
-    s * mapping(y = :share) * visual(BarPlot)
-end
+shares =
+    @plot data(survey) * mapping(
+        color = binned(:country),
+        dodge = :country,
+    ) begin
+        s = apply(:answer =&gt; share)
+        s * mapping(binned(:answer), :share) * visual(BarPlot)
+    end
 
-# Without @plot:
-# data(survey) * mapping(:answer; color = :country, dodge = :country, group = :answer) *
-#     apply(:answer =&gt; length =&gt; :count) *
-#     apply(:count =&gt; share =&gt; :share) *
-#     mapping(:share) * visual(BarPlot)
-
-results(shares).c</code></pre><pre><code class="nohighlight hljs">Result with 6 rows
- country  answer  count
- ───────  ──────  ─────
- Norway   maybe   45   
- Norway   yes     33   
- Norway   no      42   
- Peru     no      47   
- Peru     maybe   43   
- Peru     yes     30   </code></pre><p><code>s = c * share(:count) =&gt; :share</code> computes on the table <code>c</code>. <code>c</code> keeps the colour but not <code>group</code>, so this time the rows split by country alone, and <code>share</code> divides the three counts of each country by their sum:</p><pre><code class="language-julia hljs">shares</code></pre><p><img src="../images/gallery-26.png" alt/></p><h2 id="Bars-with-their-count-written-on-top"><a class="docs-heading-anchor" href="#Bars-with-their-count-written-on-top">Bars with their count written on top</a><a id="Bars-with-their-count-written-on-top-1"></a><a class="docs-heading-anchor-permalink" href="#Bars-with-their-count-written-on-top" title="Permalink"></a></h2><p>Inside <code>mapping</code>, a call without a dot gets the whole column of each group: <code>length(:answer)</code> counts the rows of each group, and <code>=&gt; :count</code> names the value. The colour makes a group of each answer, and the columns of panels split each answer by country. The text line reads the count by its name.</p><pre><code class="language-julia hljs">@plot data(survey) * mapping(:answer, length(:answer) =&gt; :count; color = :answer, col = :country) begin
+results(shares).s</code></pre><pre><code class="nohighlight hljs">Result with 6 rows
+ country  answer  share 
+ ───────  ──────  ──────
+ Norway   maybe   0.375 
+ Norway   yes     0.275 
+ Norway   no      0.35  
+ Peru     no      0.3917
+ Peru     maybe   0.3583
+ Peru     yes     0.25  </code></pre><p>The bars stand on the binned answers, one next to the other for each country:</p><pre><code class="language-julia hljs">shares</code></pre><p><img src="../images/gallery-28.png" alt/></p><h2 id="Bars-with-their-count-written-on-top"><a class="docs-heading-anchor" href="#Bars-with-their-count-written-on-top">Bars with their count written on top</a><a id="Bars-with-their-count-written-on-top-1"></a><a class="docs-heading-anchor-permalink" href="#Bars-with-their-count-written-on-top" title="Permalink"></a></h2><p>Inside <code>mapping</code>, a call without a dot gets the whole column of each group: <code>length(:answer)</code> counts the rows of each group, and <code>=&gt; :count</code> names the value. The colour makes a group of each answer, and the columns of panels split each answer by country. The text line reads the count by its name.</p><pre><code class="language-julia hljs">@plot data(survey) * mapping(
+    binned(:answer),
+    length(:answer) =&gt; :count;
+    color = binned(:answer),
+    col = :country,
+) begin
     visual(BarPlot)
     mapping(text = :count) * visual(Makie.Text; align = (:center, :bottom))
 end
 
 # Without @plot:
-# data(survey) * mapping(:answer; color = :answer, col = :country) *
-#     apply(:answer =&gt; length =&gt; :count) * mapping(:count) *
-#     (visual(BarPlot) +
-#      mapping(text = :count) * visual(Makie.Text; align = (:center, :bottom)))</code></pre><p><img src="../images/gallery-28.png" alt/></p><h2 id="The-mean-and-spread-of-each-month,-as-points-and-error-bars"><a class="docs-heading-anchor" href="#The-mean-and-spread-of-each-month,-as-points-and-error-bars">The mean and spread of each month, as points and error bars</a><a id="The-mean-and-spread-of-each-month,-as-points-and-error-bars-1"></a><a class="docs-heading-anchor-permalink" href="#The-mean-and-spread-of-each-month,-as-points-and-error-bars" title="Permalink"></a></h2><p><code>spread</code> returns the mean and the standard deviation of a group&#39;s temperatures. The colour makes a group of each city, and <code>group = :month</code> splits each city by month, so <code>spread</code> gets the four temperatures of one city in one month, one for each year.</p><pre><code class="language-julia hljs">spread(t) = (; temperature = mean(t), sd = std(t))
+# data(survey) *
+# mapping(binned(:answer); color = binned(:answer), col = :country) *
+# apply(:answer =&gt; length =&gt; :count) *
+# mapping(:count) *
+# (
+#     visual(BarPlot) +
+#     mapping(text = :count) * visual(Makie.Text; align = (:center, :bottom))
+# )</code></pre><p><img src="../images/gallery-30.png" alt/></p><h2 id="The-mean-and-spread-of-each-month,-as-points-and-error-bars"><a class="docs-heading-anchor" href="#The-mean-and-spread-of-each-month,-as-points-and-error-bars">The mean and spread of each month, as points and error bars</a><a id="The-mean-and-spread-of-each-month,-as-points-and-error-bars-1"></a><a class="docs-heading-anchor-permalink" href="#The-mean-and-spread-of-each-month,-as-points-and-error-bars" title="Permalink"></a></h2><p><code>spread</code> returns the mean and the standard deviation of a group&#39;s temperatures. The colour makes a group of each city, and <code>group = :month</code> splits each city by month, so <code>spread</code> gets the four temperatures of one city in one month, one for each year.</p><pre><code class="language-julia hljs">spread(t) = (; temperature = mean(t), sd = std(t))
 
-@plot data(weather) * mapping(:month, :temperature; color = :city, group = :month) begin
-    s = spread(:temperature)
+@plot data(weather) *
+      mapping(:month, :temperature; color = binned(:city), group = :month) begin
+    s = apply(:temperature =&gt; spread)
     s * visual(Scatter)
     mapping(s.month, s.temperature, s.sd) * visual(Errorbars)
 end
 
 # Without @plot:
-# data(weather) * mapping(:month, :temperature; color = :city, group = :month) *
-#     apply(:temperature =&gt; spread) *
-#     (visual(Scatter) + mapping(:sd) * visual(Errorbars))</code></pre><p><img src="../images/gallery-30.png" alt/></p><h2 id="A-mean-on-a-logarithmic-axis"><a class="docs-heading-anchor" href="#A-mean-on-a-logarithmic-axis">A mean on a logarithmic axis</a><a id="A-mean-on-a-logarithmic-axis-1"></a><a class="docs-heading-anchor-permalink" href="#A-mean-on-a-logarithmic-axis" title="Permalink"></a></h2><p><code>scaled(:y)</code> reads the y of each row as the axis places it, here its logarithm. The mean of the logarithms, placed back on the axis, is the geometric mean of the heights.</p><pre><code class="language-julia hljs">@plot data(trees) * mapping(:species, :height; color = :species) begin
+# data(weather) *
+# mapping(:month, :temperature; color = binned(:city), group = :month) *
+# apply(:temperature =&gt; spread) *
+# (visual(Scatter) + mapping(:sd) * visual(Errorbars))</code></pre><p><img src="../images/gallery-32.png" alt/></p><h2 id="A-mean-on-a-logarithmic-axis"><a class="docs-heading-anchor" href="#A-mean-on-a-logarithmic-axis">A mean on a logarithmic axis</a><a id="A-mean-on-a-logarithmic-axis-1"></a><a class="docs-heading-anchor-permalink" href="#A-mean-on-a-logarithmic-axis" title="Permalink"></a></h2><p><code>scaled(:y)</code> reads the y of each row as the axis places it, here its logarithm. The mean of the logarithms, placed back on the axis, is the geometric mean of the heights.</p><pre><code class="language-julia hljs">@plot data(trees) * mapping(
+    binned(:species),
+    :height;
+    color = binned(:species),
+) begin
     visual(Scatter; alpha = 0.4)
-    g = mean(scaled(:y))
+    g = apply(scaled(:y) =&gt; mean)
     g * visual(Scatter; marker = :hline, markersize = 40)
     coord(y = (; scale = log10))
 end
 
 # Without @plot:
-# data(trees) * mapping(:species, :height; color = :species) *
-#     (visual(Scatter; alpha = 0.4) +
-#      apply(scaled(:y) =&gt; mean) * visual(Scatter; marker = :hline, markersize = 40)) *
-#     coord(y = (; scale = log10))</code></pre><p><img src="../images/gallery-32.png" alt/></p><h2 id="Points-coloured-by-a-value-of-their-group"><a class="docs-heading-anchor" href="#Points-coloured-by-a-value-of-their-group">Points coloured by a value of their group</a><a id="Points-coloured-by-a-value-of-their-group-1"></a><a class="docs-heading-anchor-permalink" href="#Points-coloured-by-a-value-of-their-group" title="Permalink"></a></h2><p><code>m</code> holds the median height of each species, and each tree takes the median of its own species as its colour. <code>&quot;median height&quot;</code> is the title of the colour bar.</p><pre><code class="language-julia hljs">medians = @plot data(trees) * mapping(:diameter, :height; marker = :species) begin
-    m = median(:height)
-    mapping(color = m.height =&gt; &quot;median height&quot;) * visual(Scatter; markersize = 10)
-end
+# data(trees) *
+# mapping(binned(:species), :height; color = binned(:species)) *
+# (
+#     visual(Scatter; alpha = 0.4) +
+#     apply(scaled(:y) =&gt; mean) *
+#     visual(Scatter; marker = :hline, markersize = 40)
+# ) *
+# coord(y = (; scale = log10))</code></pre><p><img src="../images/gallery-34.png" alt/></p><h2 id="Points-coloured-by-a-value-of-their-group"><a class="docs-heading-anchor" href="#Points-coloured-by-a-value-of-their-group">Points coloured by a value of their group</a><a id="Points-coloured-by-a-value-of-their-group-1"></a><a class="docs-heading-anchor-permalink" href="#Points-coloured-by-a-value-of-their-group" title="Permalink"></a></h2><p><code>m</code> holds the median height of each species, and each tree takes the median of its own species as its colour. <code>&quot;median height&quot;</code> is the title of the colour bar.</p><pre><code class="language-julia hljs">medians =
+    @plot data(trees) * mapping(
+        :diameter,
+        :height;
+        marker = binned(:species),
+    ) begin
+        m = apply(:height =&gt; median)
+        mapping(color = m.height =&gt; &quot;median height&quot;) *
+        visual(Scatter; markersize = 10)
+    end
 
 # Without @plot, the medians come from the plot `medians`, through `results`:
 # m = results(medians).m
 # h = Dict(zip(m.species, m.height))
-# data(trees) * mapping(:diameter, :height; marker = :species,
-#     color = :species =&gt; (s -&gt; h[s]) =&gt; &quot;median height&quot;) * visual(Scatter; markersize = 10)</code></pre><p><img src="../images/gallery-34.png" alt/></p><p><code>results(plot)</code> gives the tables that the lines of a plot computed, by name:</p><pre><code class="language-julia hljs">results(medians).m</code></pre><pre><code class="nohighlight hljs">Result with 3 rows
+# data(trees) *
+# mapping(
+#     :diameter,
+#     :height;
+#     marker = binned(:species),
+#     color = binned(:species) =&gt; (s -&gt; h[s]) =&gt; &quot;median height&quot;,
+# ) *
+# visual(Scatter; markersize = 10)</code></pre><p><img src="../images/gallery-36.png" alt/></p><p><code>results(plot)</code> gives the tables that the lines of a plot computed, by name:</p><pre><code class="language-julia hljs">results(medians).m</code></pre><pre><code class="nohighlight hljs">Result with 3 rows
  species  height
  ───────  ──────
  oak      14.25 
  pine     18.65 
- birch    12.7  </code></pre><h2 id="The-mean-of-each-bin"><a class="docs-heading-anchor" href="#The-mean-of-each-bin">The mean of each bin</a><a id="The-mean-of-each-bin-1"></a><a class="docs-heading-anchor-permalink" href="#The-mean-of-each-bin" title="Permalink"></a></h2><p><code>bin</code> turns a diameter into the middle of its bin of 10 cm, so 23 becomes 25. With a dot, <code>bin.(:diameter)</code> runs once for each row, as Julia&#39;s broadcasting does. <code>group = bin.(:diameter)</code> splits the trees of each species by bin, and <code>mean(:height)</code>, without a dot, gives the mean height of each species in each bin. The diameter of each mean is the value <code>bin</code> gave, the middle of the bin. The line joins the means in the order of the rows, so the trees are sorted by diameter first.</p><pre><code class="language-julia hljs">bin(d) = 10 * floor(d / 10) + 5
+ birch    12.7  </code></pre><h2 id="The-mean-of-each-bin"><a class="docs-heading-anchor" href="#The-mean-of-each-bin">The mean of each bin</a><a id="The-mean-of-each-bin-1"></a><a class="docs-heading-anchor-permalink" href="#The-mean-of-each-bin" title="Permalink"></a></h2><p><code>binned(:diameter, 0:10:60)</code> puts each diameter into its bin of 10 cm, from 0 to 60 cm, and a bin of numbers sits at its middle on the axis, next to the trees it holds. The binned diameter splits the trees of each species into groups, so <code>height_spread</code> gets the heights of one species in one bin, and returns their mean and their standard deviation: a point and an error bar for each bin.</p><pre><code class="language-julia hljs">height_spread(h) = (; height = mean(h), sd = std(h))
 
-@plot data(sort(trees; by = tree -&gt; tree.diameter)) * mapping(:diameter, :height; color = :species) begin
-    visual(Scatter; alpha = 0.4)
-    mapping(bin.(:diameter), mean(:height); group = bin.(:diameter)) * visual(ScatterLines)
+@plot data(trees) * mapping(:diameter, :height; color = binned(:species)) begin
+    visual(Scatter; alpha = 0.3)
+    s = mapping(binned(:diameter, 0:10:60), :height) *
+        apply(:height =&gt; height_spread)
+    s * visual(Scatter; markersize = 12)
+    mapping(s.diameter, s.height, s.sd) * visual(Errorbars)
 end
 
 # Without @plot:
-# data(sort(trees; by = tree -&gt; tree.diameter)) * mapping(:diameter, :height; color = :species) *
-#     (visual(Scatter; alpha = 0.4) +
-#      mapping(group = :diameter =&gt; bin) * apply(:height =&gt; mean) * visual(ScatterLines))</code></pre><p><img src="../images/gallery-38.png" alt/></p><h2 id="A-group&#39;s-mean-next-to-its-rows"><a class="docs-heading-anchor" href="#A-group&#39;s-mean-next-to-its-rows">A group&#39;s mean next to its rows</a><a id="A-group&#39;s-mean-next-to-its-rows-1"></a><a class="docs-heading-anchor-permalink" href="#A-group&#39;s-mean-next-to-its-rows" title="Permalink"></a></h2><p>Here x is the diameter of each tree, which varies within a species, so the mean height of each species repeats on each of its rows, and the line runs across the whole species at that height.</p><pre><code class="language-julia hljs">@plot data(trees) * mapping(:diameter, :height; color = :species) begin
+# data(trees) *
+# mapping(color = binned(:species)) *
+# (
+#     mapping(:diameter, :height) * visual(Scatter; alpha = 0.3) +
+#     mapping(binned(:diameter, 0:10:60), :height) *
+#     apply(:height =&gt; height_spread) *
+#     (visual(Scatter; markersize = 12) + mapping(:sd) * visual(Errorbars))
+# )</code></pre><p><img src="../images/gallery-40.png" alt/></p><h2 id="A-group&#39;s-mean-next-to-its-rows"><a class="docs-heading-anchor" href="#A-group&#39;s-mean-next-to-its-rows">A group&#39;s mean next to its rows</a><a id="A-group&#39;s-mean-next-to-its-rows-1"></a><a class="docs-heading-anchor-permalink" href="#A-group&#39;s-mean-next-to-its-rows" title="Permalink"></a></h2><p>Here x is the diameter of each tree, which varies within a species, so the mean height of each species repeats on each of its rows, and the line runs across the whole species at that height.</p><pre><code class="language-julia hljs">@plot data(trees) * mapping(:diameter, :height; color = binned(:species)) begin
     visual(Scatter; alpha = 0.5)
     mapping(y = mean(:height)) * visual(Lines)
 end
 
 # Without @plot:
-# data(trees) * mapping(:diameter, :height; color = :species) *
-#     (visual(Scatter; alpha = 0.5) + apply(:height =&gt; mean; rows = true) * visual(Lines))</code></pre><p><img src="../images/gallery-40.png" alt/></p><h2 id="A-running-total-for-each-group"><a class="docs-heading-anchor" href="#A-running-total-for-each-group">A running total for each group</a><a id="A-running-total-for-each-group-1"></a><a class="docs-heading-anchor-permalink" href="#A-running-total-for-each-group" title="Permalink"></a></h2><p><code>cumsum</code> gets the rainfall of one city, month by month, and returns the rainfall since January for each month. Because it returns one value for each row, <code>r</code> keeps every row, with its month.</p><pre><code class="language-julia hljs">@plot data(filter(row -&gt; row.year == 2024, weather)) * mapping(:month, :rainfall; color = :city) begin
-    r = cumsum(:rainfall)
+# data(trees) *
+# mapping(:diameter, :height; color = binned(:species)) *
+# (
+#     visual(Scatter; alpha = 0.5) +
+#     apply(:height =&gt; mean; rows = true) * visual(Lines)
+# )</code></pre><p><img src="../images/gallery-42.png" alt/></p><h2 id="A-running-total-for-each-group"><a class="docs-heading-anchor" href="#A-running-total-for-each-group">A running total for each group</a><a id="A-running-total-for-each-group-1"></a><a class="docs-heading-anchor-permalink" href="#A-running-total-for-each-group" title="Permalink"></a></h2><p><code>cumsum</code> gets the rainfall of one city, month by month, and returns the rainfall since January for each month. Because it returns one value for each row, <code>r</code> keeps every row, with its month.</p><pre><code class="language-julia hljs">@plot data(filter(row -&gt; row.year == 2024, weather)) *
+      mapping(:month, :rainfall; color = binned(:city)) begin
+    r = apply(:rainfall =&gt; cumsum)
     r * visual(ScatterLines)
 end
 
 # Without @plot:
-# data(filter(row -&gt; row.year == 2024, weather)) * mapping(:month, :rainfall; color = :city) *
-#     apply(:rainfall =&gt; cumsum) * visual(ScatterLines)</code></pre><p><img src="../images/gallery-42.png" alt/></p><h2 id="The-largest-value-of-each-group,-labelled"><a class="docs-heading-anchor" href="#The-largest-value-of-each-group,-labelled">The largest value of each group, labelled</a><a id="The-largest-value-of-each-group,-labelled-1"></a><a class="docs-heading-anchor-permalink" href="#The-largest-value-of-each-group,-labelled" title="Permalink"></a></h2><p><code>apply(hottest)</code> gives <code>hottest</code> all the rows of one city, as a vector of named tuples like the table given to <code>data</code>. <code>argmax</code> returns the row with the highest temperature, so <code>p</code> holds one row for each city. <code>p * visual(Scatter)</code> draws that row at its month and temperature, and the text line writes the city&#39;s name next to it.</p><pre><code class="language-julia hljs">hottest(rows) = argmax(row -&gt; row.temperature, rows)
+# data(filter(row -&gt; row.year == 2024, weather)) *
+# mapping(:month, :rainfall; color = binned(:city)) *
+# apply(:rainfall =&gt; cumsum) *
+# visual(ScatterLines)</code></pre><p><img src="../images/gallery-44.png" alt/></p><h2 id="The-largest-value-of-each-group,-labelled"><a class="docs-heading-anchor" href="#The-largest-value-of-each-group,-labelled">The largest value of each group, labelled</a><a id="The-largest-value-of-each-group,-labelled-1"></a><a class="docs-heading-anchor-permalink" href="#The-largest-value-of-each-group,-labelled" title="Permalink"></a></h2><p><code>apply(hottest)</code> gives <code>hottest</code> all the rows of one city, as a vector of named tuples like the table given to <code>data</code>. <code>argmax</code> returns the row with the highest temperature, so <code>p</code> holds one row for each city. <code>p * visual(Scatter)</code> draws that row at its month and temperature, and the text line writes the city&#39;s name next to it.</p><pre><code class="language-julia hljs">hottest(rows) = argmax(row -&gt; row.temperature, rows)
 
 oslo_rome = filter(row -&gt; row.year == 2024 &amp;&amp; row.city != &quot;Lima&quot;, weather)
 
-@plot data(oslo_rome) * mapping(:month, :temperature; color = :city) begin
+@plot data(oslo_rome) * mapping(
+    :month,
+    :temperature;
+    color = binned(:city),
+) begin
     visual(Lines)
     p = apply(hottest)
     p * visual(Scatter)
@@ -161,106 +274,264 @@ oslo_rome = filter(row -&gt; row.year == 2024 &amp;&amp; row.city != &quot;Lima&
 end
 
 # Without @plot:
-# data(oslo_rome) * mapping(:month, :temperature; color = :city) *
-#     (visual(Lines) +
-#      apply(hottest) * (visual(Scatter) + mapping(text = :city) * visual(Makie.Text; align = (:left, :bottom))))</code></pre><p><img src="../images/gallery-44.png" alt/></p><h2 id="Edges-darker-than-their-fill"><a class="docs-heading-anchor" href="#Edges-darker-than-their-fill">Edges darker than their fill</a><a id="Edges-darker-than-their-fill-1"></a><a class="docs-heading-anchor-permalink" href="#Edges-darker-than-their-fill" title="Permalink"></a></h2><p><code>pixels(:color)</code> reads the colour of each point as it is drawn, after the colour scale has turned the species into a colour, and <code>darker</code> makes the edge from it.</p><pre><code class="language-julia hljs">darker(c) = RGBAf(0.6c.r, 0.6c.g, 0.6c.b, c.alpha)
+# data(oslo_rome) *
+# mapping(:month, :temperature; color = binned(:city)) *
+# (
+#     visual(Lines) +
+#     apply(hottest) * (
+#         visual(Scatter) +
+#         mapping(text = :city) * visual(Makie.Text; align = (:left, :bottom))
+#     )
+# )</code></pre><p><img src="../images/gallery-46.png" alt/></p><h2 id="Edges-darker-than-their-fill"><a class="docs-heading-anchor" href="#Edges-darker-than-their-fill">Edges darker than their fill</a><a id="Edges-darker-than-their-fill-1"></a><a class="docs-heading-anchor-permalink" href="#Edges-darker-than-their-fill" title="Permalink"></a></h2><p><code>pixels(:color)</code> reads the colour of each point as it is drawn, after the colour scale has turned the species into a colour, and <code>darker</code> makes the edge from it.</p><pre><code class="language-julia hljs">darker(c) = RGBAf(0.6c.r, 0.6c.g, 0.6c.b, c.alpha)
 
-data(trees) * mapping(:diameter, :height; color = :species, strokecolor = pixels(:color =&gt; darker)) *
-    visual(Scatter; markersize = 12, strokewidth = 2)</code></pre><p><img src="../images/gallery-46.png" alt/></p><h2 id="A-theme"><a class="docs-heading-anchor" href="#A-theme">A theme</a><a id="A-theme-1"></a><a class="docs-heading-anchor-permalink" href="#A-theme" title="Permalink"></a></h2><p>Multiplying a plot by a Makie <code>Theme</code> sets its appearance.</p><pre><code class="language-julia hljs">data(trees) * mapping(:diameter, :height; color = :species) * visual(Scatter) *
-    Theme(fontsize = 18, Axis = (; xgridvisible = false, ygridvisible = false))</code></pre><p><img src="../images/gallery-48.png" alt/></p><h1 id="Larger-plots"><a class="docs-heading-anchor" href="#Larger-plots">Larger plots</a><a id="Larger-plots-1"></a><a class="docs-heading-anchor-permalink" href="#Larger-plots" title="Permalink"></a></h1><p>The plots below bring their own data and combine several of the pieces above. Several hide the axes, which suits a picture more than a measurement. <code>blank</code> is the part of a Makie theme that does it, kept here to reuse:</p><pre><code class="language-julia hljs">blank = (; xgridvisible = false, ygridvisible = false, xticksvisible = false, yticksvisible = false,
-    xticklabelsvisible = false, yticklabelsvisible = false, xlabelvisible = false, ylabelvisible = false,
-    leftspinevisible = false, rightspinevisible = false, topspinevisible = false, bottomspinevisible = false)</code></pre><h2 id="Art:-a-Mondrian"><a class="docs-heading-anchor" href="#Art:-a-Mondrian">Art: a Mondrian</a><a id="Art:-a-Mondrian-1"></a><a class="docs-heading-anchor-permalink" href="#Art:-a-Mondrian" title="Permalink"></a></h2><p>A port of <a href="https://plotnine.org/gallery/mondrian.html">plotnine&#39;s Mondrian</a>. <code>split_canvas</code> cuts a rectangle in two across its longer side, at a place between 30 % and 70 %, and cuts each half again until the pieces are small. Each piece is a <code>Rect2f</code>, a rectangle in data units, and <code>Poly</code> draws a column of them. <code>paint</code> gives most pieces white and some a primary colour, written as the colour itself; <code>verbatim</code> tells the colour scale to use the values as they are.</p><pre><code class="language-julia hljs">function split_canvas(piece, depth, i = 1)
+data(trees) *
+mapping(
+    :diameter,
+    :height;
+    color = binned(:species),
+    strokecolor = pixels(:color =&gt; darker),
+) *
+visual(Scatter; markersize = 12, strokewidth = 2)</code></pre><p><img src="../images/gallery-48.png" alt/></p><h2 id="A-theme"><a class="docs-heading-anchor" href="#A-theme">A theme</a><a id="A-theme-1"></a><a class="docs-heading-anchor-permalink" href="#A-theme" title="Permalink"></a></h2><p>Multiplying a plot by a Makie <code>Theme</code> sets its appearance.</p><pre><code class="language-julia hljs">data(trees) *
+mapping(:diameter, :height; color = binned(:species)) *
+visual(Scatter) *
+Theme(fontsize = 18, Axis = (; xgridvisible = false, ygridvisible = false))</code></pre><p><img src="../images/gallery-50.png" alt/></p><h1 id="Larger-plots"><a class="docs-heading-anchor" href="#Larger-plots">Larger plots</a><a id="Larger-plots-1"></a><a class="docs-heading-anchor-permalink" href="#Larger-plots" title="Permalink"></a></h1><p>The plots below bring their own data and combine several of the pieces above. Several hide the axes, which suits a picture more than a measurement. <code>blank</code> is the part of a Makie theme that does it, kept here to reuse:</p><pre><code class="language-julia hljs">blank = (;
+    xgridvisible = false,
+    ygridvisible = false,
+    xticksvisible = false,
+    yticksvisible = false,
+    xticklabelsvisible = false,
+    yticklabelsvisible = false,
+    xlabelvisible = false,
+    ylabelvisible = false,
+    leftspinevisible = false,
+    rightspinevisible = false,
+    topspinevisible = false,
+    bottomspinevisible = false,
+)</code></pre><h2 id="Art:-a-Mondrian"><a class="docs-heading-anchor" href="#Art:-a-Mondrian">Art: a Mondrian</a><a id="Art:-a-Mondrian-1"></a><a class="docs-heading-anchor-permalink" href="#Art:-a-Mondrian" title="Permalink"></a></h2><p>A port of <a href="https://plotnine.org/gallery/mondrian.html">plotnine&#39;s Mondrian</a>. <code>split_canvas</code> cuts a rectangle in two across its longer side, at a place between 30 % and 70 %, and cuts each half again until the pieces are small. Each piece is a <code>Rect2f</code>, a rectangle in data units, and <code>Poly</code> draws a column of them. <code>paint</code> gives most pieces white and some a primary colour, written as the colour itself; <code>verbatim</code> tells the colour scale to use the values as they are.</p><pre><code class="language-julia hljs">function split_canvas(piece, depth, i = 1)
     w, h = piece.widths
     (depth == 0 || max(w, h) &lt; 0.15 || abs(noise(53i)) &lt; 0.1) &amp;&amp; return [piece]
     t = 0.3 + 0.4abs(noise(37i))
-    a, b = w &gt; h ?
-        (Rect2f(piece.origin, (t * w, h)), Rect2f(piece.origin + Vec2f(t * w, 0), ((1 - t) * w, h))) :
-        (Rect2f(piece.origin, (w, t * h)), Rect2f(piece.origin + Vec2f(0, t * h), (w, (1 - t) * h)))
-    return vcat(split_canvas(a, depth - 1, 2i), split_canvas(b, depth - 1, 2i + 1))
+    a, b =
+        w &gt; h ?
+        (
+            Rect2f(piece.origin, (t * w, h)),
+            Rect2f(piece.origin + Vec2f(t * w, 0), ((1 - t) * w, h)),
+        ) :
+        (
+            Rect2f(piece.origin, (w, t * h)),
+            Rect2f(piece.origin + Vec2f(0, t * h), (w, (1 - t) * h)),
+        )
+    return vcat(
+        split_canvas(a, depth - 1, 2i),
+        split_canvas(b, depth - 1, 2i + 1),
+    )
 end
 
-paint(i) = abs(noise(11i)) &lt; 0.62 ? &quot;white&quot; : (&quot;#d40920&quot;, &quot;#1356a2&quot;, &quot;#f7d842&quot;, &quot;#111111&quot;)[1 + i % 4]
+paint(i) =
+    abs(noise(11i)) &lt; 0.62 ? &quot;white&quot; :
+    (&quot;#d40920&quot;, &quot;#1356a2&quot;, &quot;#f7d842&quot;, &quot;#111111&quot;)[1+i%4]
 
-canvas = [(piece = piece, paint = paint(i)) for (i, piece) in enumerate(split_canvas(Rect2f(0, 0, 1, 1), 7))]
+canvas = [
+    (piece = piece, paint = paint(i)) for
+    (i, piece) in enumerate(split_canvas(Rect2f(0, 0, 1, 1), 7))
+]
 
 @plot data(canvas) * mapping(:piece; color = :paint =&gt; verbatim) begin
     visual(Poly; strokecolor = :black, strokewidth = 12)
     Theme(size = (800, 800), Axis = blank)
-end</code></pre><p><img src="../images/gallery-52.png" alt/></p><h2 id="Chemistry:-the-periodic-table,-ranked-by-melting-point"><a class="docs-heading-anchor" href="#Chemistry:-the-periodic-table,-ranked-by-melting-point">Chemistry: the periodic table, ranked by melting point</a><a id="Chemistry:-the-periodic-table,-ranked-by-melting-point-1"></a><a class="docs-heading-anchor-permalink" href="#Chemistry:-the-periodic-table,-ranked-by-melting-point" title="Permalink"></a></h2><p><a href="https://github.com/JuliaPhysics/PeriodicTable.jl">PeriodicTable.jl</a> holds the elements. This plot draws on a dark background: <code>night</code> is its colour, and <code>dark</code> gives a Makie theme that uses it, with other settings added. The palette gives each family of elements a light colour, from the warm alkali metals to the violet noble gases, and <code>sorter(families)</code> keeps the legend in that order.</p><p><code>chart</code> draws three lines from one table of rows: a rectangle for each element, its symbol, and its melting point. In <code>cells</code>, each element sits at its place in the table, with row 1 at the top, so its row counts down; the symbol sits a little above the centre and the melting point below it. In <code>ranked</code>, the elements are ranked from the highest melting point to the lowest, in three columns of 40, and each rectangle becomes a bar as long as the melting point. Some melting points are unknown; those elements come last, with no bar.</p><pre><code class="language-julia hljs">using PeriodicTable
+end</code></pre><p><img src="../images/gallery-54.png" alt/></p><h2 id="Chemistry:-the-periodic-table,-ranked-by-melting-point"><a class="docs-heading-anchor" href="#Chemistry:-the-periodic-table,-ranked-by-melting-point">Chemistry: the periodic table, ranked by melting point</a><a id="Chemistry:-the-periodic-table,-ranked-by-melting-point-1"></a><a class="docs-heading-anchor-permalink" href="#Chemistry:-the-periodic-table,-ranked-by-melting-point" title="Permalink"></a></h2><p><a href="https://github.com/JuliaPhysics/PeriodicTable.jl">PeriodicTable.jl</a> holds the elements. This plot draws on a dark background: <code>night</code> is its colour, and <code>dark</code> gives a Makie theme that uses it, with other settings added. The palette gives each family of elements a light colour, from the warm alkali metals to the violet noble gases, and <code>sorter(families)</code> keeps the legend in that order.</p><p><code>chart</code> draws three lines from one table of rows: a rectangle for each element, its symbol, and its melting point. In <code>cells</code>, each element sits at its place in the table, with row 1 at the top, so its row counts down; the symbol sits a little above the centre and the melting point below it. In <code>ranked</code>, the elements are ranked from the highest melting point to the lowest, in three columns of 40, and each rectangle becomes a bar as long as the melting point. Some melting points are unknown; those elements come last, with no bar.</p><pre><code class="language-julia hljs">using PeriodicTable
 
 night = colorant&quot;#0b0f19&quot;
-dark(; settings...) = merge(Theme(; settings...), Theme(backgroundcolor = night, textcolor = colorant&quot;#cbd5e1&quot;,
-    Axis = (; blank..., backgroundcolor = night), Legend = (; backgroundcolor = night, framevisible = false)))
+dark(; settings...) = merge(
+    Theme(; settings...),
+    Theme(
+        backgroundcolor = night,
+        textcolor = colorant&quot;#cbd5e1&quot;,
+        Axis = (; blank..., backgroundcolor = night),
+        Legend = (; backgroundcolor = night, framevisible = false),
+    ),
+)
 
-family(category) = replace(category, r&quot;^unknown, (but )?(probably|predicted to be) (an? )?&quot; =&gt; &quot;&quot;)
-families = [&quot;alkali metal&quot;, &quot;alkaline earth metal&quot;, &quot;transition metal&quot;, &quot;post-transition metal&quot;, &quot;lanthanide&quot;,
-            &quot;actinide&quot;, &quot;metalloid&quot;, &quot;polyatomic nonmetal&quot;, &quot;diatomic nonmetal&quot;, &quot;noble gas&quot;]
-palette = [&quot;#ff6b6b&quot;, &quot;#ffa94d&quot;, &quot;#4dabf7&quot;, &quot;#63e6be&quot;, &quot;#f783ac&quot;, &quot;#b197fc&quot;, &quot;#a9e34b&quot;, &quot;#ffd43b&quot;, &quot;#ffec99&quot;, &quot;#e599f7&quot;]
+family(category) = replace(
+    category,
+    r&quot;^unknown, (but )?(probably|predicted to be) (an? )?&quot; =&gt; &quot;&quot;,
+)
+families = [
+    &quot;alkali metal&quot;,
+    &quot;alkaline earth metal&quot;,
+    &quot;transition metal&quot;,
+    &quot;post-transition metal&quot;,
+    &quot;lanthanide&quot;,
+    &quot;actinide&quot;,
+    &quot;metalloid&quot;,
+    &quot;polyatomic nonmetal&quot;,
+    &quot;diatomic nonmetal&quot;,
+    &quot;noble gas&quot;,
+]
+palette = [
+    &quot;#ff6b6b&quot;,
+    &quot;#ffa94d&quot;,
+    &quot;#4dabf7&quot;,
+    &quot;#63e6be&quot;,
+    &quot;#f783ac&quot;,
+    &quot;#b197fc&quot;,
+    &quot;#a9e34b&quot;,
+    &quot;#ffd43b&quot;,
+    &quot;#ffec99&quot;,
+    &quot;#e599f7&quot;,
+]
 
-elements118 = [elements[n] for n in 1:118]
+elements118 = [elements[n] for n = 1:118]
 known(e) = !isnan(e.melt.val)
 melt(e) = known(e) ? round(Int, e.melt.val) : 0
 kelvin(e) = known(e) ? &quot;$(melt(e)) K&quot; : &quot;unknown&quot;
-rank = Dict(e.number =&gt; i for (i, e) in enumerate(sort(elements118; by = melt, rev = true)))
+rank = Dict(
+    e.number =&gt; i for
+    (i, e) in enumerate(sort(elements118; by = melt, rev = true))
+)
 longest = maximum(melt, elements118)
 
 cells = map(elements118) do e
-    (symbol = e.symbol, kelvin = kelvin(e), family = family(e.category),
-     piece = Rect2f(e.xpos - 0.46, -e.ypos - 0.46, 0.92, 0.92),
-     x = e.xpos, y = -e.ypos + 0.1, vx = e.xpos, vy = -e.ypos - 0.28)
+    (
+        symbol = e.symbol,
+        kelvin = kelvin(e),
+        family = family(e.category),
+        piece = Rect2f(e.xpos - 0.46, -e.ypos - 0.46, 0.92, 0.92),
+        x = e.xpos,
+        y = -e.ypos + 0.1,
+        vx = e.xpos,
+        vy = -e.ypos - 0.28,
+    )
 end
 
 ranked = map(elements118) do e
     column, row = divrem(rank[e.number] - 1, 40)
     left, length = 1.2 + 6column, 3.9 * melt(e) / longest
-    (symbol = e.symbol, kelvin = kelvin(e), family = family(e.category),
-     piece = Rect2f(left, -row - 0.36, length, 0.72),
-     x = left - 0.15, y = -row, vx = left + length + 0.12, vy = -row)
+    (
+        symbol = e.symbol,
+        kelvin = kelvin(e),
+        family = family(e.category),
+        piece = Rect2f(left, -row - 0.36, length, 0.72),
+        x = left - 0.15,
+        y = -row,
+        vx = left + length + 0.12,
+        vy = -row,
+    )
 end
 
-chart(rows; symbol, value) = data(rows) * mapping(color = :family =&gt; sorter(families) =&gt; &quot;&quot;) * (
-    mapping(:piece) * visual(Poly) +
-    mapping(:x, :y; text = :symbol, color = nothing) * visual(Makie.Text; font = :bold, rotation = 0, symbol...) +
-    mapping(:vx, :vy; text = :kelvin, color = nothing) * visual(Makie.Text; fontsize = 7, rotation = 0, value...)) *
-    scales(color = (; palette)) * legend(position = :bottom) *
+chart(rows; symbol, value) =
+    data(rows) *
+    mapping(color = :family =&gt; sorter(families) =&gt; &quot;&quot;) *
+    (
+        mapping(:piece) * visual(Poly) +
+        mapping(:x, :y; text = :symbol, color = nothing) *
+        visual(Makie.Text; font = :bold, rotation = 0, symbol...) +
+        mapping(:vx, :vy; text = :kelvin, color = nothing) *
+        visual(Makie.Text; fontsize = 7, rotation = 0, value...)
+    ) *
+    scales(color = (; palette)) *
+    legend(position = :bottom) *
     dark(size = (1000, 640), Legend = (; nbanks = 2, patchsize = (14, 14)))
 
-table = chart(cells; symbol = (align = (:center, :center), color = night, fontsize = 18),
-                     value = (align = (:center, :center), color = RGBAf(0.04, 0.06, 0.1, 0.75)))</code></pre><p><img src="../images/gallery-54.png" alt/></p><p><code>to(fig =&gt; bars)</code> turns the figure of the table into the ranked bars: each cell flies to its place in the ranking and stretches into its bar, while its symbol and melting point follow it and change colour. <code>to(fig =&gt; table)</code> brings them back, so the animation loops. Tungsten melts highest, at 3695 K, and helium lowest. The text sets <code>rotation = 0</code> in both charts, because a morph moves between two plots only when they set the same attributes.</p><pre><code class="language-julia hljs">bars = chart(ranked; symbol = (align = (:right, :center), color = colorant&quot;#e2e8f0&quot;, fontsize = 9),
-                     value = (align = (:left, :center), color = RGBAf(0.58, 0.64, 0.72, 1)))
+table = chart(
+    cells;
+    symbol = (align = (:center, :center), color = night, fontsize = 18),
+    value = (align = (:center, :center), color = RGBAf(0.04, 0.06, 0.1, 0.75)),
+)</code></pre><p><img src="../images/gallery-56.png" alt/></p><p><code>to(fig =&gt; bars)</code> turns the figure of the table into the ranked bars: each cell flies to its place in the ranking and stretches into its bar, while its symbol and melting point follow it and change colour. <code>to(fig =&gt; table)</code> brings them back, so the animation loops. Tungsten melts highest, at 3695 K, and helium lowest. The text sets <code>rotation = 0</code> in both charts, because a morph moves between two plots only when they set the same attributes.</p><pre><code class="language-julia hljs">bars = chart(
+    ranked;
+    symbol = (
+        align = (:right, :center),
+        color = colorant&quot;#e2e8f0&quot;,
+        fontsize = 9,
+    ),
+    value = (align = (:left, :center), color = RGBAf(0.58, 0.64, 0.72, 1)),
+)
 
 fig = figure(table)
-playback = Grafico.plan(sequence(hold(2), to(fig =&gt; bars; duration = 3), hold(3.5), to(fig =&gt; table; duration = 3), hold(0.5)))</code></pre><p><img src="../images/periodic.gif" alt="The cells of the periodic table fly into three ranked columns of melting points"/></p><h2 id="Astronomy:-successive-pulses-of-a-pulsar"><a class="docs-heading-anchor" href="#Astronomy:-successive-pulses-of-a-pulsar">Astronomy: successive pulses of a pulsar</a><a id="Astronomy:-successive-pulses-of-a-pulsar-1"></a><a class="docs-heading-anchor-permalink" href="#Astronomy:-successive-pulses-of-a-pulsar" title="Permalink"></a></h2><p>A pulsar is a spinning neutron star whose beam of radio waves sweeps past the Earth once per turn, so a radio telescope receives a short pulse at each turn. Each pulse looks different: within a fixed window, a few narrow <em>subpulses</em> appear, and in some pulsars, such as the first one found, CP 1919, they drift a little earlier in each pulse. The cover of Joy Division&#39;s album Unknown Pleasures shows 80 such pulses of CP 1919, stacked from top to bottom.</p><p><code>pulse(n)</code> simulates the <code>n</code>th pulse: a broad window, three subpulses that drift by a fixed step from one pulse to the next, and a jagged noise. <code>trace</code> draws one pulse as a mark of two parts: a polygon in the colour of the background, whose top edge is the pulse lifted to the pulse&#39;s row, and a line along that edge. <code>visual(f)</code> draws the rows in order, from the back to the front, so each polygon hides the pulses behind it. <code>tint</code> moves the colour of the line from a cold to a warm white down the stack.</p><pre><code class="language-julia hljs">offsets = range(-4, 4; length = 300)
+playback = Grafico.plan(
+    sequence(
+        hold(2),
+        to(fig =&gt; bars; duration = 3),
+        hold(3.5),
+        to(fig =&gt; table; duration = 3),
+        hold(0.5),
+    ),
+)</code></pre><p><img src="../images/periodic.gif" alt="The cells of the periodic table fly into three ranked columns of melting points"/></p><h2 id="Astronomy:-successive-pulses-of-a-pulsar"><a class="docs-heading-anchor" href="#Astronomy:-successive-pulses-of-a-pulsar">Astronomy: successive pulses of a pulsar</a><a id="Astronomy:-successive-pulses-of-a-pulsar-1"></a><a class="docs-heading-anchor-permalink" href="#Astronomy:-successive-pulses-of-a-pulsar" title="Permalink"></a></h2><p>A pulsar is a spinning neutron star whose beam of radio waves sweeps past the Earth once per turn, so a radio telescope receives a short pulse at each turn. Each pulse looks different: within a fixed window, a few narrow <em>subpulses</em> appear, and in some pulsars, such as the first one found, CP 1919, they drift a little earlier in each pulse. The cover of Joy Division&#39;s album Unknown Pleasures shows 80 such pulses of CP 1919, stacked from top to bottom.</p><p><code>pulse(n)</code> simulates the <code>n</code>th pulse: a broad window, four subpulses that drift by a fixed step from one pulse to the next, and a soft texture. <code>smooth</code> averages each value with its eight neighbours, so the texture has no sharp spikes. <code>samples</code> is the table, with one row for each of the 300 times of each of the 80 pulses.</p><pre><code class="language-julia hljs">times = range(-4, 4; length = 300)
+
+function smooth(v; k = 4)
+    window(i) = max(1, i - k):min(length(v), i + k)
+    return [sum(v[window(i)]) / length(window(i)) for i in eachindex(v)]
+end
 
 function pulse(n)
-    window = exp.(-(offsets ./ 1.5) .^ 4)
+    window = exp.(-(times ./ 1.5) .^ 4)
     drift = 0.06n
-    subpulses = sum(h * exp.(-((offsets .- (mod(c - drift + 2, 4) - 2 + 0.15noise(n * c))) ./ 0.16) .^ 2)
-                    for (c, h) in ((-1.4, 1 + 2abs(noise(5n))), (-0.5, 1.5 + 3abs(noise(7n))), (0.4, 1 + 3abs(noise(11n))), (1.2, 2abs(noise(13n)))))
-    jagged = 0.35abs.(noise.(1000n .+ (1:300))) .+ 0.6
-    return window .* (subpulses .+ 1) .* jagged .+ 0.03abs.(noise.(3000n .+ (1:300)))
+    subpulses = sum(
+        h * exp.(
+            -(
+                (times .- (mod(c - drift + 2, 4) - 2 + 0.15noise(n * c))) ./
+                0.24
+            ) .^ 2,
+        ) for (c, h) in (
+            (-1.4, 1 + 2abs(noise(5n))),
+            (-0.5, 1.5 + 3abs(noise(7n))),
+            (0.4, 1 + 3abs(noise(11n))),
+            (1.2, 2abs(noise(13n))),
+        )
+    )
+    texture = 0.25smooth(abs.(noise.(1000n .+ (1:300)))) .+ 0.75
+    return window .* (subpulses .+ 1) .* texture .+
+           0.03smooth(abs.(noise.(3000n .+ (1:300))))
 end
 
-tint(n) = RGBf(0.74 + 0.24n / 80, 0.84, 1.0 - 0.3n / 80)
-
-function trace(n)
-    top = Point2f.(offsets, 1.4 .* pulse(n) .- n)
-    cover = Style(color = night, strokewidth = 0) * PolygonMark([top; [Point2f(4, -n - 2), Point2f(-4, -n - 2)]])
-    return cover + Style(color = tint(n), linewidth = 1.3) * LineMark(top)
+samples = [
+    (; pulse = n, time = t, height = h) for n = 1:80 for
+    (t, h) in zip(times, pulse(n))
+]</code></pre><p>Each pulse is drawn as a <em>mark</em>, a struct of yours that <code>visual</code> draws as it draws a plot type. The positions of the mapping fill the fields <code>x</code> and <code>y</code> of <code>Pulse</code>, and <code>color</code> comes from the role of that name; its type, <code>ColorChannel</code>, sends it through the colour scale. The fields <code>x</code> and <code>y</code> are vectors, so one <code>Pulse</code> holds all the rows of a group, as <code>Lines</code> does, and <code>group = :pulse</code> makes each pulse a group. <code>visual(p::Pulse)</code> gives the shapes that draw one pulse: a polygon in the colour of the background, from below the pulse up to it, and a line along its top.</p><p>The mapping lifts the <code>n</code>th pulse to the height <code>-n</code>, and the colour scale moves from a cold to a warm white down the stack. The groups are drawn in order, from the back to the front, so each band hides the pulses behind it.</p><pre><code class="language-julia hljs">struct Pulse
+    x::Vector{XChannel}
+    y::Vector{YChannel}
+    color::ColorChannel
 end
 
-data((; pulse = 1:80)) * mapping(:pulse) * visual(trace) * dark(size = (600, 760))</code></pre><p><img src="../images/gallery-59.png" alt/></p><h2 id="Dynamics:-two-million-points-of-an-attractor"><a class="docs-heading-anchor" href="#Dynamics:-two-million-points-of-an-attractor">Dynamics: two million points of an attractor</a><a id="Dynamics:-two-million-points-of-an-attractor-1"></a><a class="docs-heading-anchor-permalink" href="#Dynamics:-two-million-points-of-an-attractor" title="Permalink"></a></h2><p>The Clifford attractor sends a point to a new place with a sine and a cosine of the old one, again and again. Two million steps trace a figure that no line or scatter plot could show: the points overlap thousands of times. <code>DataShader</code>, a Makie plot type, counts the points that fall in each pixel and colours the pixel by the count. It takes one column of points.</p><pre><code class="language-julia hljs">function clifford(n; a = -1.3, b = -1.3, c = -1.8, d = -1.9)
+function Grafico.visual(p::Pulse)
+    below = minimum(p.y) - 1
+    outline = [collect(zip(p.x, p.y)); (last(p.x), below); (first(p.x), below)]
+    return visual(Poly, outline; color = night) +
+           visual(Lines, p.x, p.y; color = p.color, linewidth = 1.3)
+end
+
+pulses = @plot data(samples) begin
+    mapping(
+        :time,
+        [:height, :pulse] =&gt; ((h, n) -&gt; 1.4h - n);
+        color = :pulse,
+        group = :pulse,
+    ) * visual(Pulse)
+    scales(
+        color = (;
+            colormap = [
+                colorant&quot;#bcd6ff&quot;,
+                colorant&quot;#f4f1ea&quot;,
+                colorant&quot;#ffd9a8&quot;,
+            ]
+        ),
+    )
+    colorbar(show = false)
+end
+pulses * dark(size = (600, 760), Axis = blank)</code></pre><p><img src="../images/gallery-63.png" alt/></p><h2 id="Dynamics:-two-million-points-of-an-attractor"><a class="docs-heading-anchor" href="#Dynamics:-two-million-points-of-an-attractor">Dynamics: two million points of an attractor</a><a id="Dynamics:-two-million-points-of-an-attractor-1"></a><a class="docs-heading-anchor-permalink" href="#Dynamics:-two-million-points-of-an-attractor" title="Permalink"></a></h2><p>The Clifford attractor sends a point to a new place with a sine and a cosine of the old one, again and again. Two million steps trace a figure that no line or scatter plot could show: the points overlap thousands of times. <code>DataShader</code>, a Makie plot type, counts the points that fall in each pixel and colours the pixel by the count. It takes one column of points.</p><pre><code class="language-julia hljs">function clifford(n; a = -1.3, b = -1.3, c = -1.8, d = -1.9)
     x, y = 0.1, 0.1
     points = Vector{Point2f}(undef, n)
-    for i in 1:n
+    for i = 1:n
         x, y = sin(a * y) + c * cos(a * x), sin(b * x) + d * cos(b * y)
         points[i] = Point2f(x, y)
     end
     return points
 end
 
-data((; point = clifford(2_000_000))) * mapping(:point) * visual(Makie.DataShader; colormap = :inferno) *
-    Theme(size = (600, 600), Axis = blank)</code></pre><p><img src="../images/gallery-61.png" alt/></p><h2 id="Physics:-the-Lorenz-attractor-in-three-dimensions"><a class="docs-heading-anchor" href="#Physics:-the-Lorenz-attractor-in-three-dimensions">Physics: the Lorenz attractor in three dimensions</a><a id="Physics:-the-Lorenz-attractor-in-three-dimensions-1"></a><a class="docs-heading-anchor-permalink" href="#Physics:-the-Lorenz-attractor-in-three-dimensions" title="Permalink"></a></h2><p>Three positions place each row in three dimensions, and the plot gets a 3D axis. The Lorenz equations model air rolling in a heated layer; <code>lorenz</code> steps them forward in small steps of time. The colour is the speed of the state: the path is fast where it swings around a wing and slow where it nears the middle and chooses the next one. Two more lines draw the shadow of the path on the floor, at <code>z = 0</code>, and on the back wall, at <code>y = 32</code>. <code>speedcolours</code> is the colour map <code>plasma</code> without its lightest part, which would vanish on white.</p><pre><code class="language-julia hljs">function lorenz(n; step = 0.003)
+data((; point = clifford(2_000_000))) *
+mapping(:point) *
+visual(Makie.DataShader; colormap = :inferno) *
+Theme(size = (600, 600), Axis = blank)</code></pre><p><img src="../images/gallery-65.png" alt/></p><h2 id="Physics:-the-Lorenz-attractor-in-three-dimensions"><a class="docs-heading-anchor" href="#Physics:-the-Lorenz-attractor-in-three-dimensions">Physics: the Lorenz attractor in three dimensions</a><a id="Physics:-the-Lorenz-attractor-in-three-dimensions-1"></a><a class="docs-heading-anchor-permalink" href="#Physics:-the-Lorenz-attractor-in-three-dimensions" title="Permalink"></a></h2><p>Three positions place each row in three dimensions, and the plot gets a 3D axis. The Lorenz equations model air rolling in a heated layer; <code>lorenz</code> steps them forward in small steps of time. The colour is the speed of the state: the path is fast where it swings around a wing and slow where it nears the middle and chooses the next one. Two more lines draw the shadow of the path on the floor, at <code>z = 0</code>, and on the back wall, at <code>y = 32</code>. <code>speedcolours</code> is the colour map <code>plasma</code> without its lightest part, which would vanish on white.</p><pre><code class="language-julia hljs">function lorenz(n; step = 0.003)
     x, y, z = 1.0, 1.0, 1.0
     return map(1:n) do _
         dx, dy, dz = 10(y - x), x * (28 - z) - y, x * y - 8 / 3 * z
@@ -272,23 +543,31 @@ end
 states = lorenz(30_000)
 speedcolours = cgrad(:plasma)[range(0, 0.85; length = 64)]
 shadow = (; color = (:black, 0.08), linewidth = 0.5)</code></pre><p><code>moment</code> is the step of time that a frame shows. It is a Makie <code>Observable</code>, a value that tells the plots made from it when it changes. <code>tail</code> holds the last 300 states up to that moment and <code>now</code> holds the state at that moment, so the plot draws them as a thick line and a dot. Since all three lines map <code>:speed</code> to colour, the dot and its tail take the colour of the path where they are.</p><pre><code class="language-julia hljs">moment = Observable(301)
-tail = @lift states[$moment-299:$moment]
-now = @lift states[$moment:$moment]
+tail = @lift states[($moment-299):($moment)]
+now = @lift states[($moment):($moment)]
 
 attractor = @plot data(states) begin
-    mapping(:x, :y, :z; color = :speed =&gt; &quot;Speed&quot;) * visual(Lines; linewidth = 0.6, alpha = 0.35)
+    mapping(:x, :y, :z; color = :speed =&gt; &quot;Speed&quot;) *
+    visual(Lines; linewidth = 0.6, alpha = 0.35)
     mapping(:x, :y, :z =&gt; (z -&gt; 0.0)) * visual(Lines; shadow...)
     mapping(:x, :y =&gt; (y -&gt; 32.0), :z) * visual(Lines; shadow...)
-    data(tail) * mapping(:x, :y, :z; color = :speed =&gt; &quot;Speed&quot;) * visual(Lines; linewidth = 4)
-    data(now) * mapping(:x, :y, :z; color = :speed =&gt; &quot;Speed&quot;) *
-        visual(Scatter; markersize = 18, strokecolor = :white, strokewidth = 2)
+    data(tail) *
+    mapping(:x, :y, :z; color = :speed =&gt; &quot;Speed&quot;) *
+    visual(Lines; linewidth = 4)
+    data(now) *
+    mapping(:x, :y, :z; color = :speed =&gt; &quot;Speed&quot;) *
+    visual(Scatter; markersize = 18, strokecolor = :white, strokewidth = 2)
     scales(color = (; colormap = speedcolours))
     Theme(size = (640, 520), Axis3 = (; azimuth = 1.62π, elevation = 0.08π))
 end</code></pre><p><code>figure</code> draws the plot, and the figure follows <code>moment</code>: each frame moves the dot 30 steps.</p><pre><code class="language-julia hljs">fig = figure(attractor)
 file = &quot;lorenz.gif&quot;
 record(fig, file, 1:240; framerate = 20) do frame
     moment[] = 301 + (frame - 1) * 30
-end</code></pre><p><img src="../images/lorenz.gif" alt="A dot follows the Lorenz attractor, coloured by its speed"/></p><h2 id="Electromagnetism:-the-field-of-three-charges"><a class="docs-heading-anchor" href="#Electromagnetism:-the-field-of-three-charges">Electromagnetism: the field of three charges</a><a id="Electromagnetism:-the-field-of-three-charges-1"></a><a class="docs-heading-anchor-permalink" href="#Electromagnetism:-the-field-of-three-charges" title="Permalink"></a></h2><p>A <em>mark</em> is a shape that Grafico draws as it is written, such as <code>CircleMark(r = 0.2)</code>, a circle of radius 0.2 in data units, or <code>Segment((-0.09, 0), (0.09, 0))</code>, a line. <code>T(x, y)</code> moves a mark by <code>(x, y)</code>, <code>R(angle)</code> turns it, and <code>Style(...)</code> gives it Makie attributes; <code>*</code> applies them, and <code>+</code> puts marks together. <code>charge</code> builds a charge from marks: three faint discs for a glow, a disc with a white edge, and its sign drawn as lines, so that the sign sits exactly at the centre.</p><p>The plot has three layers of data under the marks. <code>grid</code> holds the electric potential on a grid, squashed by a logarithm so that it stays readable near the charges, and <code>Contourf</code> paints it in bands: red where the potential is positive, blue where it is negative. <code>fieldline</code> follows the field from a point next to the positive charge until it reaches a negative charge or leaves the picture; <code>fieldlines</code> holds 24 such lines, and <code>group</code> draws each one separately. <code>middles</code> holds the middle point of each line and the direction there, and <code>visual(f)</code> draws an arrow mark at each, because <code>visual(f)</code> draws the mark that <code>f</code> returns for each row.</p><pre><code class="language-julia hljs">charges = [(x = -1.2, y = 0.0, q = 2.0), (x = 1.0, y = 0.9, q = -1.0), (x = 1.0, y = -0.9, q = -1.0)]
+end</code></pre><p><img src="../images/lorenz.gif" alt="A dot follows the Lorenz attractor, coloured by its speed"/></p><h2 id="Electromagnetism:-the-field-of-three-charges"><a class="docs-heading-anchor" href="#Electromagnetism:-the-field-of-three-charges">Electromagnetism: the field of three charges</a><a id="Electromagnetism:-the-field-of-three-charges-1"></a><a class="docs-heading-anchor-permalink" href="#Electromagnetism:-the-field-of-three-charges" title="Permalink"></a></h2><p>A visual that fixes all its arguments is a <em>shape</em>, such as <code>visual(Lines, [-0.09, 0.09], [0, 0])</code>, a short line around the origin, or <code>visual(CircleMark; r = 0.2)</code>, a disc of radius 0.2 in data units. <code>T(x, y)</code> moves a shape by <code>(x, y)</code>, and <code>+</code> puts shapes together. <code>charge</code> builds a charge from shapes: three faint discs for a glow, a disc with a white edge, and its sign drawn as lines, so that the sign sits exactly at the centre.</p><p>The plot has three layers of data under the charges. <code>grid</code> holds the electric potential on a grid, squashed by a logarithm so that it stays readable near the charges, and <code>Contourf</code> paints it in bands: red where the potential is positive, blue where it is negative. <code>fieldline</code> follows the field from a point next to the positive charge until it reaches a negative charge or leaves the picture; <code>fieldlines</code> holds 24 such lines, and <code>group</code> draws each one separately. <code>middles</code> holds the middle point of each line and the direction there.</p><p><code>Arrowhead</code> is a <em>mark</em> of its own: a struct, and a method of <code>visual</code> that draws one mark from shapes around the origin. Its arrow is 12 pixels long, turned by the angle of its row, and <code>mapping(:x, :y; angle = :angle) * visual(Arrowhead)</code> draws one at each middle point, as <code>Scatter</code> draws a marker for each row.</p><pre><code class="language-julia hljs">charges = [
+    (x = -1.2, y = 0.0, q = 2.0),
+    (x = 1.0, y = 0.9, q = -1.0),
+    (x = 1.0, y = -0.9, q = -1.0),
+]
 
 function field(x, y)
     ex, ey = 0.0, 0.0
@@ -302,51 +581,109 @@ end
 
 potential(x, y) = sum(c -&gt; c.q / hypot(x - c.x, y - c.y), charges)
 squash(v) = clamp(sign(v) * log1p(abs(v)), -2.5, 2.5)
-grid = [(x = x, y = y, potential = squash(potential(x, y))) for x in range(-3.2, 3.2; length = 260) for y in range(-2.2, 2.2; length = 180)]
+grid = [
+    (x = x, y = y, potential = squash(potential(x, y))) for
+    x in range(-3.2, 3.2; length = 260) for
+    y in range(-2.2, 2.2; length = 180)
+]
 
-# One step goes half a step along the field, reads the field there, and goes a whole step in that
-# direction from the start: it stays on curved lines better than a whole step at once.
+# One step goes half a step along the field, reads the field there, and goes a
+# whole step in that direction from the start: it stays on curved lines better
+# than a whole step at once.
 function fieldline(start; step = 0.01)
     points = [start]
     direction(p) = field(p...) ./ hypot(field(p...)...)
-    for _ in 1:3000
+    for _ = 1:3000
         p = points[end]
         push!(points, p .+ step .* direction(p .+ step / 2 .* direction(p)))
         x, y = points[end]
-        (abs(x) &gt; 3.2 || abs(y) &gt; 2.2 || any(c -&gt; c.q &lt; 0 &amp;&amp; hypot(x - c.x, y - c.y) &lt; 0.12, charges)) &amp;&amp; break
+        (
+            abs(x) &gt; 3.2 ||
+            abs(y) &gt; 2.2 ||
+            any(c -&gt; c.q &lt; 0 &amp;&amp; hypot(x - c.x, y - c.y) &lt; 0.12, charges)
+        ) &amp;&amp; break
     end
     return points
 end
 
-starts = [(-1.2 + 0.12cos(θ), 0.12sin(θ)) for θ in range(π / 24, 2π + π / 24; length = 25)[1:24]]
+starts = [
+    (-1.2 + 0.12cos(θ), 0.12sin(θ)) for
+    θ in range(π / 24, 2π + π / 24; length = 25)[1:24]
+]
 paths = fieldline.(starts)
-fieldlines = [(x = x, y = y, line = i) for (i, path) in enumerate(paths) for (x, y) in path]
+fieldlines = [
+    (x = x, y = y, line = i) for (i, path) in enumerate(paths) for
+    (x, y) in path
+]
 middles = map(paths) do path
-    (x1, y1), (x2, y2) = path[end ÷ 2], path[end ÷ 2 + 1]
+    (x1, y1), (x2, y2) = path[end÷2], path[end÷2+1]
     (x = x1, y = y1, angle = atan(y2 - y1, x2 - x1))
 end
 
-glow(colour) = sum(Style(color = (colour, 0.10)) * CircleMark(r = r) for r in (0.5, 0.38, 0.29))
-bar(from, to) = Style(color = :white, linewidth = 3) * Segment(from, to)
-charge(colour, sign) = glow(colour) + Style(color = colour, strokecolor = :white, strokewidth = 1.5) * CircleMark(r = 0.2) +
-    bar((-0.09, 0), (0.09, 0)) + (sign &gt; 0 ? bar((0, -0.09), (0, 0.09)) : CircleMark(r = 0))
+glow(colour) = sum(
+    visual(CircleMark; r, color = (colour, 0.10)) for r in (0.5, 0.38, 0.29)
+)
+bar(xs, ys) = visual(Lines, xs, ys; color = :white, linewidth = 3)
+sign_of(q) =
+    q &gt; 0 ? bar([-0.09, 0.09], [0, 0]) + bar([0, 0], [-0.09, 0.09]) :
+    bar([-0.09, 0.09], [0, 0])
+charge(colour, q) =
+    glow(colour) +
+    visual(
+        CircleMark;
+        r = 0.2,
+        color = colour,
+        strokecolor = :white,
+        strokewidth = 1.5,
+    ) +
+    sign_of(q)
 
-colours = cgrad([colorant&quot;#2563eb&quot;, colorant&quot;#1e3a8a&quot;, night, colorant&quot;#7f1d1d&quot;, colorant&quot;#ef4444&quot;])
+struct Arrowhead
+    angle::Float64
+end
+Grafico.visual(a::Arrowhead) =
+    R(a.angle) * visual(
+        Arrows2D,
+        pixels(-6),
+        0,
+        pixels(12),
+        0;
+        color = :white,
+        tiplength = 8,
+        tipwidth = 8,
+        shaftwidth = 1.5,
+    )
+
+colours = cgrad([
+    colorant&quot;#2563eb&quot;,
+    colorant&quot;#1e3a8a&quot;,
+    night,
+    colorant&quot;#7f1d1d&quot;,
+    colorant&quot;#ef4444&quot;,
+])
 
 electric = @plot mapping() begin
-    data(grid) * mapping(:x, :y, :potential) * visual(Contourf; levels = 24, colormap = colours)
-    data(fieldlines) * mapping(:x, :y; group = :line =&gt; nonnumeric) * visual(Lines; color = (:white, 0.55), linewidth = 1)
-    data(middles) * mapping(:x, :y, :angle) *
-        visual((x, y, angle) -&gt; T(x, y) * R(angle) * Style(color = :white, arrowsize = 8) * ArrowMark((-6px, 0), (6px, 0)))
+    data(grid) *
+    mapping(:x, :y, :potential) *
+    visual(Contourf; levels = 24, colormap = colours)
+    data(fieldlines) *
+    mapping(:x, :y; group = :line) *
+    visual(Lines; color = (:white, 0.55), linewidth = 1)
+    data(middles) * mapping(:x, :y; angle = :angle) * visual(Arrowhead)
     T(-1.2, 0) * charge(colorant&quot;#ef4444&quot;, +1)
     T(1.0, 0.9) * charge(colorant&quot;#3b82f6&quot;, -1)
     T(1.0, -0.9) * charge(colorant&quot;#3b82f6&quot;, -1)
-    coord(aspect = DataAspect(), x = (; limits = (-3.2, 3.2)), y = (; limits = (-2.2, 2.2)))
+    coord(
+        aspect = DataAspect(),
+        x = (; limits = (-3.2, 3.2)),
+        y = (; limits = (-2.2, 2.2)),
+    )
 end
-electric * dark(size = (900, 640))</code></pre><p><img src="../images/gallery-70.png" alt/></p><h2 id="Meteorology:-a-weather-map-drawn-with-marks"><a class="docs-heading-anchor" href="#Meteorology:-a-weather-map-drawn-with-marks">Meteorology: a weather map drawn with marks</a><a id="Meteorology:-a-weather-map-drawn-with-marks-1"></a><a class="docs-heading-anchor-permalink" href="#Meteorology:-a-weather-map-drawn-with-marks" title="Permalink"></a></h2><p>A weather map draws each station as a <em>station model</em>, a small symbol that packs several measurements into one place, and Grafico draws it as one mark for each row. The circle is filled in proportion to the cloud cover, in eighths of the sky; <code>cloud</code> fills a sector from the top, clockwise. The <em>wind barb</em> is a staff that points to where the wind comes from, with feathers at its end that count the speed: a pennant for each 50 knots, a long feather for each 10 and a short one for 5, as <code>feathers</code> builds them. The temperature in °C sits at the upper left, and the pressure at the upper right, written as weather maps do: the last three digits of the pressure in tenths of a hectopascal, so 1004.2 hPa reads 042.</p><p><code>symbol</code> builds the station model of the row: <code>R(s.from)</code> turns the barb, and <code>T(x, y)</code> moves the whole symbol to the station. The colour role, the wind speed, reaches every part of the mark whose <code>Style</code> sets no colour, so the barbs take the colours of the scale and the circles and texts keep theirs.</p><p>The stations sit around a low-pressure system: <code>pressure</code> is the pressure in hectopascals, and the wind blows along the isobars, anticlockwise, and a little towards the low. Two <em>fronts</em>, where cold and warm air meet, run out of the low: <code>front</code> draws a line with triangles or half discs on the side the front moves towards, every 1.1 units along the line. They are marks too, but written once, as lines of the plot without data.</p><pre><code class="language-julia hljs">low = (x = -1.0, y = 0.5)
+electric * dark(size = (900, 640))</code></pre><p><img src="../images/gallery-74.png" alt/></p><h2 id="Meteorology:-a-weather-map-drawn-with-marks"><a class="docs-heading-anchor" href="#Meteorology:-a-weather-map-drawn-with-marks">Meteorology: a weather map drawn with marks</a><a id="Meteorology:-a-weather-map-drawn-with-marks-1"></a><a class="docs-heading-anchor-permalink" href="#Meteorology:-a-weather-map-drawn-with-marks" title="Permalink"></a></h2><p>A weather map draws each station as a <em>station model</em>, a small symbol that packs several measurements into one place, and Grafico draws it as one mark for each row. The circle is filled in proportion to the cloud cover, in eighths of the sky; <code>cloud</code> fills a sector from the top, clockwise. The <em>wind barb</em> is a staff that points to where the wind comes from, with feathers at its end that count the speed: a pennant for each 50 knots, a long feather for each 10 and a short one for 5, as <code>feathers</code> builds them. The temperature in °C sits at the upper left, and the pressure at the upper right, written as weather maps do: the last three digits of the pressure in tenths of a hectopascal, so 1004.2 hPa reads 042.</p><p><code>StationModel</code> is a mark of its own, with a field for each measurement of a station, and its <code>visual</code> method draws one station from shapes around the origin: <code>R(s.from)</code> turns the barb. The mapping fills the fields by name, and a station sits at the x and y of its row, because the struct has no fields <code>x</code> and <code>y</code>. The field <code>color</code> is a <code>ColorChannel</code>, so the wind speed mapped to it goes through the colour scale: the barbs take the colours of the scale, and the circles and texts keep theirs.</p><p>The stations sit around a low-pressure system: <code>pressure</code> is the pressure in hectopascals, and the wind blows along the isobars, anticlockwise, and a little towards the low. Two <em>fronts</em>, where cold and warm air meet, run out of the low: <code>front</code> draws a line with triangles or half discs on the side the front moves towards, every 1.1 units along the line. They are shapes, written once, as lines of the plot without data.</p><pre><code class="language-julia hljs">low = (x = -1.0, y = 0.5)
 pressure(x, y) = 1013 - 30exp(-((x - low.x)^2 + (y - low.y)^2) / 30) + 0.6y
-# The slope of the pressure, from small differences. The wind is the slope turned a quarter turn,
-# along the isobars, plus a little of it towards the low.
+# The slope of the pressure, from small differences. The wind is the slope
+# turned a quarter turn, along the isobars, plus a little of it towards the
+# low.
 function wind(x, y)
     h = 1e-3
     gx = (pressure(x + h, y) - pressure(x - h, y)) / 2h
@@ -354,87 +691,487 @@ function wind(x, y)
     return -gy - 0.35gx, gx - 0.35gy
 end
 
-stations = [begin
+stations = [
+    begin
         x, y = x0 + 0.6noise(3i), y0 + 0.6noise(5i)
         u, v = wind(x, y)
-        (x = x, y = y, station = i, knots = round(Int, 7 * hypot(u, v) + 3 + 4abs(noise(7i))),
-         from = atan(-v, -u), cover = clamp(round(Int, 8 - hypot(x - low.x, y - low.y) / 1.2 + 2noise(11i)), 0, 8),
-         temperature = round(Int, 12 + 1.2x - 0.8y + 2noise(13i)), pressure = pressure(x, y))
-    end for (i, (x0, y0)) in enumerate((x, y) for x in -9.5:2:9.5 for y in -6.5:2:6.5 if hypot(x - low.x, y - low.y) &gt; 1.3)]
+        (
+            x = x,
+            y = y,
+            station = i,
+            knots = round(Int, 7 * hypot(u, v) + 3 + 4abs(noise(7i))),
+            from = atan(-v, -u),
+            cover = clamp(
+                round(Int, 8 - hypot(x - low.x, y - low.y) / 1.2 + 2noise(11i)),
+                0,
+                8,
+            ),
+            temperature = round(Int, 12 + 1.2x - 0.8y + 2noise(13i)),
+            pressure = pressure(x, y),
+        )
+    end for (i, (x0, y0)) in enumerate(
+        (x, y) for x = -9.5:2:9.5 for
+        y = -6.5:2:6.5 if hypot(x - low.x, y - low.y) &gt; 1.3
+    )
+]
 
 ink = colorant&quot;#1f2933&quot;
 paper = colorant&quot;#f7f4ec&quot;
 
-function feathers(knots)
+function feathers(knots, colour)
     knots = 5round(Int, knots / 5)
     pennants, rest = divrem(knots, 50)
     longs, rest = divrem(rest, 10)
-    marks, s = AbstractMark[], 1.0
-    for _ in 1:pennants
-        push!(marks, PolygonMark([(s, 0), (s - 0.16, 0), (s + 0.02, 0.32)])); s -= 0.2
+    shapes, s = [], 1.0
+    for _ = 1:pennants
+        push!(
+            shapes,
+            visual(
+                Poly,
+                [(s, 0), (s - 0.16, 0), (s + 0.02, 0.32)];
+                color = colour,
+            ),
+        )
+        s -= 0.2
     end
-    for _ in 1:longs
-        push!(marks, Segment((s, 0), (s + 0.1, 0.32))); s -= 0.13
+    for _ = 1:longs
+        push!(shapes, visual(Lines, [s, s + 0.1], [0, 0.32]; color = colour))
+        s -= 0.13
     end
-    rest == 5 &amp;&amp; push!(marks, Segment((s, 0), (s + 0.05, 0.16)))
-    return marks
+    rest == 5 &amp;&amp;
+        push!(shapes, visual(Lines, [s, s + 0.05], [0, 0.16]; color = colour))
+    return shapes
 end
 
 function cloud(cover)
-    ring = Style(color = :white, strokecolor = ink, strokewidth = 1) * CircleMark(r = 0.17, n = 48)
+    ring = visual(
+        CircleMark;
+        r = 0.17,
+        color = :white,
+        strokecolor = ink,
+        strokewidth = 1,
+    )
     cover == 0 &amp;&amp; return ring
-    cover == 8 &amp;&amp; return ring + Style(color = ink) * CircleMark(r = 0.17, n = 48)
-    return ring + Style(color = ink) * SectorMark(0.17, π / 2 - 2π * cover / 8, π / 2)
+    cover == 8 &amp;&amp; return ring + visual(CircleMark; r = 0.17, color = ink)
+    return ring + visual(
+        SectorMark;
+        r = 0.17,
+        from = π / 2 - 2π * cover / 8,
+        to = π / 2,
+        color = ink,
+    )
 end
 
-function symbol(x, y, i)
-    s = stations[Int(i)]
-    barb = R(s.from) * (Segment((0.17, 0), (1.0, 0)) + sum(feathers(s.knots)))
-    temp = Style(color = ink) * TextMark(string(s.temperature); fontsize = 9, align = (:right, :bottom))
-    pres = Style(color = colorant&quot;#6b7280&quot;) * TextMark(lpad(round(Int, 10s.pressure) % 1000, 3, &#39;0&#39;); fontsize = 9, align = (:left, :bottom))
-    return T(x, y) * (barb + cloud(s.cover) + T(-0.2, 0.15) * temp + T(0.2, 0.15) * pres)
+struct StationModel
+    knots::Float64
+    from::Float64
+    cover::Int
+    temperature::Int
+    pressure::Float64
+    color::ColorChannel
 end
 
-cold = PolygonMark([(-0.2, 0), (0.2, 0), (0, 0.34)])
-warm = SectorMark(0.2, 0, π; n = 16)
+function Grafico.visual(s::StationModel)
+    barb =
+        R(s.from) * sum(
+            feathers(s.knots, s.color);
+            init = visual(Lines, [0.17, 1.0], [0, 0]; color = s.color),
+        )
+    temp = visual(
+        Makie.Text,
+        -0.2,
+        0.15;
+        text = string(s.temperature),
+        color = ink,
+        fontsize = 9,
+        align = (:right, :bottom),
+    )
+    pres = visual(
+        Makie.Text,
+        0.2,
+        0.15;
+        text = lpad(round(Int, 10s.pressure) % 1000, 3, &#39;0&#39;),
+        color = colorant&quot;#6b7280&quot;,
+        fontsize = 9,
+        align = (:left, :bottom),
+    )
+    return barb + cloud(s.cover) + temp + pres
+end
+
+cold(colour) = visual(Poly, [(-0.2, 0), (0.2, 0), (0, 0.34)]; color = colour)
+warm(colour) = visual(SectorMark; r = 0.2, from = 0, to = π, color = colour)
 function front(path, symbol, colour; gap = 1.1)
-    line = Style(color = colour, linewidth = 3) * LineMark(path)
-    lengths = cumsum([0; [hypot((path[i+1] .- path[i])...) for i in 1:length(path)-1]])
+    line =
+        visual(Lines, first.(path), last.(path); color = colour, linewidth = 3)
+    lengths = cumsum(
+        [0; [hypot((path[i+1] .- path[i])...) for i = 1:(length(path)-1)]],
+    )
     marks = map(range(gap / 2, lengths[end] - gap / 2; step = gap)) do at
         i = searchsortedlast(lengths, at)
-        (x1, y1), (x2, y2) = path[i], path[i + 1]
-        t = (at - lengths[i]) / (lengths[i + 1] - lengths[i])
-        T(x1 + t * (x2 - x1), y1 + t * (y2 - y1)) * R(atan(y2 - y1, x2 - x1)) * symbol
+        (x1, y1), (x2, y2) = path[i], path[i+1]
+        t = (at - lengths[i]) / (lengths[i+1] - lengths[i])
+        T(x1 + t * (x2 - x1), y1 + t * (y2 - y1)) *
+        R(atan(y2 - y1, x2 - x1)) *
+        symbol(colour)
     end
-    return line + Style(color = colour) * sum(marks)
+    return line + sum(marks)
 end
 curve(f, ts) = [f(t) for t in ts]
-coldfront = curve(t -&gt; (low.x - 1.5t - 1.2t^2, low.y - 6.5t), range(0, 1; length = 60))
-warmfront = curve(t -&gt; (low.x + 7t, low.y - 1.5t - 1.5t^2), range(0, 1; length = 60))
+coldfront =
+    curve(t -&gt; (low.x - 1.5t - 1.2t^2, low.y - 6.5t), range(0, 1; length = 60))
+warmfront =
+    curve(t -&gt; (low.x + 7t, low.y - 1.5t - 1.5t^2), range(0, 1; length = 60))
 
-grid = [(x = x, y = y, pressure = pressure(x, y)) for x in range(-11, 11; length = 160) for y in range(-8, 8; length = 120)]
+grid = [
+    (x = x, y = y, pressure = pressure(x, y)) for
+    x in range(-11, 11; length = 160) for y in range(-8, 8; length = 120)
+]
 
 weather = @plot mapping() begin
-    data(grid) * mapping(:x, :y, :pressure) * visual(Contour; levels = 984:4:1020, color = (:steelblue, 0.35), linewidth = 1, labels = true)
+    data(grid) *
+    mapping(:x, :y, :pressure) *
+    visual(
+        Contour;
+        levels = 984:4:1020,
+        color = (:steelblue, 0.35),
+        linewidth = 1,
+        labels = true,
+    )
     front(coldfront, cold, colorant&quot;#2563eb&quot;)
     front(warmfront, warm, colorant&quot;#dc2626&quot;)
-    T(low.x - 0.6, low.y + 0.6) * Style(color = colorant&quot;#dc2626&quot;) * TextMark(&quot;L&quot;; fontsize = 40, font = :bold, align = (:center, :center))
-    data(stations) * mapping(:x, :y, :station; color = :knots =&gt; &quot;Wind (knots)&quot;) * visual(symbol)
-    scales(color = (; colormap = cgrad([colorant&quot;#3b82f6&quot;, colorant&quot;#0d9488&quot;, colorant&quot;#d97706&quot;, colorant&quot;#b91c1c&quot;])))
+    visual(
+        Makie.Text,
+        low.x - 0.6,
+        low.y + 0.6;
+        text = &quot;L&quot;,
+        color = colorant&quot;#dc2626&quot;,
+        fontsize = 40,
+        font = :bold,
+        align = (:center, :center),
+    )
+    data(stations) *
+    mapping(
+        :x,
+        :y;
+        knots = :knots,
+        from = :from,
+        cover = :cover,
+        temperature = :temperature,
+        pressure = :pressure,
+        color = :knots =&gt; &quot;Wind (knots)&quot;,
+    ) *
+    visual(StationModel)
+    scales(
+        color = (;
+            colormap = cgrad([
+                colorant&quot;#3b82f6&quot;,
+                colorant&quot;#0d9488&quot;,
+                colorant&quot;#d97706&quot;,
+                colorant&quot;#b91c1c&quot;,
+            ])
+        ),
+    )
     coord(aspect = DataAspect())
 end
-weather * Theme(size = (1000, 760), backgroundcolor = paper, Axis = (; blank..., backgroundcolor = paper))</code></pre><p><img src="../images/gallery-72.png" alt/></p><h2 id="Radio:-the-beam-of-an-antenna-array,-on-a-polar-axis"><a class="docs-heading-anchor" href="#Radio:-the-beam-of-an-antenna-array,-on-a-polar-axis">Radio: the beam of an antenna array, on a polar axis</a><a id="Radio:-the-beam-of-an-antenna-array,-on-a-polar-axis-1"></a><a class="docs-heading-anchor-permalink" href="#Radio:-the-beam-of-an-antenna-array,-on-a-polar-axis" title="Permalink"></a></h2><p><code>coord(PolarAxis)</code> draws the plot on a polar axis: x is an angle in radians, and y the distance from the centre. Antennas in a row, half a wavelength apart, send most of their power in two opposite directions, and more antennas make a narrower beam. <code>gain</code> is the power sent at the angle <code>θ</code> by <code>n</code> antennas, in decibels below the strongest direction, and stops at -40 dB. <code>radius_at_origin = -40</code> puts -40 dB at the centre, so that the distance from the centre grows with the gain. A polar axis has no axis labels, so the legend says what the colours are, and its appearance comes from the <code>PolarAxis</code> part of the theme.</p><pre><code class="language-julia hljs">function gain(θ, n)
+weather * Theme(
+    size = (1000, 760),
+    backgroundcolor = paper,
+    Axis = (; blank..., backgroundcolor = paper),
+)</code></pre><p><img src="../images/gallery-76.png" alt/></p><h2 id="Radio:-the-beam-of-an-antenna-array,-on-a-polar-axis"><a class="docs-heading-anchor" href="#Radio:-the-beam-of-an-antenna-array,-on-a-polar-axis">Radio: the beam of an antenna array, on a polar axis</a><a id="Radio:-the-beam-of-an-antenna-array,-on-a-polar-axis-1"></a><a class="docs-heading-anchor-permalink" href="#Radio:-the-beam-of-an-antenna-array,-on-a-polar-axis" title="Permalink"></a></h2><p><code>coord(PolarAxis)</code> draws the plot on a polar axis: x is an angle in radians, and y the distance from the centre. Antennas in a row, half a wavelength apart, send most of their power in two opposite directions, and more antennas make a narrower beam. <code>gain</code> is the power sent at the angle <code>θ</code> by <code>n</code> antennas, in decibels below the strongest direction, and stops at -40 dB. <code>radius_at_origin = -40</code> puts -40 dB at the centre, so that the distance from the centre grows with the gain. A polar axis has no axis labels, so the legend says what the colours are, and its appearance comes from the <code>PolarAxis</code> part of the theme.</p><pre><code class="language-julia hljs">function gain(θ, n)
     ψ = π * cos(θ)
     share = abs(sin(n * ψ / 2) / (n * sin(ψ / 2)))
     return max(20log10(share), -40)
 end
 
-pattern = [(angle = θ, gain = gain(θ, n), antennas = n) for n in (2, 4, 8) for θ in range(0, 2π; length = 721)]
+pattern = [
+    (angle = θ, gain = gain(θ, n), antennas = n) for n in (2, 4, 8) for
+    θ in range(0, 2π; length = 721)
+]
 
-beams = @plot data(pattern) * mapping(:angle, :gain; color = :antennas =&gt; nonnumeric =&gt; &quot;Antennas&quot;) begin
+beams = @plot data(pattern) *
+      mapping(:angle, :gain; color = binned(:antennas) =&gt; &quot;Antennas&quot;) begin
     visual(Lines; linewidth = 1.6)
     coord(PolarAxis; rlimits = (-40, 0), radius_at_origin = -40)
     scales(color = (; palette = [&quot;#63e6be&quot;, &quot;#4dabf7&quot;, &quot;#f783ac&quot;]))
 end
-beams * dark(size = (640, 560), PolarAxis = (; backgroundcolor = night, spinecolor = (:white, 0.25),
-    rgridcolor = (:white, 0.1), thetagridcolor = (:white, 0.1)))</code></pre><p><img src="../images/gallery-74.png" alt/></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../">« Home</a><a class="docs-footer-nextpage" href="../reference/">Reference »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Sunday 20 December 2026 04:21">Sunday 20 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
+beams * dark(
+    size = (640, 560),
+    PolarAxis = (;
+        backgroundcolor = night,
+        spinecolor = (:white, 0.25),
+        rgridcolor = (:white, 0.1),
+        thetagridcolor = (:white, 0.1),
+    ),
+)</code></pre><p><img src="../images/gallery-78.png" alt/></p><h2 id="Seismology:-how-the-faults-moved-under-a-subduction-zone"><a class="docs-heading-anchor" href="#Seismology:-how-the-faults-moved-under-a-subduction-zone">Seismology: how the faults moved under a subduction zone</a><a id="Seismology:-how-the-faults-moved-under-a-subduction-zone-1"></a><a class="docs-heading-anchor-permalink" href="#Seismology:-how-the-faults-moved-under-a-subduction-zone" title="Permalink"></a></h2><p>Where one tectonic plate dives under another, earthquakes break faults of three kinds. On the boundary between the plates, the upper plate is thrust over the lower one. Seaward of the trench, the lower plate bends and cracks open in normal faults. Deeper, inside the diving plate, it is stretched as it sinks. Seismologists draw each earthquake as a <em>beach ball</em>: a disk, seen from above, of the sphere of directions around the earthquake, shaded where the first motion of the ground pushed away from it. The shading tells the kind of fault at a glance: a band across the middle for a thrust, two lenses at the sides for a normal fault, and four quadrants for a fault that slips sideways.</p><p><code>quakes</code> simulates 70 earthquakes along a trench that runs from south to north. Each has a place, a depth, a size and the three angles that seismologists use for a fault: the <em>strike</em>, the direction of the fault along the surface; the <em>dip</em>, its slope from the horizontal; and the <em>rake</em>, the direction in which it slipped.</p><pre><code class="language-julia hljs"># longitude of the trench at each latitude
+trench(lat) = 143.6 + 0.35(lat - 38)
+# kilometres in a degree of longitude
+kilometres(lat) = 111cos(deg2rad(lat))
+
+function quake(i)
+    lat = 35 + 7abs(noise(3i))
+    magnitude = round(5 + 2.4abs(noise(17i))^2; digits = 1)
+    kind = (:thrust, :thrust, :thrust, :outer, :slab)[mod1(i, 5)]
+    depth, dip, rake =
+        kind === :thrust ?
+        (10 + 45abs(noise(5i)), 15 + 10abs(noise(7i)), 90 + 15noise(13i)) :
+        kind === :outer ?
+        (5 + 20abs(noise(5i)), 50 + 10noise(7i), -90 + 15noise(13i)) :
+        (60 + 120abs(noise(5i)), 60 + 15noise(7i), -90 + 40noise(13i))
+    lon =
+        kind === :outer ? trench(lat) + 0.3 + 0.8abs(noise(19i)) :
+        trench(lat) - depth / tand(kind === :thrust ? 18 : 30) / kilometres(lat)
+    return (;
+        lon,
+        lat,
+        depth,
+        magnitude,
+        strike = 195 + 10noise(11i),
+        dip,
+        rake,
+    )
+end
+
+quakes = [quake(i) for i = 1:70]
+quakes[1:3]</code></pre><pre><code class="nohighlight hljs">3-element Vector{@NamedTuple{lon::Float64, lat::Float64, depth::Float64, magnitude::Float64, strike::Float64, dip::Float64, rake::Float64}}:
+ (lon = 142.8342188273492, lat = 38.907558120066824, depth = 30.406578229485604, magnitude = 5.5, strike = 193.21189569564012, dip = 16.655801301449173, rake = 89.92757704350879)
+ (lon = 143.67919984140454, lat = 39.38260741090926, depth = 11.281944111869961, magnitude = 5.1, strike = 201.60876430147255, dip = 16.839748068668996, rake = 82.42985935776233)
+ (lon = 142.6232940318733, lat = 38.222628145966155, depth = 29.881738251942807, magnitude = 5.0, strike = 199.18043519573985, dip = 20.56030586565612, rake = 86.52307740538163)</code></pre><p><code>quadrants(strike, dip, rake)</code> gives the shaded parts of a beach ball as polygons, each a list of <code>(x, y)</code> corners on a disk of diameter 1. The fault and a second plane at right angles to its slip divide the sphere of directions into four parts, and the first motion pushes away in two of them. Each direction below the earthquake lands on the disk by the equal-area projection, with east to the right and north up. The function is geometry, not plotting; read on below it.</p><pre><code class="language-julia hljs">using LinearAlgebra: cross, dot, normalize
+
+# r is a direction: north, east, down
+function onto_disk(r)
+    ρ = sin(acos(clamp(r[3], -1, 1)) / 2) / sin(π / 4) / 2
+    a = atan(r[2], r[1])
+    return (ρ * sin(a), ρ * cos(a))
+end
+
+function quadrants(strike, dip, rake; n = 40)
+    # along the fault
+    s = [cosd(strike), sind(strike), 0]
+    # down the fault
+    v = [-sind(strike) * cosd(dip), cosd(strike) * cosd(dip), sind(dip)]
+    # toward the block above the fault
+    normal = -cross(s, v)
+    slip = cosd(rake) * s - sind(rake) * v
+    null = cross(normal, slip)
+    null[3] &lt; 0 &amp;&amp; (null = -null)
+    # each plane from its horizontal direction down
+    planes = map((normal, slip)) do m
+        h = normalize(cross(m, [0, 0, 1]))
+        w = normalize(cross(m, h))
+        return w[3] &lt; 0 ? (h, -w) : (h, w)
+    end
+    on(k, t) = cos(t) * planes[k][1] + sin(t) * planes[k][2]
+    meet = [mod(atan(dot(null, w), dot(null, h)), π) for (h, w) in planes]
+    rim = sort([
+        (mod(atan(e[2], e[1]), 2π), k, t) for
+        (k, (h, _)) in enumerate(planes) for (t, e) in ((0.0, h), (π, -h))
+    ])
+    shaded = Vector{Vector{NTuple{2,Float64}}}()
+    for i = 1:4
+        (a1, k1, t1), (a2, k2, t2) = rim[i], rim[mod1(i + 1, 4)]
+        a2 &lt; a1 &amp;&amp; (a2 += 2π)
+        middle = [cos((a1 + a2) / 2), sin((a1 + a2) / 2), 0.05]
+        dot(normal, middle) * dot(slip, middle) &gt; 0 || continue
+        push!(
+            shaded,
+            [
+                [onto_disk(on(k1, t)) for t in range(meet[k1], t1; length = n)];
+                [(sin(a) / 2, cos(a) / 2) for a in range(a1, a2; length = n)];
+                [onto_disk(on(k2, t)) for t in range(t2, meet[k2]; length = n)]
+            ],
+        )
+    end
+    return shaded
+end</code></pre><p><code>BeachBall</code> is the mark. The mapping fills its fields by name, and a ball sits at the longitude and latitude of its row, because the struct has no fields <code>x</code> and <code>y</code>. The type of each field says which scale its column goes through: <code>size</code> is a <code>SizeChannel</code>, so the magnitude becomes a size in pixels, and <code>color</code> a <code>ColorChannel</code>, so the depth becomes a colour. The angles are plain numbers, so they reach the mark as they are. Its fields hold single values, so <code>visual</code> draws one beach ball for each row.</p><p><code>visual(b::BeachBall)</code> gives the shapes of one ball: a white disc, and on top of it a polygon for each shaded part, in the colour of the depth. <code>pixels</code> gives each corner in pixels from the centre, so the ball keeps its size on the screen when you zoom, while its centre stays at its place on the map.</p><pre><code class="language-julia hljs">struct BeachBall
+    strike::Float64
+    dip::Float64
+    rake::Float64
+    size::SizeChannel
+    color::ColorChannel
+end
+
+function Grafico.visual(b::BeachBall)
+    disc = visual(
+        CircleMark;
+        r = pixels(b.size / 2),
+        color = :white,
+        strokecolor = (:black, 0.6),
+        strokewidth = 0.8,
+    )
+    parts = [
+        visual(
+            Poly,
+            [(pixels(b.size * u), pixels(b.size * v)) for (u, v) in part];
+            color = b.color,
+        ) for part in quadrants(b.strike, b.dip, b.rake)
+    ]
+    return disc + sum(parts)
+end
+
+@plot data(quakes) begin
+    mapping(
+        :lon =&gt; &quot;Longitude (°E)&quot;,
+        :lat =&gt; &quot;Latitude (°N)&quot;;
+        strike = :strike,
+        dip = :dip,
+        rake = :rake,
+        size = :magnitude =&gt; &quot;Magnitude&quot;,
+        color = :depth =&gt; &quot;Depth (km)&quot;,
+    ) * visual(BeachBall)
+    visual(Lines, trench.(34:43), 34:43; color = :gray50, linestyle = :dash)
+    scales(size = (; sizerange = (10, 30)), color = (; colormap = :batlow))
+    Theme(size = (640, 700))
+end</code></pre><p><img src="../images/gallery-84.png" alt/></p><h2 id="Particle-physics:-a-Feynman-diagram"><a class="docs-heading-anchor" href="#Particle-physics:-a-Feynman-diagram">Particle physics: a Feynman diagram</a><a id="Particle-physics:-a-Feynman-diagram-1"></a><a class="docs-heading-anchor-permalink" href="#Particle-physics:-a-Feynman-diagram" title="Permalink"></a></h2><p>A Feynman diagram draws a collision of particles as lines that meet at points. This one shows how an electron and a positron annihilate into a photon, which turns into a quark and an antiquark, and the quark gives off a gluon. Electron–positron collisions that ended with three jets of particles in this way were the first evidence of the gluon, at the PETRA collider in 1979.</p><p>The diagram has no data to measure: its table is its structure. <code>vertices</code> places the points by hand, as complex numbers, so that <code>im * d</code> turns a direction <code>d</code> by a right angle. <code>propagators</code> lists the lines between them, with the particle and a label for each.</p><pre><code class="language-julia hljs">vertices = (
+    e1 = 0 + 1im,
+    e2 = 0 - 1im,
+    a = 1 + 0im,
+    b = 2.2 + 0im,
+    q = 3.5 + 1.1im,
+    g = 2.85 + 0.55im,
+    gluon = 3.6 + 0.05im,
+    qbar = 3.5 - 1.1im,
+)
+
+propagators = [
+    (from = :e1, to = :a, particle = :fermion, label = &quot;e⁻&quot;),
+    (from = :a, to = :e2, particle = :fermion, label = &quot;e⁺&quot;),
+    (from = :a, to = :b, particle = :photon, label = &quot;γ&quot;),
+    (from = :b, to = :g, particle = :fermion, label = &quot;&quot;),
+    (from = :g, to = :q, particle = :fermion, label = &quot;q&quot;),
+    (from = :qbar, to = :b, particle = :fermion, label = &quot;q̄&quot;),
+    (from = :g, to = :gluon, particle = :gluon, label = &quot;g&quot;),
+]</code></pre><p><code>Propagator</code> is the mark: a line from <code>from</code> to <code>to</code>. Its look depends on the particle, so <code>path</code> has a method for each, chosen by <code>Val(particle)</code>: a straight line for a fermion, a wave for a photon, and a coil for a gluon. On a fermion line, a triangle in the middle points the way the particle travels. Its corners are in <code>pixels</code> from the middle of the line, so it keeps its size when the diagram is drawn larger. A label sits beside the middle of each line. The struct has no fields <code>x</code> and <code>y</code>, and the mapping gives no positions: each line is drawn where its vertices are.</p><pre><code class="language-julia hljs">function path(::Val{:fermion}, from, to)
+    return [from, to]
+end
+
+function path(::Val{:photon}, from, to)
+    along = to - from
+    return [
+        from + s * along + 0.06sin(2π * 6s) * im * along / abs(along) for
+        s in range(0, 1; length = 300)
+    ]
+end
+
+function path(::Val{:gluon}, from, to)
+    along = (to - from) / abs(to - from)
+    θ = 2π * 6 .* range(0, 1; length = 400)
+    return @. from + (abs(to - from) * θ / 12π - 0.05sin(θ)) * along -
+              0.07(1 - cos(θ)) * im * along
+end
+
+struct Propagator
+    from::ComplexF64
+    to::ComplexF64
+    particle::Symbol
+    label::String
+end
+
+function Grafico.visual(p::Propagator)
+    middle = (p.from + p.to) / 2
+    side = im * (p.to - p.from) / abs(p.to - p.from)
+    line = visual(
+        Lines,
+        reim.(path(Val(p.particle), p.from, p.to));
+        color = :black,
+        linewidth = 1.6,
+    )
+    at = middle + 0.2side
+    label = visual(
+        Makie.Text,
+        real(at),
+        imag(at);
+        text = p.label,
+        align = (:center, :center),
+        fontsize = 20,
+    )
+    p.particle === :fermion || return line + label
+    along = (p.to - p.from) / abs(p.to - p.from)
+    # a triangle, in pixels
+    head = [7along, -5along + 4im * along, -5along - 4im * along]
+    corners = [
+        (real(middle) + pixels(real(c)), imag(middle) + pixels(imag(c)))
+        for c in head
+    ]
+    arrow = visual(Poly, corners; color = :black)
+    return line + arrow + label
+end
+
+@plot data(propagators) begin
+    mapping(
+        from = :from =&gt; (v -&gt; vertices[v]),
+        to = :to =&gt; (v -&gt; vertices[v]),
+        particle = :particle,
+        label = :label,
+    ) * visual(Propagator)
+    Theme(size = (640, 420), Axis = (; aspect = DataAspect(), blank...))
+end</code></pre><p><img src="../images/gallery-88.png" alt/></p><h2 id="Climate:-a-year-of-temperatures-in-each-city"><a class="docs-heading-anchor" href="#Climate:-a-year-of-temperatures-in-each-city">Climate: a year of temperatures in each city</a><a id="Climate:-a-year-of-temperatures-in-each-city-1"></a><a class="docs-heading-anchor-permalink" href="#Climate:-a-year-of-temperatures-in-each-city" title="Permalink"></a></h2><p>A mark can draw a small plot of its own. Each city below sits at its latitude and its mean temperature over the year, and draws there the curve of its twelve months, from January on the left to December on the right. The curves show what the two numbers alone hide: the year swings more far from the equator and inside continents, and its cold months move from January in the north to July in the south. <code>climate</code> gives rough monthly means from each city&#39;s yearly mean and swing.</p><pre><code class="language-julia hljs">cities = [
+    (&quot;Yakutsk&quot;, 62.0, -8.8, 30.0),
+    (&quot;Reykjavik&quot;, 64.1, 5.0, 5.5),
+    (&quot;Moscow&quot;, 55.8, 5.8, 13.0),
+    (&quot;London&quot;, 51.5, 11.3, 6.5),
+    (&quot;Ulaanbaatar&quot;, 47.9, -0.4, 21.0),
+    (&quot;Rome&quot;, 41.9, 15.7, 8.5),
+    (&quot;Delhi&quot;, 28.6, 25.0, 9.0),
+    (&quot;Singapore&quot;, 1.3, 27.5, 0.8),
+    (&quot;Nairobi&quot;, -1.3, 19.0, 1.5),
+    (&quot;Lima&quot;, -12.0, 19.5, 3.0),
+    (&quot;Johannesburg&quot;, -26.2, 16.0, 5.0),
+    (&quot;Sydney&quot;, -33.9, 18.0, 4.5),
+    (&quot;Ushuaia&quot;, -54.8, 6.0, 4.5),
+]
+
+climate = [
+    (;
+        city,
+        latitude,
+        mean,
+        month = m,
+        temperature = mean - sign(latitude) * swing * cos(2π * (m - 1) / 12),
+        hemisphere = latitude &gt; 0 ? &quot;North&quot; : &quot;South&quot;,
+    ) for (city, latitude, mean, swing) in cities for m = 1:12
+]</code></pre><p><code>Year</code> is the mark for one city. Its first field is a vector, so it holds the twelve rows of its group, and <code>group = :city</code> makes each city a group. The positions of the mapping fill the fields <code>x</code> and <code>y</code>, positions on the axes, as their types say; the mark draws its months as a curve that shrinks the year into a small box around the city&#39;s place. A dot marks the place itself, and the name of the city sits under it.</p><pre><code class="language-julia hljs">struct Year
+    x::Vector{XChannel}
+    y::Vector{YChannel}
+    month::Vector{Int}
+    temperature::Vector{Float64}
+    city::Vector{String}
+    color::ColorChannel
+end
+
+function Grafico.visual(year::Year)
+    x0, y0 = first(year.x), first(year.y)
+    curve = visual(
+        Lines,
+        x0 .+ 0.7 .* (year.month .- 6.5),
+        y0 .+ 0.2 .* (year.temperature .- y0);
+        color = year.color,
+        linewidth = 2,
+    )
+    place =
+        visual(CircleMark; x = x0, y = y0, r = pixels(2.5), color = year.color)
+    bottom = y0 + 0.2(minimum(year.temperature) - y0)
+    name = visual(
+        Makie.Text,
+        x0,
+        bottom - 0.5;
+        text = first(year.city),
+        align = (:center, :top),
+        fontsize = 10,
+        color = :gray35,
+    )
+    return curve + place + name
+end
+
+@plot data(climate) begin
+    mapping(
+        :latitude =&gt; &quot;Latitude (°)&quot;,
+        :mean =&gt; &quot;Mean temperature over the year (°C)&quot;;
+        month = :month,
+        temperature = :temperature,
+        city = :city,
+        color = binned(:hemisphere) =&gt; &quot;Hemisphere&quot;,
+        group = :city,
+    ) * visual(Year)
+    scales(color = (; palette = [&quot;#c2410c&quot;, &quot;#0369a1&quot;]))
+    Theme(size = (720, 520))
+end</code></pre><p><img src="../images/gallery-92.png" alt/></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../">« Home</a><a class="docs-footer-nextpage" href="../reference/">Reference »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Sunday 20 December 2026 04:30">Sunday 20 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
