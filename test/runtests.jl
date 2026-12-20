@@ -334,6 +334,7 @@ include("test_apply.jl")
 include("test_arguments.jl")
 include("test_bins.jl")
 include("test_shapes.jl")
+include("test_editing.jl")
 
 @testset "A plot takes its items from data(items) and displays as its figure" begin
     items = (plant = ["basil", "mint"], data = (day = [[0, 7], [0, 7]], height = [[2.0, 5.5], [3.0, 7.0]]))
