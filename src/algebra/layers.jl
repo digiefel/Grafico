@@ -569,7 +569,7 @@ function compute_axes_grid(d::AbstractDrawable, scales::Scales = _internal_scale
                     _ticks = ticks(only_scale)
                     if _ticks !== automatic
                         get!(ae.axis.attributes, Symbol(var, "ticks"), _ticks)
-                        if only_scale isa ContinuousScale
+                        if only_scale isa ContinuousScale && !(only_scale.extrema isa NTuple{2, TimeType})
                             get!(ae.axis.attributes, Symbol(var, "tickformat"), only_scale.props.channelprops.tickformat)
                         end
                     end
@@ -613,7 +613,9 @@ function compute_axes_grid(d::AbstractDrawable, scales::Scales = _internal_scale
             if scale isa ContinuousScale
                 # Only set attribute if it was not present beforehand
                 ndims == 2 && get!(ae.axis.attributes, Symbol(var, "scale"), scale.props.channelprops.scale) # TODO: remove ndims == 2 when Axis3 supports scales
-                get!(ae.axis.attributes, Symbol(var, "tickformat"), scale.props.channelprops.tickformat)
+                if !(scale.extrema isa NTuple{2, TimeType})
+                    get!(ae.axis.attributes, Symbol(var, "tickformat"), scale.props.channelprops.tickformat)
+                end
             end
             for (k, v) in pairs((label = label, ticks = ticks(scale)))
                 keyword = Symbol(var, k)

@@ -36,7 +36,6 @@ scale
 
 ```@docs
 show_channels
-datetimeticks
 Smooth
 smooth
 Choropleth

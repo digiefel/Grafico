@@ -999,6 +999,11 @@ function _layout_facet_scales_and_options(lay::Union{Nothing,Layout})
     return facet_scales, facet_opts
 end
 
+_axis_limit_val(v::TimeType) = datetime2float(v)
+_axis_limit_val(v) = v
+_axis_limit(lim::Tuple) = map(_axis_limit_val, lim)
+_axis_limit(lim) = lim
+
 function prepare_scaled(plot::Graphic; options...)
     axis = Pair{Symbol,Any}[]
     zoom = Any[nothing, nothing]
@@ -1036,7 +1041,7 @@ function prepare_scaled(plot::Graphic; options...)
                 haskey(value, :reversed) && push!(axis, Symbol(key, :reversed) => value.reversed)
                 haskey(value, :position) && push!(axis, Symbol(key, :axisposition) => value.position)
                 if key in (:x, :y) && haskey(value, :limits)
-                    zoom[key === :x ? 1 : 2] = value.limits
+                    zoom[key === :x ? 1 : 2] = _axis_limit(value.limits)
                 end
                 dim_sym = key === :x ? :X : key === :y ? :Y : :Z
                 scale_part = Base.structdiff(value, NamedTuple{(:limits, :reversed, :position)})

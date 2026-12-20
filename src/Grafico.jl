@@ -24,7 +24,6 @@ export Layer, Layers, ProcessedLayer, ProcessedLayers, zerolayer
 export Entry, AxisEntries, FigureGrid
 export renamer, binned, verbatim, presorted, cols
 export visual, subvisual, transformation, data, geodata, dims, mapping
-export datetimeticks
 export draw, facet!, colorbar!, legend!, paginate
 export scale
 export pregrouped, direct, from_continuous, wrapped, clipped, FacetSize, show_channels

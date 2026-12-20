@@ -361,6 +361,40 @@ end
     @test only(filter(b -> b isa Legend, th_merged.content)).framevisible[] == false
 end
 
+@testset "Native Date ticks, tickformat, and colliding axis labels" begin
+    using Dates: Dates, Date, Day, Month
+    dates = Date(2025, 1, 1):Day(14):Date(2025, 12, 31)
+    ts = [(date = d, demand = float(i)) for (i, d) in enumerate(dates)]
+    q_ticks = Date(2025, 1, 1):Month(3):Date(2025, 10, 1)
+
+    function tick_labels(plt)
+        ax = only(axes_of(figure(plt)))
+        lims = ax.finallimits[]
+        _, lbls = Makie.get_ticks(ax.xticks[], ax.xscale[], ax.xtickformat[], lims.origin[1], lims.origin[1] + lims.widths[1])
+        return lbls
+    end
+
+    base = data(ts) * mapping(:date => "Date", :demand => "Load") * visual(Lines)
+    ## Custom Date range + format string.
+    @test tick_labels(base * Axes(x = (; ticks = q_ticks, tickformat = "u yyyy"))) == ["Jan 2025", "Apr 2025", "Jul 2025", "Oct 2025"]
+    ## Custom Date range + scalar formatter callback.
+    @test tick_labels(base * Axes(x = (; ticks = q_ticks, tickformat = d -> Dates.format(d, "u")))) == ["Jan", "Apr", "Jul", "Oct"]
+    ## Automatic ticks + custom format string.
+    @test all(l -> occursin("202", l), tick_labels(base * Axes(x = (; tickformat = "u yyyy"))))
+    ## Date limits work directly in Axes.
+    ax_lim = only(axes_of(figure(base * Axes(x = (; limits = (Date(2025, 1, 1), Date(2025, 6, 30)))))))
+    @test ax_lim.limits[][1][1] == Grafico.datetime2float(Date(2025, 1, 1))
+
+    ## Colliding labels across layers produce an empty axis label unless overridden by Axes.
+    ribbon = [(x = x, y = x, lo = x - 1.0, hi = x + 1.0) for x in 1.0:4.0]
+    p_collide = @plot data(ribbon) * mapping(:x => "Time") begin
+        mapping(lower = :lo, upper = :hi) * visual(Band)
+        mapping(y = :y) * visual(Lines)
+    end
+    @test only(axes_of(figure(p_collide))).ylabel[] == ""
+    @test only(axes_of(figure(p_collide * Axes(y = (; label = "Response"))))).ylabel[] == "Response"
+end
+
 @testset "The weights role reaches visual(Hist)" begin
     rows = (current = [0., 1., 2., 3.], weight = [1., 2., 4., 8.])
     edges = [0., 1., 2., 3.5]

@@ -1,5 +1,5 @@
 using Base: tail
-using Dates: Date, DateTime, Millisecond, Period, Time, TimeType
+using Dates: Dates, Date, DateTime, Millisecond, Period, Time, TimeType
 using Dictionaries: Dictionary
 using GeometryBasics: AbstractGeometry
 using GeoInterface: isgeometry
@@ -804,26 +804,6 @@ datetime2float(x::Union{DateTime, Date}) = datetime2float(DateTime(x) - DateTime
 datetime2float(x::Time) = datetime2float(x - Time(0))
 datetime2float(x::Period) = Millisecond(x) / Millisecond(1)
 
-"""
-    datetimeticks(datetimes::AbstractVector{<:TimeType}, labels::AbstractVector{<:AbstractString})
-
-Generate ticks matching `datetimes` to the corresponding `labels`.
-The result can be passed to `xticks`, `yticks`, or `zticks`.
-"""
-function datetimeticks(datetimes::AbstractVector{<:TimeType}, labels::AbstractVector{<:AbstractString})
-    return map(datetime2float, datetimes), labels
-end
-
-"""
-    datetimeticks(f, datetimes::AbstractVector{<:TimeType})
-
-Compute ticks for the given `datetimes` using a formatting function `f`.
-The result can be passed to `xticks`, `yticks`, or `zticks`.
-"""
-function datetimeticks(f, datetimes::AbstractVector{<:TimeType})
-    return datetimeticks(datetimes, map(string ∘ f, datetimes))
-end
-
 # Analyses like Loess need numeric inputs, so temporal
 # types must be converted to floats before fitting. The results are then converted back
 # to temporal types via `from_unitless_numerical`, because the continuous scale system determines
@@ -930,7 +910,7 @@ _isempty(r::Makie.RichText) = all(_isempty, r.children)
 Base.length(c::CategoricalScale) = length(datavalues(c))
 
 function mergelabels(label1, label2)
-    return if isnothing(label1)
+    return if isnothing(label1) || isnothing(label2)
         nothing
     elseif isequal(label1, label2)
         label1
@@ -939,7 +919,7 @@ function mergelabels(label1, label2)
     elseif _isempty(label2)
         label1
     else
-        label1 # the first layer that gives a title names the scale
+        nothing
     end
 end
 
@@ -1000,20 +980,31 @@ end
 
 function ticks(scale::ContinuousScale)
     _ticks = scale.props.channelprops.ticks
-    return if _ticks === nothing
-        ticks(scale.extrema)
-    else
-        _ticks
+    _fmt = scale.props.channelprops.tickformat
+    if scale.extrema isa NTuple{2, TimeType}
+        T = typeof(first(scale.extrema))
+        if _ticks isa Tuple{AbstractVector{<:TimeType}, AbstractVector}
+            return (map(datetime2float, first(_ticks)), last(_ticks))
+        elseif _ticks === nothing
+            return DateTicksWrapper{T}(Makie.automatic, _fmt)
+        elseif _ticks isa AbstractVector{<:TimeType}
+            return DateTicksWrapper{T}(collect(_ticks), _fmt)
+        else
+            return DateTicksWrapper{T}(_ticks, _fmt)
+        end
     end
+    return _ticks === nothing ? ticks(scale.extrema) : _ticks
 end
 
 ticks((min, max)::NTuple{2, Any}) = automatic
 
-struct DateTicksWrapper{T <: TimeType, Ticks}
+struct DateTicksWrapper{T <: TimeType, Ticks, Format}
     ticks::Ticks
+    format::Format
 end
 
-DateTicksWrapper{T}(ticks) where {T <: TimeType} = DateTicksWrapper{T, typeof(ticks)}(ticks)
+DateTicksWrapper{T}(ticks, format = Makie.automatic) where {T <: TimeType} =
+    DateTicksWrapper{T, typeof(ticks), typeof(format)}(ticks, format)
 
 const DATETIME_EPOCH = DateTime(2020, 01, 01)
 
@@ -1034,16 +1025,41 @@ function float_to_time(vmin, vmax)
     return vmin_t, vmax_t
 end
 
+_format_time_ticks(fmt::AbstractString, vals) = String[Dates.format(v, fmt) for v in vals]
+_format_time_ticks(fmt::Dates.DateFormat, vals) = String[Dates.format(v, fmt) for v in vals]
+function _format_time_ticks(fmt::Function, vals)
+    try
+        out = fmt(vals)
+        out isa AbstractVector && length(out) == length(vals) && return String[string(x) for x in out]
+    catch err
+        err isa MethodError || rethrow()
+    end
+    return String[string(fmt(v)) for v in vals]
+end
+
+function _date_ticks_and_labels(::Type{T}, t::DateTicksWrapper{T}, scale, formatter, vmin_t, vmax_t) where {T <: TimeType}
+    fmt = t.format !== Makie.automatic ? t.format : formatter
+    if t.ticks isa AbstractVector{<:TimeType}
+        vals = t.ticks
+        labels = fmt === Makie.automatic ? string.(vals) : _format_time_ticks(fmt, vals)
+        return vals, labels
+    end
+    vals, default_labels = Makie.get_ticks(t.ticks, scale, Makie.automatic, vmin_t, vmax_t)
+    typed_vals = T === Date ? Date.(vals) : vals
+    labels = fmt === Makie.automatic ? default_labels : _format_time_ticks(fmt, typed_vals)
+    return vals, labels
+end
+
 function Makie.get_ticks(t::DateTicksWrapper{T}, scale, formatter, vmin, vmax) where {T <: Union{DateTime, Date}}
     vmin_dt, vmax_dt = float_to_datetime(vmin, vmax)
-    datetimes, labels = Makie.get_ticks(t.ticks, scale, formatter, vmin_dt, vmax_dt)
-    return map(datetime2float, datetimes), labels
+    vals, labels = _date_ticks_and_labels(T, t, scale, formatter, vmin_dt, vmax_dt)
+    return map(datetime2float, vals), labels
 end
 
 function Makie.get_ticks(t::DateTicksWrapper{Time}, scale, formatter, vmin, vmax)
     vmin_t, vmax_t = float_to_time(vmin, vmax)
-    times, labels = Makie.get_ticks(t.ticks, scale, formatter, vmin_t, vmax_t)
-    return map(datetime2float, times), labels
+    vals, labels = _date_ticks_and_labels(Time, t, scale, formatter, vmin_t, vmax_t)
+    return map(datetime2float, vals), labels
 end
 
 function ticks(::NTuple{2, T}) where {T <: TimeType}
