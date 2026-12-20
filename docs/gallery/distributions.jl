@@ -29,7 +29,8 @@ trees = [
         ("birch", 3.0, 0.4),
     )) for (k, site) in enumerate(("north", "south")) for j = 1:10
 ]
-
+trees
+#-
 answers = ("yes", "no", "maybe")
 survey = [
     (
@@ -37,7 +38,7 @@ survey = [
         answer = answers[1+floor(Int, 3abs(noise(i+offset)))%3],
     ) for (country, offset) in (("Norway", 0), ("Peru", 500)) for i = 1:120
 ]
-nothing #hide
+survey
 #-
 #
 # ## Normalized Histograms by Group

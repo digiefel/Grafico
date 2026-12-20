@@ -26,7 +26,9 @@ trees = [
         ("birch", 3.0, 0.4),
     )) for (k, site) in enumerate(("north", "south")) for j = 1:15
 ]
-
+trees
+#-
+month_ticks = (1:2:12, ["Jan", "Mar", "May", "Jul", "Sep", "Nov"])
 weather = [
     (
         city = city,
@@ -45,8 +47,7 @@ weather = [
         ("Lima", 19.0, 3.0, 8.0, 10),
     ) for m = 1:12
 ]
-month_ticks = (1:2:12, ["Jan", "Mar", "May", "Jul", "Sep", "Nov"])
-nothing #hide
+weather
 #-
 #
 # ## Custom Palettes and Size Ranges

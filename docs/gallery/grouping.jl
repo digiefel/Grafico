@@ -25,7 +25,9 @@ trees = [
         ("birch", 3.0, 0.4),
     )) for j = 1:20
 ]
-
+trees
+#-
+month_ticks = (1:2:12, ["Jan", "Mar", "May", "Jul", "Sep", "Nov"])
 weather = [
     (
         city = city,
@@ -45,8 +47,8 @@ weather = [
         ("Lima", 19.0, 3.0, 8.0, 10),
     ) for year = 2021:2024 for m = 1:12
 ]
-month_ticks = (1:2:12, ["Jan", "Mar", "May", "Jul", "Sep", "Nov"])
-
+weather
+#-
 answers = ("yes", "no", "maybe")
 survey = [
     (
@@ -54,7 +56,7 @@ survey = [
         answer = answers[1+floor(Int, 3abs(noise(i+offset)))%3],
     ) for (country, offset) in (("Norway", 0), ("Peru", 500)) for i = 1:120
 ]
-nothing #hide
+survey
 #-
 #
 # ## Group Means and Error Bars

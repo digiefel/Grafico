@@ -24,7 +24,9 @@ trees = [
         ("birch", 3.0, 0.4),
     )) for j = 1:25
 ]
-
+trees
+#-
+month_ticks = (1:2:12, ["Jan", "Mar", "May", "Jul", "Sep", "Nov"])
 weather = [
     (
         city = city,
@@ -43,8 +45,7 @@ weather = [
         ("Lima", 19.0, 3.0, 8.0, 10),
     ) for m = 1:12
 ]
-month_ticks = (1:2:12, ["Jan", "Mar", "May", "Jul", "Sep", "Nov"])
-nothing #hide
+weather
 #-
 #
 # ## Grouped Scatter Plot
@@ -104,7 +105,7 @@ ribbon = [
 
 @plot data(ribbon) * mapping(:x => "Time (s)") begin
     mapping(lower = :lo, upper = :hi) * visual(Band; color = (:steelblue, 0.25))
-    mapping(y = :y => "Response") * visual(Lines; color = :steelblue, linewidth = 2)
+    mapping(y = :y) * visual(Lines; color = :steelblue, linewidth = 2)
     Axes(y = (; label = "Response"))
 end
 #-
@@ -158,10 +159,11 @@ cf =
 hm | cf
 #-
 #
-# ## Date Axes and `datetimeticks`
+# ## Date Axes
 #
-# `Date` and `DateTime` columns map naturally onto continuous axes. `datetimeticks` formats tick
-# positions using a Julia `Dates.format` callback.
+# `Date` and `DateTime` columns map naturally onto continuous axes with automatic date ticks.
+# Pass `Date` ranges directly to `ticks` and a format string (such as `"u yyyy"`) or function
+# to `tickformat` inside `Axes` to customize them.
 #
 #-
 dates = Date(2025, 1, 1):Day(14):Date(2025, 12, 31)
@@ -174,5 +176,5 @@ q_ticks = Date(2025, 1, 1):Month(3):Date(2025, 10, 1)
 data(ts) *
 mapping(:date => "Date", :demand => "Load (MW)") *
 visual(ScatterLines; color = :teal, linewidth = 2) *
-Axes(x = (; ticks = datetimeticks(d -> Dates.format(d, "u yyyy"), collect(q_ticks))))
+Axes(x = (; ticks = q_ticks, tickformat = "u yyyy"))
 #-

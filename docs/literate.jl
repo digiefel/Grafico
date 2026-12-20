@@ -7,6 +7,17 @@ CairoMakie.activate!(type = "png", px_per_unit = 1.5)
 
 const root = dirname(@__DIR__)
 
+function truncate_tables(markdown::AbstractString)
+    return replace(markdown, r"(?m)^````\n(\d+-element Vector\{@NamedTuple\{[^\n]*\n.*?)^````$"s => function (block)
+        m = match(r"^````\n(.*)\n````$"s, block)
+        m === nothing && return block
+        lines = split(m[1], '\n')
+        length(lines) > 12 || return block
+        kept = vcat(lines[1:6], [" ⋮"], lines[(end-2):end])
+        return "````\n" * join(kept, '\n') * "\n````"
+    end)
+end
+
 """
     write_page(source, page, images, link; replacements = Pair{String,String}[])
 
@@ -28,7 +39,7 @@ function write_page(source, page, images, link; replacements = Pair{String,Strin
         flavor = Literate.CommonMarkFlavor(),
         credit = false,
     )
-    markdown = read(joinpath(build, name * ".md"), String)
+    markdown = truncate_tables(read(joinpath(build, name * ".md"), String))
     pngs = sort(filter(endswith(".png"), readdir(build)))
     for file in pngs
         mv(joinpath(build, file), joinpath(images, file))
