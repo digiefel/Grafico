@@ -283,6 +283,9 @@ end
     @test_throws ArgumentError coord(PolarAxis; rgridcolor = :grey)
     @test_throws ArgumentError coord(Axis; azimuth = 1.0)
     @test_throws ArgumentError figure(graph * coord(PolarAxis) * coord(Axis3))
+    ## `coord(Axis)` is the default axis, with its limits.
+    flat = only(filter(block -> block isa Axis, figure(graph * coord(Axis; x = (; limits = (-1, 5)))).content))
+    @test flat.limits[][1] == (-1, 5)
 end
 
 @testset "Coordinates exclude labels and appearance" begin

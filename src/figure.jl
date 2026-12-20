@@ -898,15 +898,17 @@ function prepare_scaled(plot::Graphic; options...)
             push!(axis, key => value)
         end
     end
-    ## Settings of an Axis, such as the side of the y axis, apply only when the plot draws in one.
-    if !isempty(axis_type)
+    ## Settings of an Axis, such as the side of the y axis and the limits of x and y, apply only when
+    ## the plot draws in one; `coord(Axis)` chooses the default.
+    flat = isempty(axis_type) || only(axis_type) === Makie.Axis
+    if !flat
         type = only(axis_type)
         allowed = coord_settings(type)
         filter!(((key, _),) -> key in allowed, axis)
         push!(axis, :type => type)
     end
     shown = [z === nothing ? l : z for (z, l) in zip(zoom, limits)]
-    any(!isnothing, shown) && isempty(axis_type) && push!(axis, :limits => Tuple(shown))
+    any(!isnothing, shown) && flat && push!(axis, :limits => Tuple(shown))
     settings = scales(; (ROLE_SCALES[r] => value for (r, value) in scales_pairs)...)
     lines = [PlotLine(with_scale_limits(line.layers, limits, yscales), line.shared, line.drawn, line.name) for line in plot.lines]
     isempty(functions) || (lines = retransformed(lines, t -> MovedPoints(functions) ∘ t))
