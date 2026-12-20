@@ -302,7 +302,7 @@ function _format_inspector_values(value, names::Union{Nothing,Dict}, digits::Int
 end
 
 function _collect_inspector_fields(p, categoricalscales, inspector_spec::Union{Nothing,InspectorSpec})
-    mapping = aesthetic_mapping(p)
+    mapping = channel_mapping(p)
     categorical_by_key = Dict{Symbol,Tuple{String,Dict,Any}}()
     for (key, value) in pairs(p.primary)
         scale = get(get(categoricalscales, get(mapping, key, nothing), Dict()), nothing, nothing)
@@ -432,7 +432,7 @@ function processed_lines(lines::Vector{PlotLine}, settings::Scales=scales())::Ve
         layers = mapped_layers(drawable(line.layers))
         isempty(layers.layers) && return Pair{ProcessedLayer,Any}[]
         map(ProcessedLayers(layers, transforms).layers) do p
-            shown = aesthetic_mapping(p)
+            shown = channel_mapping(p)
             skipped = [key for key in line.shared if !haskey(shown, key) && hardcoded_mapping(key) === nothing]
             primary, named, labels = copy(p.primary), copy(p.named), copy(p.labels)
             for key in skipped, values in (primary, named, labels)
@@ -443,12 +443,13 @@ function processed_lines(lines::Vector{PlotLine}, settings::Scales=scales())::Ve
     end
 end
 
-# The layers that map a value. A layer that maps none, such as the line `visual(Scatter)` under a
-# header without a mapping, has no points, and draws nothing until the editor or the code gives it
-# a mapping.
+# The layers that have points: those that map a value, and those whose `visual` fixes all its
+# arguments, such as `visual(Lines, [0, 1], [0, 1])`. A layer with neither, such as the line
+# `visual(Scatter)` under a header without a mapping, draws nothing until the editor or the code
+# gives it a mapping.
 function mapped_layers(drawn::AbstractAlgebraic)::Layers
     layers::Layers = drawn
-    return Layers(filter(layer -> any(!isnothing, layer.positional) || !isempty(layer.named), layers.layers))
+    return Layers(filter(layer -> any(!isnothing, layer.positional) || !isempty(layer.named) || fixes_all(layer), layers.layers))
 end
 
 # The grid of the drawn `lines`: one axis, or one for each y scale when a line has several.
@@ -543,7 +544,7 @@ function scaled_y_spec(lines::Vector{PlotLine}, yscales, args...; legend=(;), te
     end))
     cells = Pair{Tuple{Int,Int},Any}[(1, 1) => primary_spec]
     axes_to_link = [primary_spec]
-    aes = [vec(ae_primary)]
+    channel = [vec(ae_primary)]
     slot_offset = n_prim
     for (ae_sec, sec_spec) in zip(sec_ases, sec_specs)
         ase_sec = only(ae_sec)
@@ -561,7 +562,7 @@ function scaled_y_spec(lines::Vector{PlotLine}, yscales, args...; legend=(;), te
         end))
         push!(cells, (1, 1) => sec_spec)
         push!(axes_to_link, sec_spec)
-        push!(aes, vec(ae_sec))
+        push!(channel, vec(ae_sec))
     end
     if !isempty(insets)
         _append_inset_axes!(cells, (1, 1), primary_plots, insets)
@@ -570,7 +571,7 @@ function scaled_y_spec(lines::Vector{PlotLine}, yscales, args...; legend=(;), te
         all_groups = Dict{Symbol,Any}[Dict{Symbol,Any}(key => entries[i] for (key, entries) in pairs(primary))
             for ps in values(processed) for pieces in ps for (_, primary) in pieces
             if !isempty(primary) for i in eachindex(first(values(primary)))]
-        sections = legend_sections(reduce(vcat, aes), texts, get(legend, :merge, nothing), all_groups)
+        sections = legend_sections(reduce(vcat, channel), texts, get(legend, :merge, nothing), all_groups)
         if !isempty(sections)
             leg_spec = _legend_block_spec(sections, legend)
             leg_spec.then(_LegendBindHook(leg_spec, sections, plot_slots))
@@ -586,7 +587,7 @@ end
 function mappings(plot::Graphic)::Vector{Vector{Symbol}}
     facets = [:wrap, :row, :col, :group]
     return map(processed_lines(drawn_or_kept(plot).lines)) do layers
-        union((Symbol[key for key in keys(aesthetic_mapping(p)) if key isa Symbol] for (p, _) in layers)..., facets)
+        union((Symbol[key for key in keys(channel_mapping(p)) if key isa Symbol] for (p, _) in layers)..., facets)
     end
 end
 
@@ -653,8 +654,9 @@ function category_order(values::Vector)::Vector
     end
 end
 
-# The role of an aesthetic, as `mapping` names it: `:linestyle` for `AesLineStyle`.
-role(aes) = Symbol(lowercase(replace(string(nameof(aes)), r"^Aes" => "")))
+# The role of a channel, as `mapping` names it: `:linestyle` for `LineStyleChannel`.
+role(channel) = Symbol(lowercase(string(scale_key(channel))))
+role(::Type{SizeChannel}) = :markersize
 
 # The pieces of a plot, such as its scatter and its lines: the processed layers of one plot type and
 # one set of attributes.
@@ -664,36 +666,36 @@ piece(p::ProcessedLayer) = (p.plottype, p.attributes)
 # one for each continuous scale, then one for the pieces with their own label. A section without
 # entries is left out. `all_groups` are the values of every group's roles, as `figure` takes them.
 function legend_sections(grid, texts::Vector{Pair{Symbol,Function}}, merge, all_groups::Vector{Dict{Symbol,Any}})
-    scales(kind) = unique(first, [aes => scale for entry in grid
-        for (aes, d) in pairs(legendable_scales(Val(kind),
+    scales(kind) = unique(first, [channel => scale for entry in grid
+        for (channel, d) in pairs(legendable_scales(Val(kind),
             kind === :categorical ? entry.categoricalscales : entry.continuousscales))
         for (id, scale) in pairs(d) if id === nothing])
     categorical, continuous = Dict(scales(:categorical)), scales(:continuous)
     order = first.(scales(:categorical))
     processed = mapreduce(entry -> entry.processedlayers, vcat, grid)
     groups = map(processed) do p
-        mapping = aesthetic_mapping(p)
+        mapping = channel_mapping(p)
         values = Dict(mapping[key] => value for (key, value) in pairs(p.primary)
             if haskey(categorical, get(mapping, key, nothing)) && !haskey(p.scale_mapping, key))
         same = filter(g -> all(((key, value),) -> isequal(get(g, key, nothing), value), pairs(p.primary)), all_groups)
-        for aes in order
-            (haskey(values, aes) || haskey(mapping, role(aes))) && continue
-            found = unique(g[role(aes)] for g in same if haskey(g, role(aes)))
-            length(found) == 1 && (values[aes] = only(found))
+        for channel in order
+            (haskey(values, channel) || haskey(mapping, role(channel))) && continue
+            found = unique(g[role(channel)] for g in same if haskey(g, role(channel)))
+            length(found) == 1 && (values[channel] = only(found))
         end
         piece(p) => values
     end
     for (r, _) in texts
         r in role.(order) || error("The legend text is given for $r, which no categorical role of the plot maps")
     end
-    names = Dict(role(aes) => Dict{Any,String}(zip(datavalues(scale), string.(datalabels(scale))))
-        for (aes, scale) in categorical)
+    names = Dict(role(channel) => Dict{Any,String}(zip(datavalues(scale), string.(datalabels(scale))))
+        for (channel, scale) in categorical)
     sections = map(section_roles(order, groups, merge)) do section
         given = [text for (r, text) in texts if r in role.(section)]
         length(given) <= 1 || error("The legend texts of $(join(role.(section), " and ")) name one section; give one")
         categorical_section(section, categorical, groups, processed, names, isempty(given) ? nothing : only(given))
     end
-    append!(sections, [continuous_section(aes, scale, processed) for (aes, scale) in continuous])
+    append!(sections, [continuous_section(channel, scale, processed) for (channel, scale) in continuous])
     labelled = unique(piece, filter(p -> haskey(p.attributes, :label), processed))
     labels = unique(p.attributes[:label] for p in labelled)
     if !isempty(labels)
@@ -704,35 +706,35 @@ function legend_sections(grid, texts::Vector{Pair{Symbol,Function}}, merge, all_
     return filter(s -> !isempty(s.texts), sections)
 end
 
-# The values of each drawn group in `section`, a vector of aesthetics: one tuple for each distinct
+# The values of each drawn group in `section`, a vector of channels: one tuple for each distinct
 # combination, from the groups that map all of them.
 combinations(section, groups) = unique(reduce(vcat, [group_combinations(section, values)
-    for (_, values) in groups if all(aes -> haskey(values, aes), section)]; init=Tuple[]))
+    for (_, values) in groups if all(channel -> haskey(values, channel), section)]; init=Tuple[]))
 
 # The combinations of the values of `section` in one drawn group. A plot that draws all its groups at
 # once, such as the bars of `BarPlot`, holds a vector of values, one for each
 # element it draws; the combinations then pair the elements' values in order.
 function group_combinations(section, values)
-    any(aes -> values[aes] isa AbstractVector, section) || return [Tuple(values[aes] for aes in section)]
-    n = only(unique(length(values[aes]) for aes in section if values[aes] isa AbstractVector))
-    return [Tuple(values[aes] isa AbstractVector ? values[aes][i] : values[aes] for aes in section) for i in 1:n]
+    any(channel -> values[channel] isa AbstractVector, section) || return [Tuple(values[channel] for channel in section)]
+    n = only(unique(length(values[channel]) for channel in section if values[channel] isa AbstractVector))
+    return [Tuple(values[channel] isa AbstractVector ? values[channel][i] : values[channel] for channel in section) for i in 1:n]
 end
 
-# Whether a drawn group's value of an aesthetic is `value`, or holds it, for a plot that draws all its
+# Whether a drawn group's value of a channel is `value`, or holds it, for a plot that draws all its
 # groups at once.
 drew_value(drawn, value) = drawn isa AbstractVector ? any(isequal(value), drawn) : isequal(drawn, value)
 
-# The aesthetics of each legend section. With `merge = false`, each has its own. Otherwise those
-# that `merge` names share one; then sections join while one of their aesthetics determines the
+# The channels of each legend section. With `merge = false`, each has its own. Otherwise those
+# that `merge` names share one; then sections join while one of their channels determines the
 # others: while there are as many combinations of their values as one of them has values.
 function section_roles(order, groups, merge)
-    merge === false && return [[aes] for aes in order]
+    merge === false && return [[channel] for channel in order]
     merged = merge === true ? role.(order) : merge === nothing ? Symbol[] : collect(merge)
     for r in merged
         r in role.(order) || error("The legend merges $r, which no categorical role of the plot maps")
     end
-    sections = [[aes] for aes in order if !(length(merged) > 1 && role(aes) in merged)]
-    length(merged) > 1 && pushfirst!(sections, [aes for aes in order if role(aes) in merged])
+    sections = [[channel] for channel in order if !(length(merged) > 1 && role(channel) in merged)]
+    length(merged) > 1 && pushfirst!(sections, [channel for channel in order if role(channel) in merged])
     function determined(section)
         found = combinations(section, groups)
         return !isempty(found) && length(found) == maximum(k -> length(unique(getindex.(found, k))), eachindex(section))
@@ -745,44 +747,44 @@ function section_roles(order, groups, merge)
     return sections
 end
 
-# The section of categorical aesthetics: one entry for each combination of their values that is
+# The section of categorical channels: one entry for each combination of their values that is
 # drawn, in the order of the scales. Its text is `text(entry)`, or the values' names, each name once.
 # Its title joins the titles of the scales, each once, without the empty ones.
 function categorical_section(section, scales, groups, processed, names, text)
-    looks = [Dict(zip(datavalues(scales[aes]), plotvalues(scales[aes]))) for aes in section]
+    looks = [Dict(zip(datavalues(scales[channel]), plotvalues(scales[channel]))) for channel in section]
     position(k, value) = something(findfirst(==(value), datavalues(scales[section[k]])), typemax(Int))
     found = sort(combinations(section, groups); by=c -> [position(k, v) for (k, v) in enumerate(c)])
     samples = map(found) do combination
-        entry_samples(Dict(aes => looks[k][combination[k]] for (k, aes) in enumerate(section)),
+        entry_samples(Dict(channel => looks[k][combination[k]] for (k, channel) in enumerate(section)),
             Dict(zip(section, combination)), processed, groups)
     end
     texts = map(found) do combination
-        entry = LegendEntry(Dict(role(aes) => v for (aes, v) in zip(section, combination)), names)
-        text === nothing ? join(unique(names[role(aes)][v] for (aes, v) in zip(section, combination)), ", ") :
+        entry = LegendEntry(Dict(role(channel) => v for (channel, v) in zip(section, combination)), names)
+        text === nothing ? join(unique(names[role(channel)][v] for (channel, v) in zip(section, combination)), ", ") :
             Base.invokelatest(text, entry)
     end
     indices = map(found) do combination
         target = Dict(zip(section, combination))
         [i for (i, (_, vals)) in enumerate(groups)
-            if all(aes -> haskey(vals, aes) && drew_value(vals[aes], target[aes]), keys(target))]
+            if all(channel -> haskey(vals, channel) && drew_value(vals[channel], target[channel]), keys(target))]
     end
-    title = join(filter(!isempty, unique(string(getlabel(scales[aes])) for aes in section)), ", ")
+    title = join(filter(!isempty, unique(string(getlabel(scales[channel])) for channel in section)), ", ")
     return (; samples, texts, title, indices)
 end
 
 # The samples of one entry: one from each piece that drew a group with the entry's `values`, drawn
-# with the entry's `looks`, as `aesthetic => look`.
+# with the entry's `looks`, as `channel => look`.
 function entry_samples(looks, values, processed, groups)
     samples = LegendElement[]
     for p in unique(piece, processed)
-        mapping = aesthetic_mapping(p)
+        mapping = channel_mapping(p)
         attributes = MixedArguments()
         for key in [collect(keys(p.primary)); collect(keys(p.named))]
-            aes = get(mapping, key, nothing)
-            haskey(looks, aes) && !haskey(p.scale_mapping, key) && insert!(attributes, key, looks[aes])
+            channel = get(mapping, key, nothing)
+            haskey(looks, channel) && !haskey(p.scale_mapping, key) && insert!(attributes, key, looks[channel])
         end
         drew = any(groups) do (drawn_by, group)
-            drawn_by == piece(p) && all(aes -> !haskey(group, aes) || drew_value(group[aes], values[aes]), keys(values))
+            drawn_by == piece(p) && all(channel -> !haskey(group, channel) || drew_value(group[channel], values[channel]), keys(values))
         end
         isempty(attributes) || !drew || append!(samples, _legend_elements(p, attributes))
     end
@@ -790,14 +792,14 @@ function entry_samples(looks, values, processed, groups)
 end
 
 # The section of a continuous scale, such as marker sizes: an entry for each of its ticks.
-function continuous_section(aes, scale, processed)
-    _, looks, labels = datavalues_plotvalues_datalabels(aes, scale)
+function continuous_section(channel, scale, processed)
+    _, looks, labels = datavalues_plotvalues_datalabels(channel, scale)
     samples = map(looks) do look
         reduce(vcat, map(unique(piece, processed)) do p
-            mapping = aesthetic_mapping(p)
+            mapping = channel_mapping(p)
             attributes = MixedArguments()
             for key in keys(p.named)
-                get(mapping, key, nothing) === aes && insert!(attributes, key, look)
+                get(mapping, key, nothing) === channel && insert!(attributes, key, look)
             end
             isempty(attributes) ? LegendElement[] : _legend_elements(p, attributes)
         end)
@@ -807,7 +809,7 @@ end
 
 # The scale of each role that `scales(...)` can set.
 const ROLE_SCALES = Dict(:x => :X, :y => :Y, :color => :Color, :marker => :Marker, :linestyle => :LineStyle,
-    :markersize => :MarkerSize, :linewidth => :LineWidth, :wrap => :Wrap, :col => :Col, :row => :Row)
+    :markersize => :Size, :size => :Size, :linewidth => :LineWidth, :wrap => :Wrap, :col => :Col, :row => :Row)
 
 # A step that runs before the analyses of a layer and removes its points outside the limits of x and
 # y, as `limits` of their scales does. `limits[i]` are those of position `i`, or `nothing`.
@@ -1086,17 +1088,38 @@ function _apply_figure_theme!(
     return fig
 end
 
-# A line of a plot as a layer of the header: its positions replace the header's, its named roles add
-# to the header's or replace them, and a role set to `nothing` is removed. A line with its own data,
-# such as a fit's result, keeps its own mapping.
+# A line of a plot as a layer of the header: its arguments by place replace the header's, its named
+# roles add to the header's or replace them, and a role set to `nothing` is removed. An argument that
+# the line fixes in `visual` replaces the header's. A line with its own data, such as a fit's result,
+# keeps its own mapping, and so does a line whose `visual` fixes every argument, such as
+# `visual(Lines, [0, 1], [0, 1])`.
 inherit(::Layer, ::Union{Nothing,Bool}) = nothing
 function inherit(header::Layer, line::Layer)
     line.data === nothing || return line
-    positional = isempty(line.positional) ? header.positional : line.positional
-    first(positional, 1) == [nothing] && length(header.positional) >= 1 &&
-        (positional = [header.positional[1]; positional[2:end]])
-    named = filter(!isnothing, merge(header.named, line.named))
-    return Layer(header.transformation ⨟ line.transformation, header.data, positional, named)
+    fixes_all(line) && return line
+    own = isempty(line.positional)
+    positional = own ? header.positional : line.positional
+    fixed = Set(k for step in steps(line.transformation) if step isa Visual for k in keys(step.fixed))
+    named = filter(!isnothing, merge(filterkeys(!in(fixed), header.named), line.named))
+    return Layer(header.transformation ⨟ line.transformation, header.data, positional, named, own && !isempty(positional))
+end
+
+# Whether the visuals of `layer` fix all the arguments of a form of its plot type, so that it draws a
+# shape of its own.
+function fixes_all(layer::Layer)
+    isempty(layer.positional) && isempty(layer.named) || return false
+    return _fixes_all(layer.transformation, layer)
+end
+function _fixes_all(_, layer::Layer)
+    plottype = drawn_plottype(layer)
+    plottype === nothing && return false
+    visuals = filter(step -> step isa Visual, steps(layer.transformation))
+    places = sum(v -> length(v.arguments), visuals; init = 0)
+    names = Set(k for v in visuals for k in keys(v.fixed))
+    places + length(names) > 0 || return false
+    forms = signatures(plottype)
+    forms === nothing && return true
+    return any(form -> length(form) == places + length(names) && issubset(names, form[places+1:end]), forms)
 end
 inherit(header::Layer, line::Layers) = Layers([inherit(header, layer) for layer in line.layers])
 inherit(header::Layer, line::Apply) = inherit(header, Layer(; transformation = line))
@@ -1116,7 +1139,10 @@ evaluate_analysis(analysis, columns, _) = analysis(columns)
 # logarithmic axis. A layer with several values of y draws them as one y. Other layers stay as they
 # are.
 resolve(::Union{Nothing,Bool}, _, _, _=nothing) = nothing
-function resolve(layer::Layer, items, axes, points=nothing)
+resolve(layer::Layer, items, axes, points=nothing) = _resolve(drawable(layer), items, axes, points)
+# The layers of a shape with units have nothing to compute.
+_resolve(layers::Layers, _, _, _) = layers
+function _resolve(layer::Layer, items, axes, points)
     split = split_y_scales(layer, items, axes, points)
     split === nothing || return split
     named = Pair{Symbol,Any}[role => value for (role, value) in pairs(layer.named)]
@@ -1215,6 +1241,7 @@ end
 
 # The title of a value of `mapping`: the title after `=>`, as in `:I => "V > 0"` and
 # `:I => abs => "V < 0"`, or the column's name.
+title(value::Binned) = title(value.selector)
 title(value) = !(value isa Pair) ? string(column(value)) : last(value) isa AbstractString ? last(value) :
     last(value) isa Pair && last(last(value)) isa AbstractString ? last(last(value)) : string(column(value))
 
@@ -1238,30 +1265,25 @@ resolve(layers::Layers, items, axes, points=nothing) = foldl(+, (resolve(layer, 
 
 # A line that reads the columns of a result: `table` holds the columns the line's mapping reads, one
 # row for each row of the result, and the line takes the roles of the result's columns, such as
-# `color`, so that it shares their legend entries. A line with `y` and no `x` takes the x of the
-# result.
+# `color`, so that it shares their legend entries. A line without arguments by place takes those of
+# the result, which its own arguments replace, as with the header of a plot.
 function over_result(result::Result, table, layer)
-    x = isempty(getfield(result, :positional)) ? nothing : first(getfield(result, :positional))
-    with_x(l) = first(l.positional, 1) == [nothing] ? Layer(l.transformation, l.data, [x; l.positional[2:end]], l.named) : l
-    layer = layer isa Layers ? Layers(map(with_x, layer.layers)) : with_x(layer)
+    places = getfield(result, :positional)
+    with_places(l) = isempty(l.positional) && !fixes_all(l) ? Layer(l.transformation, l.data, places, l.named, !isempty(places)) : l
+    layer = layer isa Layers ? Layers(map(with_places, layer.layers)) : with_places(layer)
     return data(merge(getfield(result, :table), table)) * mapping(; getfield(result, :named)...) * layer
 end
 
 # A result without a visual draws its rows as points.
 drawable(result::Result) = result * visual(Scatter)
-# A layer with `y` and no `x`, as in `mapping(; y=:gap) * visual(Hist)`, draws its values against
-# the vertical axis: a plot type with a `direction` setting, such as `Hist`, `BarPlot` or `Density`,
-# turns to it unless a `visual` sets `direction` already, and other plot types draw the values
-# against their index.
-function drawable(layer::Layer)
-    first(layer.positional, 1) == [nothing] && length(layer.positional) == 2 || return layer
-    visuals = filter(step -> step isa Visual, steps(layer.transformation))
-    turns = any(v -> :direction in Makie.attribute_names(v.plottype), visuals) &&
-        !any(v -> haskey(v.attributes, :direction), visuals)
-    layer = Layer(layer.transformation, layer.data, layer.positional[2:2], layer.named)
-    return turns ? layer * visual(; direction=:x) : layer
-end
-drawable(layers::Layers) = Layers(map(drawable, layers.layers))
+drawable(layer::Layer) = _drawable(layer, fixed_shape(layer))
+drawable(layers::Layers) = Layers(reduce(vcat, (_layers(drawable(layer)) for layer in layers.layers); init = Layer[]))
+# A layer that fixes all its arguments draws its shape, which `PlacedMark` places when a coordinate
+# is in pixels, relative to the panel or scaled.
+_drawable(layer::Layer, ::Nothing) = place_arguments(layer)
+_drawable(layer::Layer, shape) = any(_placed, primitives(shape)) ? mark_layers(shape) : place_arguments(layer)
+_layers(layer::Layer) = Layer[layer]
+_layers(layers::Layers) = layers.layers
 drawable(layers::YScaleLayers) = reduce(+, [drawable(layer) for (_, layer) in layers.layers])
 drawable(layers) = layers
 

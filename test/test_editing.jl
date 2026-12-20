@@ -25,10 +25,13 @@ end
     @test last.(points) ≈ [2, 4, 6, 3, 5]
 end
 
-@testset "Removing a position keeps the positions after it in their place" begin
+@testset "Removing a position keeps the other positions" begin
     plot = Graphic(Grafico.PlotLine[]; header=mapping(mapped(":data.x"), mapped(":data.y")))
-    @test string.(Grafico.set_mapping(plot, nothing, :x, nothing).header.positional) == ["nothing", ":data.y"]
-    only_x = Grafico.set_mapping(plot, nothing, :y, nothing)
-    @test string.(only_x.header.positional) == [":data.x"]
-    @test isempty(Grafico.set_mapping(only_x, nothing, :x, nothing).header.positional)
+    only_y = Grafico.set_mapping(plot, nothing, :x, nothing).header
+    @test isempty(only_y.positional)
+    @test collect(keys(only_y.named)) == [:y]
+    @test string(only_y.named[:y]) == ":data.y"
+    only_x = Grafico.set_mapping(plot, nothing, :y, nothing).header
+    @test collect(keys(only_x.named)) == [:x]
+    @test isempty(Grafico.set_mapping(Grafico.set_mapping(plot, nothing, :y, nothing), nothing, :x, nothing).header.named)
 end

@@ -46,9 +46,9 @@ attach item indices for workspace computations.
 unnest_items(_; columns...) = unnest(; columns...)
 
 """
-    scaled(aesthetic)
+    scaled(channel)
 
-The value of an aesthetic, such as `:x`, `:y` or `:color`, inside its scale: the logarithm of y on a
+The value of a channel, such as `:x`, `:y` or `:color`, inside its scale: the logarithm of y on a
 logarithmic axis, the place of a value in the colour map. `apply(scaled(:y) => mean)` takes the
 mean of the y values as the axis places them, and its result is placed back on the axis: on a
 logarithmic axis, that is the geometric mean. A named role reads an element of the plot type
@@ -56,23 +56,23 @@ instead of a row when the plot type makes elements of its own: `color = scaled(:
 `visual(Hist)` colours each bar by its height.
 """
 struct Scaled
-    aesthetic::Any
+    channel::Any
 end
-scaled(aesthetic) = Scaled(aesthetic)
-Base.show(io::IO, s::Scaled) = (print(io, "scaled("); show(io, s.aesthetic); print(io, ")"))
+scaled(channel) = Scaled(channel)
+Base.show(io::IO, s::Scaled) = (print(io, "scaled("); show(io, s.channel); print(io, ")"))
 
 """
-    pixels(aesthetic)
+    pixels(channel)
 
-The value of an aesthetic as it is drawn: a colour as `RGBAf`, a size in pixels. `strokecolor =
+The value of a channel as it is drawn: a colour as `RGBAf`, a size in pixels. `strokecolor =
 pixels(:color => darker)` gives each point an edge made from the colour of its fill, after the
 colour scale has turned its value into a colour. `darker` takes one colour at a time.
 """
 struct Pixels
-    aesthetic::Any
+    channel::Any
 end
-pixels(aesthetic) = Pixels(aesthetic)
-Base.show(io::IO, p::Pixels) = (print(io, "pixels("); show(io, p.aesthetic); print(io, ")"))
+pixels(channel) = Pixels(channel)
+Base.show(io::IO, p::Pixels) = (print(io, "pixels("); show(io, p.channel); print(io, ")"))
 
 # The value of `scale` at `value`, or `NaN` where it has none, such as `log10` of a negative value.
 scale_value(scale, value) = try
@@ -92,19 +92,30 @@ end
 
 # The column a value of `mapping` names: `:R` in `:R`, in `:R => "R (Ω)"` and in `:R => f => "R"`.
 column(value) = value isa Pair ? column(first(value)) : value
+column(value::Binned) = column(value.selector)
+
+# Whether a value of `mapping` puts its values into bins.
+isbinned(value) = false
+isbinned(value::Binned) = true
+isbinned(value::Pair) = isbinned(first(value))
 
 # The category a group's value gives in a role: the value after the role's transformation, as in
 # `:Chip => uppercase => "chip"` and `(:I => abs) => "|I|"`.
-category(value, raw) = !(value isa Pair) ? raw : first(value) isa Pair ? category(first(value), raw) :
+# A value that has a bin of its own keeps its value in a result, which a later mapping puts into the
+# same bin; a value in a range becomes its bin.
+category(value::Binned, raw) = Binning(value.edges)(category(value.selector, raw))
+category(value::Binned{<:Any,Nothing}, raw) = category(value.selector, raw)
+category(value, raw) = !(value isa Pair) ? raw : first(value) isa Union{Pair,Binned} ? category(first(value), raw) :
     last(value) isa Function ? last(value)(raw) :
     last(value) isa Pair && first(last(value)) isa Function ? first(last(value))(raw) : raw
 
-# The roles of `named` that divide the rows of `columns` into groups: `group`, and the roles of
-# categories, such as `color = :species`. A role of numbers, such as a continuous color, does not
-# divide the rows.
-grouping(named::Vector, columns) = Pair{Symbol,Any}[role => value for (role, value) in named
+# The roles of `named` and the positions that divide the rows of `columns` into groups: `group`,
+# binned ones, such as `x = binned(:diameter, 0:5:50)`, and the roles of categories, such as
+# `wrap = :site`. A role of numbers, such as a continuous color, does not divide the rows.
+grouping(named::Vector, columns, positional::Vector = Any[]) = Pair{Symbol,Any}[role => value
+    for (role, value) in [named; [Symbol(:position, i) => v for (i, v) in enumerate(positional) if isbinned(v)]]
     if column(value) isa Symbol && haskey(columns, column(value)) &&
-       (role === :group || !all(v -> v isa Number || ismissing(v), columns[column(value)]))]
+       (role === :group || isbinned(value) || !all(v -> v isa Number || ismissing(v), columns[column(value)]))]
 
 # The rows of each group, given the key of each row: one vector of rows for each distinct key, in the
 # order of their first rows, so a result keeps the order of the data. Keys are compared with
@@ -180,7 +191,7 @@ are the rows with equal values in the roles of categories, such as `color = :spe
 `group`; without such roles, `f` runs once on all rows.
 
 The source is a column, such as `:diameter`, several columns, such as `[:diameter, :height]`, which
-`f` takes as separate arguments, or the value of an aesthetic in its scale, such as `scaled(:y)`.
+`f` takes as separate arguments, or the value of a channel in its scale, such as `scaled(:y)`.
 `apply(f)` passes the group's rows as the kind of table given to `data`: for a vector of named
 tuples, the vector of the group's rows, so `apply(rows -> argmax(row -> row.height, rows))` gives the
 tallest tree of each group. What `f` returns decides the table:
@@ -228,15 +239,15 @@ function parts(computation)
     return (source, rest, nothing)
 end
 
-# The value of an aesthetic in the rows of a group, for `scaled`: the value its role maps, after
+# The value of a channel in the rows of a group, for `scaled`: the value its role maps, after
 # the function of its axis.
-function aesthetic_value(aesthetic::Symbol, columns, rows, positional::Vector, named::Vector, axes)
-    index = findfirst(==(aesthetic), (:x, :y, :z))
+function channel_value(channel::Symbol, columns, rows, positional::Vector, named::Vector, axes)
+    index = findfirst(==(channel), (:x, :y, :z))
     value = index !== nothing ? (index <= length(positional) ? positional[index] : nothing) :
-        get(Dict(named), aesthetic, nothing)
-    value === nothing && error("scaled(:$aesthetic) reads the aesthetic $aesthetic, which the layer does not map")
+        get(Dict(named), channel, nothing)
+    value === nothing && error("scaled(:$channel) reads the channel $channel, which the layer does not map")
     raw = category.(Ref(value), columns[column(value)][rows])
-    scale = index === nothing ? identity : get(get(axes, aesthetic, (;)), :scale, identity)
+    scale = index === nothing ? identity : get(get(axes, channel, (;)), :scale, identity)
     return scale_value.(Ref(scale), raw), unscaled(scale), column(value)
 end
 
@@ -249,7 +260,7 @@ function arguments(source, columns, rows, positional, named, axes, form = Tables
     source isa AbstractVector && return Tuple(columns[s][rows] for s in source), identity, nothing
     source isa Tuple && return Tuple(columns[s][rows] for s in source), identity, nothing
     if source isa Scaled
-        values, back, name = aesthetic_value(source.aesthetic, columns, rows, positional, named, axes)
+        values, back, name = channel_value(source.channel, columns, rows, positional, named, axes)
         return (values,), back, name
     end
     error("apply takes a column, such as :x, several columns, such as [:x, :y], or scaled(:y); not $source")
@@ -295,7 +306,7 @@ end
 # The result of `step` over `columns`, a table whose columns `positional` and `named` map: one
 # table for each group of rows, put together. `axes` holds the settings of the x and y scales.
 function Result(step::Apply, columns::NamedTuple, positional::Vector, named::Vector; axes = (;), form = Tables.columntable)::Result
-    roles = grouping(named, columns)
+    roles = grouping(named, columns, positional)
     ## A group is the rows with equal values of the roles, each read as the role reads it: with
     ## `group = :diameter => bin`, the rows of one bin. The key column holds that value.
     keyed = unique(Symbol[column(v) for (_, v) in roles])

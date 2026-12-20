@@ -1,8 +1,8 @@
-# Marks with `rel` or `px` in their coordinates. A Makie plot reads all its points in one space, so
+# Shapes with coordinates in pixels, relative to the panel or in the space of a scale. A Makie plot reads all its points in one space, so
 # such a mark is drawn in data coordinates that are computed again whenever the limits or the size
 # of the panel change.
 
-# Private Makie recipe that draws a list of primitive marks with units in one panel.
+# Private Makie recipe that draws a list of shapes with units in one panel.
 Makie.@recipe_internal PlacedMark (marks,) begin
     "Color of a mark whose style sets none: the color of text, as for an axis label."
     color = @inherit textcolor
@@ -19,10 +19,12 @@ end
 Makie.convert_arguments(::Type{<:PlacedMark}, m::PrimitiveMark) = (PrimitiveMark[m],)
 Makie.convert_arguments(::Type{<:PlacedMark}, ms::AbstractVector{<:PrimitiveMark}) = (collect(PrimitiveMark, ms),)
 
-_is_plain(m::Measure) = iszero(m.pixel) && iszero(m.relative) && m.origin !== :edge
+_is_plain(m::Measure) = iszero(m.pixel) && iszero(m.relative) && m.origin in (:data, :none)
 _placed_coordinates(p::PrimitiveMark) = [place_point(p.transform, x, y) for (x, y) in p.points]
-# An arrow is always placed, because the size of its head is in pixels.
-_placed(p::PrimitiveMark) = p.kind === :arrow || !all(xy -> all(_is_plain, xy), _placed_coordinates(p))
+_placed(p::PrimitiveMark) = !all(xy -> all(_is_plain, xy), _placed_coordinates(p))
+
+# The shapes that `visual(PlacedMark, marks)` draws, so that `T`, `U` and `R` move them again.
+shape(::Type{<:PlacedMark}, arguments, attributes) = CompositeMark(AbstractMark[(v.x for v in only(arguments))...])
 
 # Where each point of `p` lands in the data coordinates of `scene`, for the viewport `vp`.
 function _placed_points(scene::Makie.Scene, p::PrimitiveMark, vp)
@@ -33,11 +35,16 @@ function _placed_points(scene::Makie.Scene, p::PrimitiveMark, vp)
     to_data(q) = Makie.apply_transform(itf, Makie.Point2d(Makie.project(scene, :pixel, :data, Makie.Point2d(q...))[1:2]...))
     centre_px = w ./ 2
     centre = to_data(centre_px)
-    # The pixel of the value `v` on axis `i`, and the value at the pixel `q` on axis `i`.
+    centre_scaled = Makie.apply_transform(tf, centre)
+    # The pixel of the value `v` on axis `i`, of the place `v` in the space of its scale, and the
+    # value at the pixel `q` on axis `i`.
     axis_pixel(i, v) = to_pixel(i == 1 ? (v, centre[2]) : (centre[1], v))[i]
+    scaled_pixel(i, v) = Makie.project(scene, :data, :pixel, Makie.Point2d(i == 1 ? (v, centre_scaled[2]) : (centre_scaled[1], v)))[i]
     axis_value(i, q) = to_data(i == 1 ? (q, centre_px[2]) : (centre_px[1], q))[i]
     pixel(i, m::Measure) = if m.origin === :data
         axis_pixel(i, m.data) + m.pixel + m.relative * w[i]
+    elseif m.origin === :scaled
+        scaled_pixel(i, m.data) + m.pixel + m.relative * w[i]
     else
         # From the edge of the panel; a value on the axis is then a length along it.
         from_edge = m.relative * w[i] + m.pixel
@@ -61,8 +68,7 @@ function Makie.plot!(pm::PlacedMark)
     children = Makie.AbstractPlot[]
     listeners = Makie.ObserverFunction[]
     # Draw the marks again whenever they change, as when an editor moves one: their number and kinds
-    # may change too.
-    # TODO: draw all primitives of one kind with one child plot, for marks repeated once per row.
+    # may change too. One child plot draws each run of marks that `joins` allows.
     function draw!(marks)
         for c in children
             filter!(x -> x !== c, pm.plots)
@@ -71,26 +77,23 @@ function Makie.plot!(pm::PlacedMark)
         foreach(Makie.off, listeners)
         empty!(children)
         empty!(listeners)
-        for p in marks
-            t = p.transform
-            pts = Makie.Observable(_placed_points(scene, p, Makie.viewport(scene)[]))
+        styles = [_only(merge(NamedTuple(layer_style), _drawn_attributes(p.plottype, p)), p.plottype) for p in marks]
+        for run in runs([Makie.plotsym(p.plottype) for p in marks], styles)
+            P = marks[first(run)].plottype
+            placed(vp) = [_placed_points(scene, marks[i], vp) for i in run]
+            pts = Makie.Observable(placed(Makie.viewport(scene)[]))
             push!(listeners, Makie.onany(scene.camera.projectionview, Makie.viewport(scene)) do _, vp
-                pts[] = _placed_points(scene, p, vp)
+                pts[] = placed(vp)
             end...)
-            style = merge(NamedTuple(layer_style), t.style)
-            if p.kind === :poly
-                push!(children, Makie.poly!(pm, Makie.lift(Polygon, pts); common..., _only(style, Poly)...))
-            elseif p.kind === :lines
-                push!(children, Makie.lines!(pm, pts; common..., _only(style, Lines)...))
-            elseif p.kind === :arrow
-                push!(children, Makie.lines!(pm, pts; common..., _only(style, Lines)...))
-                head = Makie.lift(pts) do (from, to)
-                    Polygon(_arrow_head(scene, from, to, get(t.style, :arrowsize, 10)))
-                end
-                push!(children, Makie.poly!(pm, head; common..., strokewidth=0, _only(style, Poly)...))
-            elseif p.kind === :text
-                θ = atan(t.c, t.a)
-                push!(children, Makie.text!(pm, Makie.lift(first, pts); text=p.text, rotation=θ, common..., _only(style, Makie.Text)...))
+            if length(run) == 1
+                arguments = [Makie.lift(pts -> _draw_arguments(P, only(pts))[i], pts) for i in eachindex(_draw_arguments(P, only(pts[])))]
+                push!(children, Makie.plotfunc!(P)(pm, arguments...; common..., styles[only(run)]...))
+            else
+                kind = Val(Makie.plotsym(P))
+                argument = Makie.lift(pts -> first(joined(kind, [only(_draw_arguments(P, q)) for q in pts])), pts)
+                counts = last(joined(kind, [only(_draw_arguments(P, q)) for q in pts[]]))
+                style = joined_colour(styles[first(run)], styles[run], counts)
+                push!(children, Makie.plotfunc!(P)(pm, argument; common..., style...))
             end
         end
     end
@@ -101,19 +104,6 @@ end
 
 _mark_color(color) = color
 _mark_color(color::AbstractVector) = only(color)
-
-# The three corners of an arrow head of `size` pixels with its tip at `to`, in data coordinates.
-function _arrow_head(scene::Makie.Scene, from, to, size)
-    tf = scene.transformation.transform_func[]
-    itf = something(Makie.inverse_transform(tf), identity)
-    px(q) = Makie.Point2d(Makie.project(scene, :data, :pixel, Makie.apply_transform(tf, q))[1:2]...)
-    tip = px(to)
-    d = tip - px(from)
-    d = iszero(d) ? Makie.Vec2d(1, 0) : d / sqrt(sum(abs2, d))
-    n = Makie.Vec2d(-d[2], d[1])
-    corners = (tip, tip - size * d + size / 2 * n, tip - size * d - size / 2 * n)
-    return [Makie.apply_transform(itf, Makie.Point2d(Makie.project(scene, :pixel, :data, Makie.Point3d(c..., 0))[1:2]...)) for c in corners]
-end
 
 # The limits of the axes include a coordinate only when it is measured from the zero of the axis,
 # and then only its value on the axis. `NaN` leaves an axis alone, as for `Makie.VSpan`.
@@ -131,7 +121,6 @@ Makie.boundingbox(pm::PlacedMark, ::Symbol=:data) = Makie.apply_transform_and_mo
 _only(style::NamedTuple, ::Type{P}) where {P} =
     (; (k => v for (k, v) in pairs(style) if k in Makie.attribute_names(P))...)
 
-# The legend entry of marks with units, as `visual(f)` draws them for each row of a layer: a line in
-# their color.
+# The legend entry of shapes with units: a line in their color.
 legend_elements(T::Type{PlacedMark}, attributes, scale_args::MixedArguments) =
     [LineElement(color = _get(T, scale_args, attributes, :color))]

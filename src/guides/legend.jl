@@ -18,10 +18,10 @@ position `figpos`. All `kwargs` are forwarded to Makie's `Legend` constructor.
 
 The order of scales represented in the legend can be changed with the `order` keyword.
 By default, legend sections are ordered the same as they appear in the plot specification.
-Assuming three scales `Color`, `MarkerSize` and `custom` exist in a spec, you can pass a vector
-to reorder them like `[:MarkerSize, :custom, :Color]`, or merge multiple entries together with
-a nested vector like `[[:MarkerSize, :custom], :Color]`, or give merged sections a title with the
-pair syntax `[[:MarkerSize, :custom] => "Merged group", :Color]`.
+Assuming three scales `Color`, `Size` and `custom` exist in a spec, you can pass a vector
+to reorder them like `[:Size, :custom, :Color]`, or merge multiple entries together with
+a nested vector like `[[:Size, :custom], :Color]`, or give merged sections a title with the
+pair syntax `[[:Size, :custom] => "Merged group", :Color]`.
 """
 function legend!(figpos, grid; order = nothing, hide_unused = true, kwargs...)
     legend = compute_legend(grid; order, hide_unused)
@@ -55,10 +55,10 @@ compute_legend(fg::FigureGrid; order, hide_unused = true) = compute_legend(fg.gr
 
 # ignore positional scales and keywords that don't support legends
 function legendable_scales(kind::Val, scales)
-    in_principle_legendable = filterkeys(aes -> scale_is_legendable(kind, aes), scales)
-    disabled_legends_filtered = map(pairs(in_principle_legendable)) do (aes, dict)
+    in_principle_legendable = filterkeys(channel -> scale_is_legendable(kind, channel), scales)
+    disabled_legends_filtered = map(pairs(in_principle_legendable)) do (channel, dict)
         filter(dict) do scale
-            scale.props.legend && !(aes === AesColor && should_use_colorbar(scale))
+            scale.props.legend && !(channel === ColorChannel && should_use_colorbar(scale))
         end
     end
     remaining = filter(!isempty, disabled_legends_filtered)
@@ -66,13 +66,13 @@ function legendable_scales(kind::Val, scales)
 end
 
 scale_is_legendable(kind::Union{Val{:categorical}, Val{:continuous}}, _) = false
-scale_is_legendable(kind::Val{:categorical}, ::Type{AesColor}) = true
-scale_is_legendable(kind::Val{:categorical}, ::Type{AesMarker}) = true
-scale_is_legendable(kind::Val{:categorical}, ::Type{AesLineStyle}) = true
-scale_is_legendable(kind::Val{:categorical}, ::Type{AesMarkerSize}) = true
-scale_is_legendable(kind::Val{:continuous}, ::Type{AesMarkerSize}) = true
-scale_is_legendable(kind::Val{:categorical}, ::Type{AesLineWidth}) = true
-scale_is_legendable(kind::Val{:continuous}, ::Type{AesLineWidth}) = true
+scale_is_legendable(kind::Val{:categorical}, ::Type{ColorChannel}) = true
+scale_is_legendable(kind::Val{:categorical}, ::Type{MarkerChannel}) = true
+scale_is_legendable(kind::Val{:categorical}, ::Type{LineStyleChannel}) = true
+scale_is_legendable(kind::Val{:categorical}, ::Type{SizeChannel}) = true
+scale_is_legendable(kind::Val{:continuous}, ::Type{SizeChannel}) = true
+scale_is_legendable(kind::Val{:categorical}, ::Type{LineWidthChannel}) = true
+scale_is_legendable(kind::Val{:continuous}, ::Type{LineWidthChannel}) = true
 
 function unique_by(f, collection)
     s = Set() # type constraining this via `return_type` had some stack overflow problem on 1.6
@@ -88,7 +88,7 @@ function unique_by(f, collection)
 end
 
 struct ScaleWithMeta
-    aes::Type{<:Aesthetic}
+    channel::Type{<:VisualChannel}
     scale_id::Union{Nothing, Symbol}
     scale::Union{CategoricalScale, ContinuousScale}
 end
@@ -101,10 +101,10 @@ categorical_scales_mergeable(c1, c2) = false # there can be continuous scales in
 
 # Build a lookup mapping each unique layer signature (plottype, attributes)
 # to the set of data values it actually has data for.
-# This is called once per legend section with specific (aess, scale_ids),
-# so layers using different scale IDs for the same aesthetic don't conflict
+# This is called once per legend section with specific (channels, scale_ids),
+# so layers using different scale IDs for the same channel don't conflict
 # even though they may share the same (plottype, attributes) key.
-function _build_layer_data_presence(processedlayers, aess, scale_ids)
+function _build_layer_data_presence(processedlayers, channels, scale_ids)
     result = Dict{Any, Set{Any}}()
     for pl in processedlayers
         # Skip processedlayers with empty data (can happen with pregrouped)
@@ -113,11 +113,11 @@ function _build_layer_data_presence(processedlayers, aess, scale_ids)
         _has_data || continue
 
         sig = (pl.plottype, pl.attributes)
-        aes_mapping = aesthetic_mapping(pl)
+        mapped_channels = channel_mapping(pl)
         all_kv = merge(Dictionary(pl.positional), pl.primary, pl.named)
-        for (aes, scale_id) in zip(aess, scale_ids)
+        for (channel, scale_id) in zip(channels, scale_ids)
             for (key, val) in pairs(all_kv)
-                if get(aes_mapping, key, nothing) === aes &&
+                if get(mapped_channels, key, nothing) === channel &&
                         get(pl.scale_mapping, key, nothing) === scale_id
                     s = get!(Set{Any}, result, sig)
                     if val isa AbstractArray
@@ -164,12 +164,12 @@ function compute_legend(grid::Matrix{<:Union{AxisEntries, AxisSpecEntries}}; ord
 
     scales_by_symbol = Dictionary{Symbol, ScaleWithMeta}()
 
-    _aes_sym(::Type{A}) where {A <: Aesthetic} = Symbol(replace(string(nameof(A)), r"^Aes" => ""))
+    _channel_sym(::Type{A}) where {A <: VisualChannel} = scale_key(A)
 
-    for (aes, scaledict) in scales
+    for (channel, scaledict) in scales
         for (scale_id, scale) in pairs(scaledict)
-            symbol = scale_id === nothing ? _aes_sym(aes) : scale_id
-            insert!(scales_by_symbol, symbol, ScaleWithMeta(aes, scale_id, scale))
+            symbol = scale_id === nothing ? _channel_sym(channel) : scale_id
+            insert!(scales_by_symbol, symbol, ScaleWithMeta(channel, scale_id, scale))
         end
     end
 
@@ -255,11 +255,11 @@ function compute_legend(grid::Matrix{<:Union{AxisEntries, AxisSpecEntries}}; ord
                 end
 
                 scalewithmetas = [scales_by_symbol[sym] for sym in symgroup]
-                aess = [scalewithmeta.aes for scalewithmeta in scalewithmetas]
+                channels = [scalewithmeta.channel for scalewithmeta in scalewithmetas]
                 scale_ids = [scalewithmeta.scale_id for scalewithmeta in scalewithmetas]
                 _scales = [scalewithmeta.scale for scalewithmeta in scalewithmetas]
 
-                dpds = [datavalues_plotvalues_datalabels(aes, scale) for (aes, scale) in zip(aess, _scales)]
+                dpds = [datavalues_plotvalues_datalabels(channel, scale) for (channel, scale) in zip(channels, _scales)]
 
                 # Check that all scales in the merge group are compatible for the legend
                 # (they should be if we have computed them, but they might not be if they were passed manually)
@@ -292,7 +292,7 @@ function compute_legend(grid::Matrix{<:Union{AxisEntries, AxisSpecEntries}}; ord
                 # each (plottype, attributes) pair actually has, by iterating over all
                 # processedlayers and collecting the primary values for matching keys.
                 layer_has_dataval = if _hide_unused
-                    _build_layer_data_presence(processedlayers, aess, scale_ids)
+                    _build_layer_data_presence(processedlayers, channels, scale_ids)
                 else
                     nothing
                 end
@@ -300,19 +300,19 @@ function compute_legend(grid::Matrix{<:Union{AxisEntries, AxisSpecEntries}}; ord
                 # We are layering legend elements on top of each other by deriving them from the processed layers,
                 # each processed layer can contribute a vector of legend elements for each data value in the scale.
                 for processedlayer in unique_processedlayers
-                    aes_mapping = aesthetic_mapping(processedlayer)
+                    mapped_channels = channel_mapping(processedlayer)
 
                     # for each scale in the merge group, we're extracting the keys (of all positional and keyword mappings)
-                    # for which the aesthetic and the scale id match a mapping of the processed layer
+                    # for which the channel and the scale id match a mapping of the processed layer
                     # (so basically we're finding all mappings which have used this scale)
-                    all_plotval_kwargs = map(aess, scale_ids, dpds) do aes, scale_id, (_, plotvals, _)
+                    all_plotval_kwargs = map(channels, scale_ids, dpds) do channel, scale_id, (_, plotvals, _)
                         matching_keys = filter(keys(merge(Dictionary(processedlayer.positional), processedlayer.primary, processedlayer.named))) do key
-                            get(aes_mapping, key, nothing) === aes &&
+                            get(mapped_channels, key, nothing) === channel &&
                                 get(processedlayer.scale_mapping, key, nothing) === scale_id
                         end
 
                         # for each mapping which used the scale, we extract the matching plot value
-                        # for example the processed layer might have used the current `AesColor` scale
+                        # for example the processed layer might have used the current `ColorChannel` scale
                         # on the `color` mapping keyword, so we store `{:color => red}`, `{:color => blue}`, etc,
                         # one for each value in the categorical scale
                         map(plotvals) do plotval
@@ -380,20 +380,20 @@ function compute_legend(grid::Matrix{<:Union{AxisEntries, AxisSpecEntries}}; ord
     return elements_list, labels, titles
 end
 
-datavalues_plotvalues_datalabels(aes, scale::CategoricalScale) = datavalues(scale), plotvalues(scale), datalabels(scale)
-function datavalues_plotvalues_datalabels(aes::Type{AesMarkerSize}, scale::ContinuousScale)
-    props = scale.props.aesprops::AesMarkerSizeContinuousProps
+datavalues_plotvalues_datalabels(channel, scale::CategoricalScale) = datavalues(scale), plotvalues(scale), datalabels(scale)
+function datavalues_plotvalues_datalabels(channel::Type{SizeChannel}, scale::ContinuousScale)
+    props = scale.props.channelprops::SizeContinuousProps
     _, s_extrema = strip_units(scale, collect(nonsingular_limits(scale.extrema)))
     tickvalues, ticklabels = Makie.get_ticks(props.ticks, identity, props.tickformat, s_extrema...)
     t_extrema = extrema(tickvalues)
     if t_extrema[1] < s_extrema[1] || t_extrema[2] > s_extrema[2]
-        error("Range of tick values for MarkerSize scale $(t_extrema) exceeds data range $(s_extrema)")
+        error("Range of tick values for Size scale $(t_extrema) exceeds data range $(s_extrema)")
     end
     markersizes = values_to_markersizes(tickvalues, props.sizerange, s_extrema)
     return tickvalues, markersizes, ticklabels
 end
-function datavalues_plotvalues_datalabels(aes::Type{AesLineWidth}, scale::ContinuousScale)
-    props = scale.props.aesprops::AesLineWidthContinuousProps
+function datavalues_plotvalues_datalabels(channel::Type{LineWidthChannel}, scale::ContinuousScale)
+    props = scale.props.channelprops::LineWidthContinuousProps
     _, s_extrema = strip_units(scale, collect(nonsingular_limits(scale.extrema)))
     tickvalues, ticklabels = Makie.get_ticks(props.ticks, identity, props.tickformat, s_extrema...)
     t_extrema = extrema(tickvalues)

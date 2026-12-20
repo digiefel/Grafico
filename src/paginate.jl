@@ -138,7 +138,7 @@ function paginate_axes_grid(agrid::Matrix{AxisSpecEntries}; wrap = nothing, row 
     representative = agrid[1, 1]
     catscales = representative.categoricalscales
     if wrap !== nothing
-        scale = extract_single(AesWrap, catscales)
+        scale = extract_single(WrapChannel, catscales)
         scale === nothing && error("Pagination by `wrap` failed because no corresponding scale is present in the spec.")
 
         paginated = Matrix{AxisSpecEntries}[]
@@ -163,9 +163,9 @@ function paginate_axes_grid(agrid::Matrix{AxisSpecEntries}; wrap = nothing, row 
                 wrapped_positions,
                 scale.label,
                 (Accessors.@set props.categories = dvalues[groupindices] .=> dlabels[groupindices]),
-                scale.aes,
+                scale.channel,
             )
-            new_catscales = merge_in_scale(catscales, AesWrap, sliced_scale)
+            new_catscales = merge_in_scale(catscales, WrapChannel, sliced_scale)
 
             mat_dimensions = (maximum(first.(wrapped_positions)), maximum(last.(wrapped_positions)))
             mat = [
@@ -192,9 +192,9 @@ function paginate_axes_grid(agrid::Matrix{AxisSpecEntries}; wrap = nothing, row 
             push!(paginated, mat)
         end
     elseif row !== nothing || col !== nothing
-        rowscale = extract_single(AesRow, catscales)
+        rowscale = extract_single(RowChannel, catscales)
         rowscale === nothing && row !== nothing  && error("Pagination by `row` failed because no corresponding scale is present in the spec.")
-        colscale = extract_single(AesCol, catscales)
+        colscale = extract_single(ColChannel, catscales)
         colscale === nothing && col !== nothing && error("Pagination by `col` failed because no corresponding scale is present in the spec.")
 
         paginated = Matrix{AxisSpecEntries}[]
@@ -213,9 +213,9 @@ function paginate_axes_grid(agrid::Matrix{AxisSpecEntries}; wrap = nothing, row 
                         1:length(row_dvalues),
                         rowscale.label,
                         (Accessors.@set props.categories = nothing), # categories are already baked in and should not be reapplied later
-                        rowscale.aes,
+                        rowscale.channel,
                     )
-                    new_catscales = merge_in_scale(new_catscales, AesRow, sliced_rowscale)
+                    new_catscales = merge_in_scale(new_catscales, RowChannel, sliced_rowscale)
                 end
                 if col !== nothing
                     props = colscale.props
@@ -224,9 +224,9 @@ function paginate_axes_grid(agrid::Matrix{AxisSpecEntries}; wrap = nothing, row 
                         1:length(col_dvalues),
                         colscale.label,
                         (Accessors.@set props.categories = nothing), # categories are already baked in and should not be reapplied later
-                        colscale.aes,
+                        colscale.channel,
                     )
-                    new_catscales = merge_in_scale(new_catscales, AesCol, sliced_colscale)
+                    new_catscales = merge_in_scale(new_catscales, ColChannel, sliced_colscale)
                 end
                 agrid_slice = agrid[row_groupindices, col_groupindices]
                 pag_agrid = map(CartesianIndices(agrid_slice)) do paginated_idx
@@ -248,14 +248,14 @@ function paginate_axes_grid(agrid::Matrix{AxisSpecEntries}; wrap = nothing, row 
     return paginated
 end
 
-function merge_in_scale(m::MultiAesScaleDict, key::Type{<:Aesthetic}, scale)
+function merge_in_scale(m::MultiChannelScaleDict, key::Type{<:VisualChannel}, scale)
     new_m = typeof(m)()
     @assert haskey(m, key)
-    for aes in keys(m)
-        if aes === key
+    for channel in keys(m)
+        if channel === key
             insert!(new_m, key, Dictionary{Union{Nothing, Symbol}, CategoricalScale}([only(keys(m[key]))], [scale]))
         else
-            insert!(new_m, aes, m[aes])
+            insert!(new_m, channel, m[channel])
         end
     end
     return new_m

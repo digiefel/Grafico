@@ -126,6 +126,16 @@ function select(data::Columns, direct::DirectData{T}) where {T}
     return (arr,) => identity => "" => nothing
 end
 
+# A binned selector: the values of its selector, put into bins.
+function select(data, b::Binned)
+    vs, (f, (label, scaleid)) = select(data, b.selector)
+    return vs => (Binning(b.edges) ∘ f) => label => scaleid
+end
+function select(data, x::Pair{<:Binned, <:Union{Symbol, AbstractString}})
+    vs, (f, (_, scaleid)) = select(data, first(x))
+    return vs => f => to_string(last(x)) => scaleid
+end
+
 # treat a tuple of columns as a column of tuples by default
 select(data, x::Tuple{Vararg{Union{Symbol, String}}}) = select(data, x => tuple)
 

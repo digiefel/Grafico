@@ -8,40 +8,143 @@ using PlotUtils: AbstractColorList
 import Accessors
 import NaturalSort
 
-## Aesthetics
+## Channels
 
-abstract type Aesthetic end
+# A *channel* is a kind of visual quantity that a mapped column can drive, such as the x position or
+# the colour. Each channel has its own scale, which turns data values into values Makie draws.
+# Every channel type ends in `Channel`; the name without that suffix is the key of its scale in
+# `scales(...)`, for example `Color` for `ColorChannel`.
+#
+# The channels that a field of a mark can take are also wrappers of a value, so that the type of a
+# field says which scale its mapped column goes through: `r::DeltaXChannel` holds a length on the x
+# axis. A wrapper of a number is a `Real` and a wrapper of a colour a `Colorant`, so the code that
+# draws a mark computes with its fields as with plain values.
 
-struct AesX <: Aesthetic end
-struct AesY <: Aesthetic end
-struct AesZ <: Aesthetic end
-struct AesDeltaX <: Aesthetic end
-struct AesDeltaY <: Aesthetic end
-struct AesDeltaZ <: Aesthetic end
-struct AesWrap <: Aesthetic end
-struct AesRow <: Aesthetic end
-struct AesCol <: Aesthetic end
-struct AesGroup <: Aesthetic end
-struct AesColor <: Aesthetic end
-struct AesMarker <: Aesthetic end
-struct AesMarkerSize <: Aesthetic end
-struct AesDodgeX <: Aesthetic end
-struct AesDodgeY <: Aesthetic end
-struct AesStack <: Aesthetic end
-struct AesLineStyle <: Aesthetic end
-struct AesLineWidth <: Aesthetic end
+"""
+    NumberChannel <: Real
+
+A number of a channel, such as a position on the x axis (`XChannel`), a length along it
+(`DeltaXChannel`) or a size (`SizeChannel`), as a field of a mark holds it. It computes as the
+number it holds, which can also be a coordinate in [`pixels`](@ref), [`relative`](@ref) to the
+panel or [`scaled`](@ref).
+"""
+abstract type NumberChannel <: Real end
+
+for name in (:XChannel, :YChannel, :ZChannel, :DeltaXChannel, :DeltaYChannel, :SizeChannel)
+    @eval begin
+        struct $name <: NumberChannel
+            value::Union{Float64,Measure}
+            $name(value::Real) = new(Float64(value))
+            $name(value::Measure) = new(value)
+            $name(value::NumberChannel) = new(value.value)
+        end
+        Base.convert(::Type{$name}, value::Union{Real,Measure}) = $name(value)
+        Base.convert(::Type{$name}, value::$name) = value
+    end
+end
+
+"""
+    ColorChannel <: Colorant
+
+A colour of the colour scale, as a field of a mark holds it: `color::ColorChannel`.
+"""
+struct ColorChannel <: Makie.Colorant{Float32,4}
+    value::RGBAf
+    ColorChannel(value) = new(Makie.to_color(value))
+end
+Base.convert(::Type{ColorChannel}, value::ColorChannel) = value
+Base.convert(::Type{ColorChannel}, value) = ColorChannel(value)
+Base.convert(::Type{ColorChannel}, value::Makie.Colorant) = ColorChannel(value)
+Base.convert(::Type{RGBAf}, c::ColorChannel) = c.value
+Makie.to_color(c::ColorChannel) = c.value
+
+"""
+    MarkerChannel, LineStyleChannel
+
+A marker or a line style of their palettes, as a field of a mark holds it.
+"""
+struct MarkerChannel
+    value::Any
+end
+struct LineStyleChannel
+    value::Any
+end
+Base.convert(::Type{C}, value) where {C<:Union{MarkerChannel,LineStyleChannel}} = C(value)
+Base.convert(::Type{C}, value::C) where {C<:Union{MarkerChannel,LineStyleChannel}} = value
+
+# The channels that hold a value.
+const ValueChannel = Union{NumberChannel, ColorChannel, MarkerChannel, LineStyleChannel}
+
+"""
+    channel_value(value)
+
+The value that a channel holds, such as the number of an `XChannel`, or `value` itself for any
+other value. `visual` takes the values of channels that it is given.
+"""
+channel_value(value) = value
+channel_value(c::ValueChannel) = c.value
+channel_value(values::AbstractVector{<:ValueChannel}) = map(channel_value, values)
+channel_value(values::Tuple) = map(channel_value, values)
+
+## A number of a channel computes as the number it holds.
+for op in (:+, :-, :*, :/)
+    @eval begin
+        Base.$op(a::NumberChannel, b::NumberChannel) = $op(a.value, b.value)
+        Base.$op(a::NumberChannel, b::Real) = $op(a.value, b)
+        Base.$op(a::Real, b::NumberChannel) = $op(a, b.value)
+    end
+end
+Base.:-(a::NumberChannel) = -a.value
+for op in (:<, :<=, :isless, :(==))
+    @eval begin
+        Base.$op(a::NumberChannel, b::NumberChannel) = $op(a.value, b.value)
+        Base.$op(a::NumberChannel, b::Real) = $op(a.value, b)
+        Base.$op(a::Real, b::NumberChannel) = $op(a, b.value)
+    end
+end
+(::Type{T})(c::NumberChannel) where {T<:AbstractFloat} = T(c.value)
+Base.float(c::NumberChannel) = float(c.value)
+Base.promote_rule(::Type{<:NumberChannel}, ::Type{T}) where {T<:Real} = promote_type(Float64, T)
+Base.show(io::IO, c::NumberChannel) = (print(io, nameof(typeof(c)), "("); show(io, c.value); print(io, ")"))
+_measure(c::NumberChannel) = _measure(c.value)
+
+struct DeltaZChannel end
+struct WrapChannel end
+struct RowChannel end
+struct ColChannel end
+struct GroupChannel end
+struct DodgeXChannel end
+struct DodgeYChannel end
+struct StackChannel end
+struct LineWidthChannel end
+# The rotation of each marker or text, in radians. Its default scale passes numbers unchanged.
+struct RotationChannel end
 
 # all these plot specific ones seem kind of unnecessary, but not sure what to do with them yet,
-# maybe aesthetics that completely avoid scales
-struct AesViolinSide <: Aesthetic end
-struct AesContourColor <: Aesthetic end # this is just so the third contour argument doesn't conflict with other things for now, it's complex to handle in its interplay with `color` and `levels`
-struct AesPlaceholder <: Aesthetic end # choropleth for example takes as first arg only geometries which avoid scales, but for now we still have to give an aes to 1, so this can serve for that purpose
-struct AesABIntercept <: Aesthetic end
-struct AesABSlope <: Aesthetic end
-struct AesAnnotationOffsetX <: Aesthetic end
-struct AesAnnotationOffsetY <: Aesthetic end
+# maybe channels that completely avoid scales
+struct ViolinSideChannel end
+struct ContourColorChannel end # this is just so the third contour argument doesn't conflict with other things for now, it's complex to handle in its interplay with `color` and `levels`
+struct PlaceholderChannel end # choropleth for example takes as first arg only geometries which avoid scales, but for now we still have to give a channel to 1, so this can serve for that purpose
+struct ABInterceptChannel end
+struct ABSlopeChannel end
+struct AnnotationOffsetXChannel end
+struct AnnotationOffsetYChannel end
 
-# helper to dissociate scales belonging to the same Aesthetic type
+const VisualChannel = Union{
+    XChannel, YChannel, ZChannel, DeltaXChannel, DeltaYChannel, DeltaZChannel, WrapChannel, RowChannel,
+    ColChannel, GroupChannel, ColorChannel, MarkerChannel, SizeChannel, DodgeXChannel, DodgeYChannel,
+    StackChannel, LineStyleChannel, LineWidthChannel, RotationChannel, ViolinSideChannel, ContourColorChannel,
+    PlaceholderChannel, ABInterceptChannel, ABSlopeChannel, AnnotationOffsetXChannel, AnnotationOffsetYChannel}
+
+"""
+    scale_key(channel::Type)
+
+The name of the scale of `channel` as `scales(...)` and legends know it: the channel type without
+its `Channel` suffix, so `:Color` for `ColorChannel`.
+"""
+scale_key(channel::Type{<:VisualChannel}) = Symbol(chopsuffix(string(nameof(channel)), "Channel"))
+
+# helper to dissociate scales belonging to the same VisualChannel type
 struct ScaleID
     id::Symbol
 end
@@ -51,7 +154,7 @@ end
 
 Create a `ScaleID` object that can be used in a [`mapping`](@ref) to assign a custom id
 to the mapped variable. This variable will then not be merged into the default scale
-for its aesthetic type, but instead be handled separately, leading to a separate legend entry.
+for its channel type, but instead be handled separately, leading to a separate legend entry.
 """
 scale(id::Symbol) = ScaleID(id)
 
@@ -64,7 +167,7 @@ end
 """
     scales(; kwargs...)
 
-Create a `Scales` object containing properties for aesthetic scales that can be passed to [`draw`](@ref) and `Grafico.draw!`.
+Create a `Scales` object containing properties for channel scales that can be passed to [`draw`](@ref) and `Grafico.draw!`.
 Each keyword should be the name of a scale in the spec that is being drawn.
 That can either be a default one like `Color`, `Marker` or `LineStyle`, or a custom scale name
 defined in a [`mapping`](@ref) using the `scale` function.
@@ -111,16 +214,17 @@ apply_palette(::Automatic, uv) = eachindex(uv)
 apply_palette(f::Function, uv) = f(uv)
 apply_palette(fc::FromContinuous, uv) = cgrad(Makie.to_colormap(fc.continuous), length(uv); categorical = true)
 function apply_palette(fc::FromContinuous, uv::AbstractVector{<:Bin})
-    @assert issorted(uv, by = x -> x.range[1])
+    all(isrange, uv) || return cgrad(Makie.to_colormap(fc.continuous), length(uv); categorical = true)
+    @assert issorted(uv, by = x -> x.low)
     cmap = Makie.to_colormap(fc.continuous)
     if fc.relative
         # Bins may carry units (since `Bin` became parametric); strip before mixing into
         # `interpolated_getindex` which only accepts plain floats.
-        lo = to_unitless_numerical(uv[1].range[2])
-        hi = to_unitless_numerical(uv[end].range[1])
+        lo = to_unitless_numerical(uv[1].high)
+        hi = to_unitless_numerical(uv[end].low)
         width = hi - lo
         fractions = map(uv[2:(end - 1)]) do bin
-            midpoint = (to_unitless_numerical(bin.range[1]) + to_unitless_numerical(bin.range[2])) / 2
+            midpoint = (to_unitless_numerical(bin.low) + to_unitless_numerical(bin.high)) / 2
             return (midpoint - lo) / width
         end
 
@@ -218,11 +322,11 @@ struct Clipped{C}
 end
 
 function apply_palette(c::Clipped, uv::AbstractVector{<:Bin})
-    @assert issorted(uv, by = x -> x.range[1])
+    @assert issorted(uv, by = x -> x.low)
 
-    lowclip = c.low !== nothing && !isfinite(uv[1].range[1])
+    lowclip = c.low !== nothing && !isfinite(uv[1].low)
     inner_start = lowclip ? 2 : 1
-    highclip = c.high !== nothing && !isfinite(uv[end].range[2])
+    highclip = c.high !== nothing && !isfinite(uv[end].high)
     inner_end = highclip ? length(uv) - 1 : length(uv)
 
     colors = apply_palette(c.palette, @view uv[inner_start:inner_end])
@@ -240,9 +344,9 @@ inner bins then pick their colors from the wrapped palette.
 """
 clipped(palette; high = nothing, low = nothing) = Clipped(palette, high === nothing ? nothing : Makie.to_color(high), low === nothing ? nothing : Makie.to_color(low))
 
-abstract type CategoricalAesProps end
+abstract type CategoricalChannelProps end
 struct CategoricalScaleProps
-    aesprops::CategoricalAesProps
+    channelprops::CategoricalChannelProps
     label # nothing or any type workable as a label
     legend::Bool
     hide_unused_legend::Bool
@@ -252,7 +356,7 @@ struct CategoricalScaleProps
 end
 
 function Base.:(==)(a::CategoricalScaleProps, b::CategoricalScaleProps)
-    return a.aesprops == b.aesprops &&
+    return a.channelprops == b.channelprops &&
         a.label == b.label &&
         a.legend == b.legend &&
         a.hide_unused_legend == b.hide_unused_legend &&
@@ -262,25 +366,25 @@ function Base.:(==)(a::CategoricalScaleProps, b::CategoricalScaleProps)
     # a.dim_labels == b.dim_labels
 end
 
-struct EmptyCategoricalProps <: CategoricalAesProps end
+struct EmptyCategoricalProps <: CategoricalChannelProps end
 
-categorical_aes_props_type(::Type{<:Aesthetic}) = EmptyCategoricalProps
+categorical_channel_props_type(::Type{<:VisualChannel}) = EmptyCategoricalProps
 
-categorical_aes_props(type::Type{<:Aesthetic}, props_dict::Dictionary{Symbol, Any}) = aes_props(Val(:categorical), type, props_dict)
+categorical_channel_props(type::Type{<:VisualChannel}, props_dict::Dictionary{Symbol, Any}) = channel_props(Val(:categorical), type, props_dict)
 
 const _CATEGORICAL_COMMON_SCALE_KEYS = (:legend, :show_labels, :hide_unused_legend, :label, :categories, :palette, :dim_labels)
 const _CONTINUOUS_COMMON_SCALE_KEYS = (:legend, :label, :unit)
 
-function _inactive_kind_scale_keys(::Val{:categorical}, type::Type{<:Aesthetic})
-    return (_CONTINUOUS_COMMON_SCALE_KEYS..., fieldnames(continuous_aes_props_type(type))...)
+function _inactive_kind_scale_keys(::Val{:categorical}, type::Type{<:VisualChannel})
+    return (_CONTINUOUS_COMMON_SCALE_KEYS..., fieldnames(continuous_channel_props_type(type))...)
 end
-function _inactive_kind_scale_keys(::Val{:continuous}, type::Type{<:Aesthetic})
-    return (_CATEGORICAL_COMMON_SCALE_KEYS..., fieldnames(categorical_aes_props_type(type))...)
+function _inactive_kind_scale_keys(::Val{:continuous}, type::Type{<:VisualChannel})
+    return (_CATEGORICAL_COMMON_SCALE_KEYS..., fieldnames(categorical_channel_props_type(type))...)
 end
 
-function aes_props(kind::Val, type::Type{<:Aesthetic}, props_dict::Dictionary{Symbol, Any})
-    f_T(::Val{:categorical}) = categorical_aes_props_type
-    f_T(::Val{:continuous}) = continuous_aes_props_type
+function channel_props(kind::Val, type::Type{<:VisualChannel}, props_dict::Dictionary{Symbol, Any})
+    f_T(::Val{:categorical}) = categorical_channel_props_type
+    f_T(::Val{:continuous}) = continuous_channel_props_type
     T = f_T(kind)(type)
     valid_fields = fieldnames(T)
     inactive_keys = _inactive_kind_scale_keys(kind, type)
@@ -303,7 +407,7 @@ function aes_props(kind::Val, type::Type{<:Aesthetic}, props_dict::Dictionary{Sy
         end
     end
     sym(::Val{<:S}) where {S} = S
-    throw(ArgumentError("Unknown scale$(length(invalid_keys) == 1 ? "" : "s") attribute $(join((repr(key) for key in invalid_keys), ", ", " and ")) for $(sym(kind)) scale with aesthetic $type. $(isempty(fieldnames(T)) ? "$T does not accept any attributes." : "Available attributes for $T are $(join((repr(key) for key in fieldnames(T)), ", ", " and ")).")"))
+    throw(ArgumentError("Unknown scale$(length(invalid_keys) == 1 ? "" : "s") attribute $(join((repr(key) for key in invalid_keys), ", ", " and ")) for $(sym(kind)) scale with channel $type. $(isempty(fieldnames(T)) ? "$T does not accept any attributes." : "Available attributes for $T are $(join((repr(key) for key in fieldnames(T)), ", ", " and ")).")"))
 end
 
 struct CategoricalScale{S, T}
@@ -311,7 +415,7 @@ struct CategoricalScale{S, T}
     plot::T
     label::Union{AbstractString, Nothing}
     props::CategoricalScaleProps
-    aes::Type{<:Aesthetic}
+    channel::Type{<:VisualChannel}
 end
 
 function _pop!(d::Dictionary, key, default)
@@ -327,11 +431,11 @@ end
 # delete! on a `copy`ed dict modifies original
 _dictcopy(dict::T) where {T <: Dictionary} = T(copy(keys(dict)), copy(values(dict)))
 
-function CategoricalScaleProps(aestype::Type{<:Aesthetic}, props::Dictionary)
+function CategoricalScaleProps(channeltype::Type{<:VisualChannel}, props::Dictionary)
     props_copy = _dictcopy(props)
-    if aestype <: Union{AesRow, AesCol, AesWrap}
+    if channeltype <: Union{RowChannel, ColChannel, WrapChannel}
         if haskey(props_copy, :show_labels) && haskey(props_copy, :legend)
-            error("Found `show_labels` and `legend` keyword for the $aestype scale, these are aliases and may not be set at the same time. Use of `legend` is suggested for consistency with other scales.")
+            error("Found `show_labels` and `legend` keyword for the $channeltype scale, these are aliases and may not be set at the same time. Use of `legend` is suggested for consistency with other scales.")
         elseif haskey(props_copy, :show_labels)
             legend = props_copy[:show_labels]
             delete!(props_copy, :show_labels)
@@ -346,9 +450,9 @@ function CategoricalScaleProps(aestype::Type{<:Aesthetic}, props::Dictionary)
     categories = _pop!(props_copy, :categories, nothing)
     palette = _pop!(props_copy, :palette, nothing)
     dim_labels = _pop!(props_copy, :dim_labels, nothing)
-    aes_props = categorical_aes_props(aestype, props_copy)
+    channel_props = categorical_channel_props(channeltype, props_copy)
     return CategoricalScaleProps(
-        aes_props,
+        channel_props,
         label,
         legend,
         hide_unused_legend,
@@ -358,24 +462,24 @@ function CategoricalScaleProps(aestype::Type{<:Aesthetic}, props::Dictionary)
     )
 end
 
-Base.@kwdef struct AesDodgeXCategoricalProps <: CategoricalAesProps
+Base.@kwdef struct DodgeXCategoricalProps <: CategoricalChannelProps
     width::Union{Nothing, Float64} = nothing
 end
-Base.@kwdef struct AesDodgeYCategoricalProps <: CategoricalAesProps
+Base.@kwdef struct DodgeYCategoricalProps <: CategoricalChannelProps
     width::Union{Nothing, Float64} = nothing
 end
-Base.@kwdef struct AesColorCategoricalProps <: CategoricalAesProps
+Base.@kwdef struct ColorCategoricalProps <: CategoricalChannelProps
     colorbar::Union{Makie.Automatic, Bool} = Makie.automatic
 end
 
-categorical_aes_props_type(::Type{AesDodgeX}) = AesDodgeXCategoricalProps
-categorical_aes_props_type(::Type{AesDodgeY}) = AesDodgeYCategoricalProps
-categorical_aes_props_type(::Type{AesColor}) = AesColorCategoricalProps
+categorical_channel_props_type(::Type{DodgeXChannel}) = DodgeXCategoricalProps
+categorical_channel_props_type(::Type{DodgeYChannel}) = DodgeYCategoricalProps
+categorical_channel_props_type(::Type{ColorChannel}) = ColorCategoricalProps
 
 
-function CategoricalScale(aestype::Type{<:Aesthetic}, data, label::Union{AbstractString, Nothing}, props)
-    props_typed = CategoricalScaleProps(aestype, props)
-    return CategoricalScale(data, nothing, label, props_typed, aestype)
+function CategoricalScale(channeltype::Type{<:VisualChannel}, data, label::Union{AbstractString, Nothing}, props)
+    props_typed = CategoricalScaleProps(channeltype, props)
+    return CategoricalScale(data, nothing, label, props_typed, channeltype)
 end
 
 category_value(v) = v
@@ -389,9 +493,9 @@ function fitscale(c::CategoricalScale)
     # this is a bit weird maybe, but we look up the palette for the possibly transformed
     # data and store the normal data again, probably storing the palette is actually not
     # necessary but that can be a later refactor
-    palette = get_categorical_palette(c.aes, c.props.palette)
+    palette = get_categorical_palette(c.channel, c.props.palette)
     plot = apply_palette(palette, possibly_transformed_data)
-    return CategoricalScale(c.data, plot, c.label, c.props, c.aes)
+    return CategoricalScale(c.data, plot, c.label, c.props, c.channel)
 end
 
 function datavalues(c::CategoricalScale)
@@ -450,9 +554,9 @@ end
 
 ## Continuous Scales
 
-abstract type ContinuousAesProps end
+abstract type ContinuousChannelProps end
 struct ContinuousScaleProps
-    aesprops::ContinuousAesProps
+    channelprops::ContinuousChannelProps
     label # nothing or any type workable as a label
     legend::Bool
     unit # nothing or any type workable as a unit
@@ -461,23 +565,23 @@ end
 is_unit(::Nothing) = true
 is_unit(_) = false
 
-function ContinuousScaleProps(aestype::Type{<:Aesthetic}, props::Dictionary)
+function ContinuousScaleProps(channeltype::Type{<:VisualChannel}, props::Dictionary)
     props_copy = _dictcopy(props)
     legend = _pop!(props_copy, :legend, true)
     label = _pop!(props_copy, :label, nothing)
     unit = _pop!(props_copy, :unit, nothing)
-    is_unit(unit) || error("`is_unit` returned false for unit = $unit passed to $aestype scale.")
-    aes_props = continuous_aes_props(aestype, props_copy)
+    is_unit(unit) || error("`is_unit` returned false for unit = $unit passed to $channeltype scale.")
+    channel_props = continuous_channel_props(channeltype, props_copy)
     return ContinuousScaleProps(
-        aes_props,
+        channel_props,
         label,
         legend,
         unit,
     )
 end
 
-struct EmptyContinuousProps <: ContinuousAesProps end
-Base.@kwdef struct AesColorContinuousProps <: ContinuousAesProps
+struct EmptyContinuousProps <: ContinuousChannelProps end
+Base.@kwdef struct ColorContinuousProps <: ContinuousChannelProps
     colormap = nothing
     colorrange = nothing
     scale = nothing
@@ -488,31 +592,31 @@ end
 
 const _default_markersize_ticks = WilkinsonTicks(5; k_min = 4, k_max = 6)
 
-Base.@kwdef struct AesMarkerSizeContinuousProps <: ContinuousAesProps
+Base.@kwdef struct SizeContinuousProps <: ContinuousChannelProps
     sizerange::Tuple{Float64, Float64} = (5.0, 20.0)
     ticks = _default_markersize_ticks # if we construct the ticks here, we get mismatching props errors later because WilkinsonTicks(5) != WilkinsonTicks(5)
     tickformat = Makie.automatic
 end
 
-Base.@kwdef struct AesLineWidthContinuousProps <: ContinuousAesProps
+Base.@kwdef struct LineWidthContinuousProps <: ContinuousChannelProps
     sizerange::Tuple{Float64, Float64} = (0.5, 5.0)
     ticks = _default_markersize_ticks # if we construct the ticks here, we get mismatching props errors later because WilkinsonTicks(5) != WilkinsonTicks(5)
     tickformat = Makie.automatic
 end
 
-Base.@kwdef struct AesXYZContinuousProps <: ContinuousAesProps
+Base.@kwdef struct XYZContinuousProps <: ContinuousChannelProps
     scale = identity
     ticks = nothing
     tickformat = Makie.automatic
 end
 
-continuous_aes_props_type(::Type{<:Aesthetic}) = EmptyContinuousProps
-continuous_aes_props_type(::Type{AesColor}) = AesColorContinuousProps
-continuous_aes_props_type(::Type{AesMarkerSize}) = AesMarkerSizeContinuousProps
-continuous_aes_props_type(::Type{AesLineWidth}) = AesLineWidthContinuousProps
-continuous_aes_props_type(::Type{<:Union{AesX, AesY, AesZ}}) = AesXYZContinuousProps
+continuous_channel_props_type(::Type{<:VisualChannel}) = EmptyContinuousProps
+continuous_channel_props_type(::Type{ColorChannel}) = ColorContinuousProps
+continuous_channel_props_type(::Type{SizeChannel}) = SizeContinuousProps
+continuous_channel_props_type(::Type{LineWidthChannel}) = LineWidthContinuousProps
+continuous_channel_props_type(::Type{<:Union{XChannel, YChannel, ZChannel}}) = XYZContinuousProps
 
-continuous_aes_props(type::Type{<:Aesthetic}, props_dict::Dictionary{Symbol, Any}) = aes_props(Val(:continuous), type, props_dict)
+continuous_channel_props(type::Type{<:VisualChannel}, props_dict::Dictionary{Symbol, Any}) = channel_props(Val(:continuous), type, props_dict)
 
 struct ContinuousScale{T}
     extrema::NTuple{2, T}
@@ -523,8 +627,8 @@ end
 
 ContinuousScale(extrema, label, props; force = false) = ContinuousScale(extrema, label, force, props)
 
-function ContinuousScale(aestype::Type{<:Aesthetic}, extrema, label, props; force = false)
-    props_typed = ContinuousScaleProps(aestype, props)
+function ContinuousScale(channeltype::Type{<:VisualChannel}, extrema, label, props; force = false)
+    props_typed = ContinuousScaleProps(channeltype, props)
     return ContinuousScale(extrema, label, force, props_typed)
 end
 
@@ -542,7 +646,7 @@ function unit_string end
 dimensionally_compatible(::Nothing, ::Nothing) = true
 dimensionally_compatible(_, _) = false
 
-# unit of a ratio aesthetic (e.g. an ABLines slope is unit(AesY) / unit(AesX)).
+# unit of a ratio channel (e.g. an ABLines slope is unit(YChannel) / unit(XChannel)).
 # `/` and `^-1` work for both Unitful's `FreeUnits` and DynamicQuantities' `Quantity`,
 # so no extension methods are needed.
 divide_units(::Nothing, ::Nothing) = nothing
@@ -565,8 +669,8 @@ function align_scale_unit(lead::ContinuousScale, follow::ContinuousScale)
     end
 end
 
-# align `follow` to the unit of `numerator / denominator`, used for ratio aesthetics
-# like an ABLines slope whose unit must equal unit(AesY) / unit(AesX).
+# align `follow` to the unit of `numerator / denominator`, used for ratio channels
+# like an ABLines slope whose unit must equal unit(YChannel) / unit(XChannel).
 function align_ratio_unit(numerator::ContinuousScale, denominator::ContinuousScale, follow::ContinuousScale)
     target = divide_units(getunit(numerator), getunit(denominator))
     ufollow = getunit(follow)
@@ -660,19 +764,19 @@ struct ScaleDomainError <: Exception
     forward::Any
     value::Any
     analysis::Union{Nothing, Symbol}
-    aes::Union{Nothing, Type}
+    channel::Union{Nothing, Type}
 end
 ScaleDomainError(forward, value) = ScaleDomainError(forward, value, nothing, nothing)
 
 function Base.showerror(io::IO, e::ScaleDomainError)
-    on_aes = e.aes === nothing ? "" : " set for aesthetic `$(aesname(e.aes))`"
+    on_channel = e.channel === nothing ? "" : " set for channel `$(channelname(e.channel))`"
     fit_by = e.analysis === nothing ? "Analyses fit" : "`$(e.analysis)` fits"
-    hint = e.aes === nothing ? "a display-only axis scale attribute (e.g. `axis = (; yscale = log10)`)" :
-        "`axis = (; $(lowercase(aesname(e.aes)))scale = $(e.forward))`"
+    hint = e.channel === nothing ? "a display-only axis scale attribute (e.g. `axis = (; yscale = log10)`)" :
+        "`axis = (; $(lowercase(channelname(e.channel)))scale = $(e.forward))`"
     return print(
         io,
-        "The scale function `$(e.forward)`$on_aes is not finite at the data value `$(e.value)`. ",
-        "$fit_by in transformed scale space, so every value mapped onto a scale-transformed aesthetic must lie in the function's domain (e.g. strictly positive for `log`). ",
+        "The scale function `$(e.forward)`$on_channel is not finite at the data value `$(e.value)`. ",
+        "$fit_by in transformed scale space, so every value mapped onto a scale-transformed channel must lie in the function's domain (e.g. strictly positive for `log`). ",
         "Filter the offending rows, or use $hint instead, which transforms only the display and leaves the analysis in data space.",
     )
 end
@@ -698,7 +802,7 @@ contextfree_rescale(values::AbstractArray{<:Union{TimeType, Period, Missing}}) =
 contextfree_rescale(values::AbstractArray) = values
 
 # `Verbatim` values stay wrapped through `contextfree_rescale` so that scale resolution can tell them apart
-# from data of the same aesthetic that does belong to a scale, they are unwrapped when entries are built
+# from data of the same channel that does belong to a scale, they are unwrapped when entries are built
 is_verbatim(values::AbstractArray) = eltype(values) !== Missing && nonmissingtype(eltype(values)) <: Verbatim
 is_verbatim(_) = false
 
@@ -750,10 +854,10 @@ function mergescales(c1::CategoricalScale, c2::CategoricalScale)
     if c1.props != c2.props
         error("Expected props of merging categorical scales to match, got $(c1.props) and $(c2.props)")
     end
-    if c1.aes != c2.aes
-        error("Expected aes types of merging categorical scales to match, got $(c1.aes) and $(c2.aes)")
+    if c1.channel != c2.channel
+        error("Expected channel types of merging categorical scales to match, got $(c1.channel) and $(c2.channel)")
     end
-    return CategoricalScale(data, plot, label, c1.props, c1.aes)
+    return CategoricalScale(data, plot, label, c1.props, c1.channel)
 end
 
 struct ExtendExtremaError <: Exception
@@ -797,7 +901,7 @@ function ticks(scale::CategoricalScale)
 end
 
 function ticks(scale::ContinuousScale)
-    _ticks = scale.props.aesprops.ticks
+    _ticks = scale.props.channelprops.ticks
     return if _ticks === nothing
         ticks(scale.extrema)
     else

@@ -183,7 +183,7 @@ function entry_text(entry::LegendEntry, rows::LegendRows, index::Int)::String
     shown = [role => value for (role, value) in rows.roles if column(value) === name]
     value_in(row) = isempty(shown) ? table[name][row] : category(last(first(shown)), table[name][row])
     entry_rows = filter(eachindex(table[name])) do row
-        all(((role, value),) -> !haskey(entry.values, role) || category(value, table[column(value)][row]) == entry.values[role],
+        all(((role, value),) -> !haskey(entry.values, role) || unwrap_isequal(category(value, table[column(value)][row]), entry.values[role]),
             rows.roles)
     end
     found = unique(value_in.(entry_rows))
@@ -200,7 +200,7 @@ function entry_values(result::Result, entry::LegendEntry)::NamedTuple
     table = getfield(result, :table)
     rows = filter(1:length(result)) do row
         all(getfield(result, :named)) do (role, value)
-            !haskey(entry.values, role) || category(value, table[column(value)][row]) == entry.values[role]
+            !haskey(entry.values, role) || unwrap_isequal(category(value, table[column(value)][row]), entry.values[role])
         end
     end
     isempty(rows) && error("The legend entry $(describe(entry)) matches no row of a result")
@@ -256,9 +256,6 @@ macro plot(header, block)
     lines = [hidden ? last(line.args) : line for (line, hidden) in zip(lines, invisible)]
     setting_names = (:scales, :legend, :Theme, :coord, :inspector, :annotate, :inset, :layout, :colorbar)
     is_setting(line) = Meta.isexpr(line, :call) && line.args[1] in setting_names
-    ## A line that calls a function on columns computes, named or not: `mean(:height) * visual(Lines)`.
-    lines = [Meta.isexpr(line, :(=)) ? Expr(:(=), line.args[1], apply_sugar(line.args[2])) :
-             is_setting(line) ? line : apply_sugar(line) for line in lines]
     statements = filter(line -> Meta.isexpr(line, :(=)), lines)
     names = Symbol[first(statement.args) for statement in statements]
     settings = filter(is_setting, lines)
@@ -355,32 +352,8 @@ function column_formulas(expression)
     return Expr(expression.head, map(column_formulas, expression.args)...)
 end
 
-# A named line that calls a function on columns, such as `c = mean(:diameter)`, as the `apply` it
-# writes: `c = apply(:diameter => mean)`. A function of several columns, such as `peak(:month,
-# :temperature)`, takes them as `apply([:month, :temperature] => peak)`. A name after `=>` names the
-# value, as `c = length(:answer) => :count` writes `apply(:answer => length => :count)`. In a product,
-# such as `c * share(:count) => :share`, each such call is an `apply`, and the name goes to the one
-# call of the product.
-function apply_sugar(value)
-    if Meta.isexpr(value, :call) && value.args[1] === :(=>) && length(value.args) == 3
-        named, name = value.args[2], value.args[3]
-        factors = Meta.isexpr(named, :call) && named.args[1] === :* ? named.args[2:end] : [named]
-        calls = findall(f -> sugar_parts(f) !== nothing, factors)
-        length(calls) == 1 || return value
-        factors = copy(factors)
-        source, f = sugar_parts(factors[only(calls)])
-        factors[only(calls)] = :($(GlobalRef(@__MODULE__, :apply))($source => $f => $name))
-        return length(factors) == 1 ? only(factors) : Expr(:call, :*, map(apply_sugar, factors)...)
-    end
-    Meta.isexpr(value, :call) && value.args[1] === :* && return Expr(:call, :*, map(apply_sugar, value.args[2:end])...)
-    parts = sugar_parts(value)
-    parts === nothing && return value
-    source, f = parts
-    return :($(GlobalRef(@__MODULE__, :apply))($source => $f))
-end
-
-# The source and the function of a call on columns, such as `(:diameter, :mean)` for `mean(:diameter)`,
-# or `nothing` for any other value.
+# The source and the function of a call on columns in a mapping, such as `(:diameter, :mean)` for
+# `mean(:diameter)`, or `nothing` for any other value.
 function sugar_parts(value)
     Meta.isexpr(value, :call) && length(value.args) >= 2 || return nothing
     f, arguments = value.args[1], value.args[2:end]
