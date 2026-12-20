@@ -64,7 +64,7 @@ Supported `kind` values:
 - `:rect`: Rectangle region spanning `(xmin, xmax)` by `(ymin, ymax)`.
 - `:hline`: Horizontal reference line at `y`.
 - `:vline`: Vertical reference line at `x`.
-- `:fit_label`: Box of the values of each group of a [`Result`](@ref) passed as `content`, such as the parameters of a curve fitted to each group.
+- `:fit_label`: Box of the values of each group of a result passed as `content`, such as the parameters of a curve fitted to each group.
 """
 function annotate(
     kind::Symbol,
