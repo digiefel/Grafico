@@ -176,10 +176,31 @@ _mark_shape(M::Type, row::Tuple, fields::NamedTuple, value) =
 
 function Makie.plot!(p::MarkPlot)
     specs = Makie.lift(p, p.rows, p.mark, p.fields) do rows, M, fields
-        return reduce(vcat, (mark_plotspecs(m) for m in _marks(M, rows, _named(fields))); init = Makie.PlotSpec[])
+        return batched(reduce(vcat, (mark_plotspecs(m) for m in _marks(M, rows, _named(fields))); init = Makie.PlotSpec[]))
     end
     Makie.plotlist!(p, specs)
     return p
+end
+
+"""
+    batched(specs::Vector{PlotSpec}) -> Vector{PlotSpec}
+
+The plots that draw `specs`, with one plot for each run of shapes that [`joins`](@ref) allows, such
+as the disks of `visual(CircleMark)`, one for each row. Shapes with units, each a `PlacedMark`, join
+into one `PlacedMark`, which joins them again by plot type.
+"""
+function batched(specs::Vector{Makie.PlotSpec})::Vector{Makie.PlotSpec}
+    ## A plot spec of several arguments, such as `Arrows2D`, draws alone.
+    kinds = [length(s.args) == 1 ? s.type : :several_arguments for s in specs]
+    return map(runs(kinds, [s.kwargs for s in specs])) do run
+        length(run) == 1 && return specs[only(run)]
+        first_spec = specs[first(run)]
+        first_spec.type === :PlacedMark &&
+            return Makie.PlotSpec(PlacedMark, reduce(vcat, (only(specs[i].args) for i in run)); first_spec.kwargs...)
+        argument, counts = joined(Val(first_spec.type), [only(specs[i].args) for i in run])
+        kwargs = joined_colour(copy(first_spec.kwargs), [specs[i].kwargs for i in run], counts)
+        return Makie.PlotSpec(first_spec.type, argument; kwargs...)
+    end
 end
 
 # Makie keeps a named tuple attribute as `Attributes`.
@@ -252,7 +273,7 @@ end
 visual(s::SectorMark) = visual(Poly, [(s.x, s.y); _arc(s.x, s.y, s.r, s.from, s.to)])
 
 # The points of the arc of radius `r` around `(x, y)` from the angle `from` to `to`, one for each
-# degree or more.
+# 64th of a turn, at least two.
 _arc(x, y, r, from, to) =
     [(x + r * cos(t), y + r * sin(t)) for t in range(from, to; length = max(2, ceil(Int, abs(to - from) / 2π * 64) + 1))]
 

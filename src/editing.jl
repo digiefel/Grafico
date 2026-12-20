@@ -193,7 +193,7 @@ end
 The plot with the mapping of `role` in `line`, or in the header when `line` is `nothing`, set to
 `value`, such as `set_mapping(plot, nothing, :color, :Chip)`. A named line, such as `f = apply(...)`,
 is given by its name, `:f`. The roles `:x`, `:y` and `:z` are the positions of the mapping. A `value`
-of `nothing` removes the role.
+of `nothing` removes the role, and the other positions keep theirs.
 """
 function set_mapping(plot::Graphic, line::Union{Nothing,Int,Symbol}, role::Symbol, value)
     function changed(layer::Layer)

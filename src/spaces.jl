@@ -60,7 +60,7 @@ function with_pixels(entry::Entry)
     return Entry(entry.plottype, entry.positional, named)
 end
 
-# The values of an channel as Makie draws them: a colour as `RGBAf`, through the colour map for a
+# The values of a channel as Makie draws them: a colour as `RGBAf`, through the colour map for a
 # number.
 function drawn_values(channel::Symbol, value, named)
     channel in (:color, :strokecolor) || return value
@@ -105,9 +105,9 @@ function elements_layer(layer::Layer)
     roles = grouping([r => v for (r, v) in named if !(v isa Scaled)], columns)
     keyed = unique(Symbol[column(v) for (_, v) in roles])
     count = length(first(columns))
-    keys_of(row) = Tuple(columns[k][row] for k in keyed)
-    parts = map(unique(keys_of.(1:count))) do key
-        rows = [row for row in 1:count if keys_of(row) == key]
+    row_keys = [Tuple(columns[k][row] for k in keyed) for row in 1:count]
+    parts = map(group_rows(row_keys)) do rows
+        key = row_keys[first(rows)]
         values = category.(Ref(value), columns[column(value)][rows])
         table, drawn_by = elements(P, values, shaping)
         n = length(first(table))

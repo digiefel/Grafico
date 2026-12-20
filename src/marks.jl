@@ -186,6 +186,70 @@ _transform(t::MarkTransform, _, m::AbstractMark) = t * m
 
 ## Drawing
 
+# Makie spends time on each plot of an axis, which grows faster than their number: a mark drawn for
+# each of a thousand rows takes seconds as a thousand plots. So one plot draws each run of shapes
+# that follow each other, have the same plot type and the same settings except for a colour.
+# Shapes keep their order: a mark made of a disk and a label, drawn for each row, still alternates
+# the two plot types.
+
+# The plot types that draw the shapes of several marks as one plot, with one argument: `Poly` a
+# vector of polygons, `Scatter` and `Lines` a vector of points.
+const JOINED_PLOTS = (:Poly, :Lines, :Scatter, :PlacedMark)
+
+"""
+    joins(kind::Symbol, a, b) -> Bool
+
+Whether one plot draws two shapes of the plot type `kind` whose settings are `a` and `b`: the
+plot type joins shapes, and the settings are equal, except for a colour of one value each.
+"""
+function joins(kind::Symbol, a, b)
+    kind in JOINED_PLOTS || return false
+    issetequal(keys(a), keys(b)) || return false
+    return all(k -> k === :color ? _one_colour(a[k]) && _one_colour(b[k]) : isequal(a[k], b[k]), keys(a))
+end
+_one_colour(color) = !(color isa AbstractArray)
+
+# The runs of shapes that one plot draws, given the plot type and the settings of each shape: the
+# indices of each run, in order.
+function runs(kinds::Vector{Symbol}, settings::AbstractVector)::Vector{UnitRange{Int}}
+    found = UnitRange{Int}[]
+    for i in eachindex(kinds)
+        if !isempty(found) && kinds[i] === kinds[i-1] && joins(kinds[i], settings[i-1], settings[i])
+            found[end] = first(found[end]):i
+        else
+            push!(found, i:i)
+        end
+    end
+    return found
+end
+
+"""
+    joined(Val(kind), parts) -> (argument, counts)
+
+The argument of one plot of type `kind` that draws the arguments `parts` of several shapes, and the
+number of elements of each part that take its colour: one for each polygon of `Poly`, and one for
+each point of `Scatter` and of `Lines`, whose parts a point `NaN` separates.
+"""
+joined(::Val{:Poly}, parts) = reduce(vcat, (p isa AbstractVector ? p : [p] for p in parts)), [p isa AbstractVector ? length(p) : 1 for p in parts]
+joined(::Val{:Scatter}, parts) = reduce(vcat, parts), length.(parts)
+function joined(::Val{:Lines}, parts)
+    gap = Point2f(NaN, NaN)
+    points = reduce(vcat, ([Point2f.(p); [gap]] for p in parts))
+    return points[1:end-1], [length(p) + (i < length(parts)) for (i, p) in enumerate(parts)]
+end
+
+# The settings of the plot that draws shapes with the settings `each`: those of the first, with a
+# colour for each element when the colours of the shapes differ.
+function joined_colour(settings, each::AbstractVector, counts::Vector{Int})
+    haskey(settings, :color) || return settings
+    colours = [s[:color] for s in each]
+    all(isequal(first(colours)), colours) && return settings
+    return _set(settings, :color, reduce(vcat, (fill(c, n) for (c, n) in zip(colours, counts))))
+end
+_set(settings::AbstractDict, key, value) = (settings[key] = value; settings)
+_set(settings::NamedTuple, key, value) = merge(settings, NamedTuple{(key,)}((value,)))
+
+
 # A shape is drawn by the recipe `PlacedMark` when a coordinate is not on the axes alone.
 function mark_plotspecs(m::AbstractMark)::Vector{Makie.PlotSpec}
     return map(primitives(m)) do p

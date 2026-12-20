@@ -67,16 +67,28 @@ Grafico.visual(c::Cross) = visual(Lines, [-c.size, c.size], [0, 0]) + visual(Lin
 @testset "A mark of your own draws one shape for each row" begin
     rows = (x = [1.0, 2.0], y = [1.0, 2.0], len = [0.2, 0.4], kind = ["a", "b"])
     fig = figure(data(rows) * mapping(:x, :y; len = :len, color = binned(:kind)) * visual(Dumbbell))
-    @test length(plots_of(fig, Poly)) == 4
+    ## The two disks of a row follow each other, so one `Poly` draws both; the line of the next row
+    ## comes between the rows.
+    @test length(plots_of(fig, Poly)) == 2
     ## A polygon draws its outline with lines of its own.
     lines = filter(p -> !(p.parent isa Poly), plots_of(fig, Lines))
     @test length(lines) == 2
     colours = unique(p.color[] for p in lines)
     @test length(colours) == 2
-    ## A mark without the fields x and y sits at the positions of its row.
+    ## A mark without the fields x and y sits at the positions of its row. All the lines of the
+    ## crosses follow each other, so one `Lines` draws them, with a point `NaN` between two lines.
     fig = figure(data(rows) * mapping(:x, :y) * visual(Cross; size = 0.1))
-    xs = sort([minimum(first, p[1][]) for p in plots_of(fig, Lines) if !(p.parent isa Poly)])
-    @test xs ≈ [0.9, 1.0, 1.9, 2.0]
+    points = only(p for p in plots_of(fig, Lines) if !(p.parent isa Poly))[1][]
+    @test count(p -> isnan(p[1]), points) == 3
+    @test sort(unique(round.(first.(filter(p -> !isnan(p[1]), points)); digits = 6))) ≈ [0.9, 1.0, 1.1, 1.9, 2.0, 2.1]
+end
+
+@testset "One plot draws the shapes of a mark drawn for each row, with a colour for each" begin
+    rows = (x = [1.0, 2.0, 3.0], y = [1.0, 2.0, 3.0], v = [0.0, 0.5, 1.0])
+    fig = figure(data(rows) * mapping(:x, :y; color = :v) * visual(CircleMark; r = 0.1))
+    disks = only(plots_of(fig, Poly))
+    @test length(disks[1][]) == 3
+    @test length(unique(disks.color[])) == 3
 end
 
 @testset "An editor moves the place of a label" begin

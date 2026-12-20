@@ -252,8 +252,9 @@ end
 @testset "Marks drawn per row take colours from a continuous scale" begin
     rows = (x = [1.0, 2.0], y = [1.0, 2.0], v = [0.0, 1.0])
     fig = figure(data(rows) * mapping(:x, :y; color = :v) * visual(CircleMark; r = Grafico.pixels(10)))
-    colours = [only(mark.plots).color[] for mark in plots_of(fig, Grafico.PlacedMark)]
-    @test length(colours) == 2 && colours[1] != colours[2]
+    ## One plot draws both disks, with a colour for each.
+    disks = only(only(plots_of(fig, Grafico.PlacedMark)).plots)
+    @test length(disks.color[]) == 2 && disks.color[][1] != disks.color[][2]
     @test count(block -> block isa Colorbar, fig.content) == 1
 end
 
@@ -283,6 +284,9 @@ end
     @test_throws ArgumentError coord(PolarAxis; rgridcolor = :grey)
     @test_throws ArgumentError coord(Axis; azimuth = 1.0)
     @test_throws ArgumentError figure(graph * coord(PolarAxis) * coord(Axis3))
+    ## `coord(Axis)` is the default axis, with its limits.
+    flat = only(filter(block -> block isa Axis, figure(graph * coord(Axis; x = (; limits = (-1, 5)))).content))
+    @test flat.limits[][1] == (-1, 5)
 end
 
 @testset "Coordinates exclude labels and appearance" begin
@@ -334,6 +338,7 @@ include("test_apply.jl")
 include("test_arguments.jl")
 include("test_bins.jl")
 include("test_shapes.jl")
+include("test_editing.jl")
 
 @testset "A plot takes its items from data(items) and displays as its figure" begin
     items = (plant = ["basil", "mint"], data = (day = [[0, 7], [0, 7]], height = [[2.0, 5.5], [3.0, 7.0]]))

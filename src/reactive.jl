@@ -393,6 +393,7 @@ function _update_native_layout!(layout, specification, reusable, current)
             same = [entries for (content, entries) in drawn if isequal(content, hook.content)]
             length(same) == 1 && (child_spec.kwargs[:entrygroups] = only(same))
         end
+        _drop_plots_of_other_arguments!(specification, current)
         Makie.update_gridlayout!(layout, specification, reusable, current)
         for ((_, _, child_spec), (block, _)) in current
             child_spec isa Makie.BlockSpec || continue
@@ -412,6 +413,29 @@ function _update_native_layout!(layout, specification, reusable, current)
                 fn isa _LegendBindHook && fn(block)
             end
         end
+    end
+end
+
+# Makie draws a new plot spec in a drawn plot of the same type, and fails when the number of its
+# arguments differs, as when the plot editor adds y to a `Scatter` of x alone: `update_plot!` in
+# Makie's specapi.jl reads the argument of the old spec at each place of the new one (Makie 0.24).
+# The axis whose plots change their number of arguments drops its plots, so it draws them anew.
+function _drop_plots_of_other_arguments!(specification::Makie.GridLayoutSpec, current)
+    new = Tuple{Symbol,Int}[]
+    _foreach_plot_spec(plot -> push!(new, (plot.type, length(plot.args))), specification)
+    for (_, (_, plots)) in current
+        plots isa Makie.Observable{Vector{Makie.PlotSpec}} || continue
+        other(old) = any(((type, count),) -> type === old.type && count != length(old.args), new)
+        any(other, plots[]) && (plots[] = Makie.PlotSpec[])
+    end
+end
+_drop_plots_of_other_arguments!(_, _) = nothing
+
+# Calls `f(plot)` for each plot spec in the axes of `grid` and of the grids inside it.
+function _foreach_plot_spec(f, grid::Makie.GridLayoutSpec)
+    for (_, child) in grid.content
+        child isa Makie.GridLayoutSpec && _foreach_plot_spec(f, child)
+        child isa Makie.BlockSpec && foreach(f, child.plots)
     end
 end
 

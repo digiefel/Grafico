@@ -429,7 +429,9 @@ function processed_lines(lines::Vector{PlotLine}, settings::Scales=scales())::Ve
         (line.layers === nothing || line.layers === false) && return Pair{ProcessedLayer,Any}[]
         # TODO: a line without a name is known by its place, which changes when a line is added above it.
         name = something(line.name, Symbol("line ", i))
-        map(ProcessedLayers(drawable(line.layers), transforms).layers) do p
+        layers = mapped_layers(drawable(line.layers))
+        isempty(layers.layers) && return Pair{ProcessedLayer,Any}[]
+        map(ProcessedLayers(layers, transforms).layers) do p
             shown = channel_mapping(p)
             skipped = [key for key in line.shared if !haskey(shown, key) && hardcoded_mapping(key) === nothing]
             primary, named, labels = copy(p.primary), copy(p.named), copy(p.labels)
@@ -439,6 +441,15 @@ function processed_lines(lines::Vector{PlotLine}, settings::Scales=scales())::Ve
             ProcessedLayer(p; primary, named, labels, line = name) => p.primary
         end
     end
+end
+
+# The layers that have points: those that map a value, and those whose `visual` fixes all its
+# arguments, such as `visual(Lines, [0, 1], [0, 1])`. A layer with neither, such as the line
+# `visual(Scatter)` under a header without a mapping, draws nothing until the editor or the code
+# gives it a mapping.
+function mapped_layers(drawn::AbstractAlgebraic)::Layers
+    layers::Layers = drawn
+    return Layers(filter(layer -> any(!isnothing, layer.positional) || !isempty(layer.named) || fixes_all(layer), layers.layers))
 end
 
 # The grid of the drawn `lines`: one axis, or one for each y scale when a line has several.
@@ -709,7 +720,7 @@ function group_combinations(section, values)
     return [Tuple(values[channel] isa AbstractVector ? values[channel][i] : values[channel] for channel in section) for i in 1:n]
 end
 
-# Whether a drawn group's value of an channel is `value`, or holds it, for a plot that draws all its
+# Whether a drawn group's value of a channel is `value`, or holds it, for a plot that draws all its
 # groups at once.
 drew_value(drawn, value) = drawn isa AbstractVector ? any(isequal(value), drawn) : isequal(drawn, value)
 
@@ -889,15 +900,17 @@ function prepare_scaled(plot::Graphic; options...)
             push!(axis, key => value)
         end
     end
-    ## Settings of an Axis, such as the side of the y axis, apply only when the plot draws in one.
-    if !isempty(axis_type)
+    ## Settings of an Axis, such as the side of the y axis and the limits of x and y, apply only when
+    ## the plot draws in one; `coord(Axis)` chooses the default.
+    flat = isempty(axis_type) || only(axis_type) === Makie.Axis
+    if !flat
         type = only(axis_type)
         allowed = coord_settings(type)
         filter!(((key, _),) -> key in allowed, axis)
         push!(axis, :type => type)
     end
     shown = [z === nothing ? l : z for (z, l) in zip(zoom, limits)]
-    any(!isnothing, shown) && isempty(axis_type) && push!(axis, :limits => Tuple(shown))
+    any(!isnothing, shown) && flat && push!(axis, :limits => Tuple(shown))
     settings = scales(; (ROLE_SCALES[r] => value for (r, value) in scales_pairs)...)
     lines = [PlotLine(with_scale_limits(line.layers, limits, yscales), line.shared, line.drawn, line.name) for line in plot.lines]
     isempty(functions) || (lines = retransformed(lines, t -> MovedPoints(functions) ∘ t))

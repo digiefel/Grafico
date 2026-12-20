@@ -68,8 +68,7 @@ function Makie.plot!(pm::PlacedMark)
     children = Makie.AbstractPlot[]
     listeners = Makie.ObserverFunction[]
     # Draw the marks again whenever they change, as when an editor moves one: their number and kinds
-    # may change too.
-    # TODO: draw all primitives of one kind with one child plot, for marks repeated once per row.
+    # may change too. One child plot draws each run of marks that `joins` allows.
     function draw!(marks)
         for c in children
             filter!(x -> x !== c, pm.plots)
@@ -78,15 +77,24 @@ function Makie.plot!(pm::PlacedMark)
         foreach(Makie.off, listeners)
         empty!(children)
         empty!(listeners)
-        for p in marks
-            pts = Makie.Observable(_placed_points(scene, p, Makie.viewport(scene)[]))
+        styles = [_only(merge(NamedTuple(layer_style), _drawn_attributes(p.plottype, p)), p.plottype) for p in marks]
+        for run in runs([Makie.plotsym(p.plottype) for p in marks], styles)
+            P = marks[first(run)].plottype
+            placed(vp) = [_placed_points(scene, marks[i], vp) for i in run]
+            pts = Makie.Observable(placed(Makie.viewport(scene)[]))
             push!(listeners, Makie.onany(scene.camera.projectionview, Makie.viewport(scene)) do _, vp
-                pts[] = _placed_points(scene, p, vp)
+                pts[] = placed(vp)
             end...)
-            P = p.plottype
-            style = _only(merge(NamedTuple(layer_style), _drawn_attributes(P, p)), P)
-            arguments = [Makie.lift(pts -> _draw_arguments(P, pts)[i], pts) for i in eachindex(_draw_arguments(P, pts[]))]
-            push!(children, Makie.plotfunc!(P)(pm, arguments...; common..., style...))
+            if length(run) == 1
+                arguments = [Makie.lift(pts -> _draw_arguments(P, only(pts))[i], pts) for i in eachindex(_draw_arguments(P, only(pts[])))]
+                push!(children, Makie.plotfunc!(P)(pm, arguments...; common..., styles[only(run)]...))
+            else
+                kind = Val(Makie.plotsym(P))
+                argument = Makie.lift(pts -> first(joined(kind, [only(_draw_arguments(P, q)) for q in pts])), pts)
+                counts = last(joined(kind, [only(_draw_arguments(P, q)) for q in pts[]]))
+                style = joined_colour(styles[first(run)], styles[run], counts)
+                push!(children, Makie.plotfunc!(P)(pm, argument; common..., style...))
+            end
         end
     end
     draw!(pm.marks[])
