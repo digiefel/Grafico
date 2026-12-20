@@ -879,7 +879,7 @@ function prepare_scaled(plot::Graphic; options...)
     end
     push!(axis, :yaxisposition => get(primary, :position, :left))
     zoom = Any[nothing, nothing]
-    functions, scaled = Any[], false
+    functions, scaled, axis_type = Any[], false, Any[]
     foreach(_validate_coord, plot.coords)
     for step in plot.coords, (key, value) in pairs(step)
         if key === :points
@@ -890,21 +890,33 @@ function prepare_scaled(plot::Graphic; options...)
             haskey(value, :scale) && push!(axis, Symbol(key, :scale) => value.scale)
             haskey(value, :reversed) && push!(axis, Symbol(key, :reversed) => value.reversed)
             haskey(value, :limits) && (zoom[key === :x ? 1 : 2] = value.limits)
-        elseif key === :aspect
-            push!(axis, :aspect => value)
+        elseif key === :axis
+            get(axis_type, 1, value) === value || throw(ArgumentError(
+                "Two coord settings choose the axis types $(only(axis_type)) and $value; a plot has one."))
+            isempty(axis_type) && push!(axis_type, value)
         else
-            throw(ArgumentError("coord accepts x/y coordinates and aspect."))
+            push!(axis, key => value)
         end
     end
+    ## Settings of an Axis, such as the side of the y axis and the limits of x and y, apply only when
+    ## the plot draws in one; `coord(Axis)` chooses the default.
+    flat = isempty(axis_type) || only(axis_type) === Makie.Axis
+    if !flat
+        type = only(axis_type)
+        allowed = coord_settings(type)
+        filter!(((key, _),) -> key in allowed, axis)
+        push!(axis, :type => type)
+    end
     shown = [z === nothing ? l : z for (z, l) in zip(zoom, limits)]
-    any(!isnothing, shown) && push!(axis, :limits => Tuple(shown))
+    any(!isnothing, shown) && flat && push!(axis, :limits => Tuple(shown))
     settings = scales(; (ROLE_SCALES[r] => value for (r, value) in scales_pairs)...)
     lines = [PlotLine(with_scale_limits(line.layers, limits, yscales), line.shared, line.drawn, line.name) for line in plot.lines]
     isempty(functions) || (lines = retransformed(lines, t -> MovedPoints(functions) ∘ t))
     legend = (; plot.legend..., get(options, :legend, (;))...)
     axis_kw = Dictionary{Symbol, Any}()
     if plot.theme !== nothing
-        ax_t = get(makie_theme(plot.theme), :Axis, Makie.Attributes())
+        ## The theme's part for the axis type, such as `Axis` or `PolarAxis`.
+        ax_t = get(makie_theme(plot.theme), isempty(axis_type) ? :Axis : nameof(only(axis_type)), Makie.Attributes())
         for (k, v) in pairs(ax_t)
             set!(axis_kw, k, v)
         end

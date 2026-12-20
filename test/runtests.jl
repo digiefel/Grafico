@@ -267,6 +267,27 @@ end
     @test size(colorbuffer(fig), 1) > 0
 end
 
+@testset "coord chooses the axis type" begin
+    rows = (angle = [0.0, 1.0, 2.0], radius = [1.0, 2.0, 3.0])
+    graph = data(rows) * mapping(:angle, :radius) * visual(Lines)
+    polar = only(filter(block -> block isa PolarAxis, figure(graph * coord(PolarAxis; rlimits = (0, 4), direction = -1)).content))
+    @test polar.rlimits[] == (0, 4) && polar.direction[] == -1
+    macro_form = @plot data(rows) * mapping(:angle, :radius) begin
+        visual(Lines)
+        coord(PolarAxis; theta_0 = π / 2)
+    end
+    @test only(filter(block -> block isa PolarAxis, figure(macro_form).content)).theta_0[] ≈ π / 2
+    @test occursin("coord(PolarAxis; theta_0", sprint(show, macro_form))
+    turned = data((x = [1., 2.], y = [1., 2.], z = [1., 2.])) * mapping(:x, :y, :z) * visual(Scatter) * coord(Axis3; azimuth = 1.0)
+    @test only(filter(block -> block isa Axis3, figure(turned).content)).azimuth[] == 1.0
+    @test_throws ArgumentError coord(PolarAxis; rgridcolor = :grey)
+    @test_throws ArgumentError coord(Axis; azimuth = 1.0)
+    @test_throws ArgumentError figure(graph * coord(PolarAxis) * coord(Axis3))
+    ## `coord(Axis)` is the default axis, with its limits.
+    flat = only(filter(block -> block isa Axis, figure(graph * coord(Axis; x = (; limits = (-1, 5)))).content))
+    @test flat.limits[][1] == (-1, 5)
+end
+
 @testset "Coordinates exclude labels and appearance" begin
     @test_throws ArgumentError coord(x = (label = "Time",))
     @test_throws ArgumentError coord(y = (ticklabelsvisible = false,))

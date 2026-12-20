@@ -384,7 +384,7 @@ function draw_to_spec(spec, scales = scales(); facet = (;), axis = (;))
 
     axisspecs = map(agrid) do ase
         ax = ase.axis
-        axtype = ax.type === Axis ? S.Axis : ax.type === Axis3 ? S.Axis3 : error()
+        axtype = getproperty(S, nameof(ax.type))
 
         isempty(ase.entries) && return nothing
 

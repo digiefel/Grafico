@@ -116,8 +116,8 @@ function _setting_lines(io::IO, plot::Graphic)::Vector{String}
     texts = [role => (text isa AbstractString ? text : text isa LegendText ? text : _Unnamed("legend text")) for (role, text) in plot.texts]
     isempty(plot.legend) && isempty(texts) || add(io -> _call(io, "legend", (), [collect(pairs(plot.legend)); texts]))
     for step in plot.coords
-        points = haskey(step, :points) ? (step.points,) : ()
-        add(io -> _call(io, "coord", points, pairs(Base.structdiff(step, NamedTuple{(:points,)}))))
+        first = haskey(step, :points) ? (step.points,) : haskey(step, :axis) ? (step.axis,) : ()
+        add(io -> _call(io, "coord", first, pairs(Base.structdiff(step, NamedTuple{(:points, :axis)}))))
     end
     plot.theme === nothing || add(io -> show(io, plot.theme))
     plot.inspector === nothing || add(io -> show(io, plot.inspector))
