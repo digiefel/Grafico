@@ -1,0 +1,174 @@
+using Test, CairoMakie, Grafico
+using Statistics: mean
+
+const _trees = [(species = s, diameter = d, height = h) for (s, d, h) in
+    (("oak", 10.0, 10.0), ("oak", 20.0, 12.0), ("oak", 40.0, 15.0), ("pine", 10.0, 20.0), ("pine", 30.0, 25.0))]
+
+_axes(fig) = filter(x -> x isa Axis, fig.content)
+function _plots(fig, T)
+    found = Any[]
+    visit(p) = (p isa T && push!(found, p); foreach(visit, p.plots))
+    foreach(axis -> foreach(visit, axis.scene.plots), _axes(fig))
+    return found
+end
+
+@testset "apply gives a new table, shaped by what its function returns" begin
+    plot = @plot data(_trees) * mapping(:diameter, :height; color = :species) begin
+        m = apply(:height => mean)
+        r = apply(:height => (h -> h .- mean(h)) => :offset)
+        t = apply(:height => (h -> (; low = minimum(h), heights = h)))
+        c = mean(:height)
+    end
+    found = results(plot)
+    ## A single value gives one row for each group, named after its source.
+    @test found.m.species == ["oak", "pine"]
+    @test found.m.height ≈ [37 / 3, 22.5]
+    @test found.c.height == found.m.height
+    ## A vector gives a value for each row, and keeps the other columns of the rows.
+    @test found.r.diameter == [10, 20, 40, 10, 30]
+    @test found.r.offset ≈ [10, 12, 15, 20, 25] .- [37 / 3, 37 / 3, 37 / 3, 22.5, 22.5]
+    ## A named tuple gives its own columns, and a single value repeats on each row.
+    @test found.t.low == [10, 10, 10, 20, 20]
+    ## A result keeps the roles of the columns it has.
+    @test getfield(found.m, :named) == [:color => :species]
+    @test getfield(found.m, :positional) == []
+    @test getfield(found.r, :positional) == [:diameter, :height]
+    @test_throws Exception results(@plot data(_trees) * mapping(:diameter, :height; color = :species) begin
+        bad = apply(:height => (h -> [1.0]))
+    end)
+end
+
+@testset "Without categories, apply sees all rows, and group adds a column to the groups" begin
+    plot = @plot data(_trees) * mapping(:diameter, :height) begin
+        all_rows = apply(:height => length => :n)
+    end
+    @test results(plot).all_rows.n == [5]
+    plot = @plot data(_trees) * mapping(:diameter, :height; group = :diameter) begin
+        by_diameter = apply(:height => length => :n)
+        by_diameter * visual(Scatter)
+    end
+    @test results(plot).by_diameter.n == [2, 1, 1, 1]
+    @test !any(((role, _),) -> role === :group, getfield(results(plot).by_diameter, :named))
+end
+
+@testset "scaled(:y) computes on the axis, and the result goes back to the data" begin
+    plot = @plot data(_trees) * mapping(:species, :height; color = :species) begin
+        g = apply(scaled(:y) => mean)
+        coord(y = (; scale = log10))
+    end
+    @test results(plot).g.height ≈ [cbrt(10 * 12 * 15), sqrt(20 * 25)]
+end
+
+@testset "A line reads the value of each row's group in a result" begin
+    plot = @plot data(_trees) * mapping(:diameter, :height; marker = :species) begin
+        m = mean(:height)
+        mapping(color = m.height => "mean") * visual(Scatter)
+    end
+    ## Each species is one Scatter plot: its trees share the colour of their species' mean.
+    colors = [unique(points.color[] isa AbstractVector ? points.color[] : [points.color[]]) for points in _plots(figure(plot), Scatter)]
+    @test length.(colors) == [1, 1]
+    @test colors[1] != colors[2]
+end
+
+@testset "A role in scaled reads the elements of the plot type" begin
+    rows = (v = [1.0, 1.5, 2.5, 2.6, 2.7],)
+    fig = figure(data(rows) * mapping(:v; color = scaled(:y)) * visual(Hist; bins = [1.0, 2.0, 3.0]))
+    bars = only(_plots(fig, BarPlot))
+    @test last.(bars[1][]) == [2, 3]
+    @test any(b -> b isa Colorbar, fig.content)
+end
+
+@testset "A role in pixels reads another role as it is drawn" begin
+    darker(c) = RGBAf(0.5c.r, 0.5c.g, 0.5c.b, c.alpha)
+    fig = figure(data(_trees) * mapping(:diameter, :height; color = :species,
+        strokecolor = pixels(:color => darker)) * visual(Scatter))
+    for points in _plots(fig, Scatter)
+        fill = Makie.to_color(points.color[])
+        @test Makie.to_color(points.strokecolor[]) ≈ darker(fill)
+    end
+end
+
+@testset "A name after a function is the title of its value" begin
+    plot = data(_trees) * mapping(:diameter, [:height, :diameter] => ((h, d) -> h / d) => :slenderness) * visual(Scatter)
+    @test only(_axes(figure(plot))).ylabel[] == "slenderness"
+end
+
+@testset "Smooth draws a curve for each group" begin
+    fig = figure(data(_trees) * mapping(:diameter, :height; color = :species) * visual(Smooth; span = 1.0, degree = 1))
+    @test length(_plots(fig, Smooth)) == 2
+end
+
+@testset "Facets have a label for each column, and a Theme sets the appearance" begin
+    rows = [(row..., site = site) for row in _trees for site in ("north", "south")]
+    fig = figure(data(rows) * mapping(:diameter, :height; col = :site) * visual(Scatter) * Theme(fontsize = 21))
+    labels = [block.text[] for block in fig.content if block isa Label]
+    @test "north" in labels && "south" in labels
+    @test all(axis -> axis.xlabelsize[] == 21, _axes(fig))
+end
+
+@testset "In @plot, operators on columns compute a value for each row" begin
+    rows = (count = [2, 3], total = [4, 12], answer = ["yes", "no"])
+    plot = @plot data(rows) * mapping(:answer, :count / :total) begin
+        visual(BarPlot)
+    end
+    fig = figure(plot)
+    @test last.(only(_plots(fig, BarPlot))[1][]) == [0.5, 0.25]
+    @test only(_axes(fig)).ylabel[] == "count / total"
+end
+
+@testset "apply(f) passes the group as the kind of table given to data" begin
+    tallest(rows) = argmax(row -> row.height, rows)
+    result = results(@plot data(_trees) * mapping(:diameter, :height; color = :species) begin
+        t = apply(tallest)
+        t * visual(Scatter)
+    end)[:t]
+    @test length(result.height) == 2
+    kinds = unique(row.species for row in _trees)
+    share(rows) = [(species = s, share = count(r -> r.species == s, rows) / length(rows)) for s in kinds]
+    shares = results(@plot data(_trees) * mapping(:species) begin
+        s = apply(share)
+        s * mapping(:share) * visual(BarPlot)
+    end)[:s]
+    @test sum(shares.share) ≈ 1
+end
+
+@testset "A position by name takes its own place, and a title after a formula replaces its own" begin
+    @test (mapping(:a) * mapping(:b)).positional == [:a, :b]
+    @test (mapping(:a) * mapping(nothing, :b)).positional == [:a, :b]
+    @test (mapping(:a, :b) * mapping(nothing, :c)).positional == [:a, :c]
+    rows = (answer = ["yes", "maybe"],)
+    plot = @plot data(rows) * mapping(:answer, length(:answer) => :size) begin
+        visual(Scatter)
+    end
+    fig = figure(plot)
+    @test only(_axes(fig)).ylabel[] == "size"
+    @test last.(only(_plots(fig, Scatter))[1][]) == [3, 5]
+end
+
+@testset "A drawn line that calls a function on columns computes, as a named one does" begin
+    fig = figure(@plot data(_trees) * mapping(:diameter; color = :species) begin
+        mean(:diameter) * visual(VLines)
+    end)
+    @test sum(p -> length(p[1][]), _plots(fig, VLines)) == 2
+end
+
+@testset "Without @plot, apply steps chain and a result draws in the columns it names" begin
+    counted = data(_trees) * mapping(:species; group = :species) *
+        apply(:species => length => :count) * apply(:count => (n -> n ./ sum(n)) => :share) *
+        mapping(:share) * visual(BarPlot)
+    @test sum(last.(only(_plots(figure(counted), BarPlot))[1][])) ≈ 1
+    fitted = data(_trees) * mapping(:diameter, :height; color = :species) *
+        apply([:diameter, :height] => ((d, h) -> (; diameter = d, height = sum(h) / sum(d) .* d))) * visual(Lines)
+    @test length(_plots(figure(fitted), Lines)) == 2
+    removed = data(_trees) * mapping(:diameter, :height; color = :species) * mapping(color = nothing) * visual(Scatter)
+    @test length(_plots(figure(removed), Scatter)) == 1
+end
+
+@testset "apply groups rows in the order of their first rows, and missing is a group of its own" begin
+    rows = (; site = ["b", missing, "a", "b", missing], v = [1.0, 2.0, 3.0, 4.0, 5.0])
+    columns = (; site = rows.site, v = rows.v)
+    result = Grafico.Result(apply(:v => sum => :total), columns, Any[], Pair{Symbol,Any}[:group => :site])
+    @test isequal(result.site, ["b", missing, "a"])
+    @test result.total == [5.0, 7.0, 3.0]
+    @test Grafico.group_rows([3, 1, 3, 2, 1]) == [[1, 3], [2, 5], [4]]
+end

@@ -80,7 +80,7 @@ end
 data(x::Makie.Observable) = Makie.lift(data,x)
 
 const ObservablePlot = Makie.Observable{<:ComposablePlot}
-const ReactiveOperand = Union{PlotSpecObject,PlotModifier,Fit,Aggregate}
+const ReactiveOperand = Union{PlotSpecObject,PlotModifier,Apply}
 (header::ObservablePlot)(items...) = _lift_call((value,lines...) -> value(lines...),header,items...)
 
 for op in (:+, :*)

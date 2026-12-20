@@ -657,7 +657,7 @@ function get_used_scale_ids(ae::AxisSpecEntries, aestype)
 end
 
 function to_entry(p::ProcessedLayer, categoricalscales::Dictionary, continuousscales::Dictionary)
-    entry = to_entry(p.plottype, p, categoricalscales, continuousscales)
+    entry = with_pixels(to_entry(p.plottype, p, categoricalscales, continuousscales))
     # Grafico supplies mapped aesthetics itself. Explicit palette indices still
     # need Makie's native cycle conversion, including Observable attributes.
     requests_cycle = any(values(entry.named)) do value

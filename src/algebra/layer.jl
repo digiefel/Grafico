@@ -53,7 +53,7 @@ In a [`@plot`](@ref) block, the layer keeps the code of the table, such as `rows
 spec = data(...) * mapping(...)
 ```
 """
-data(df; code=nothing) = _hasobs(df) ? _lift_call(data, df) : is_item_source(df) ? Layer(data = df) : Layer(data = Columns(columns(df), code))
+data(df; code=nothing) = _hasobs(df) ? _lift_call(data, df) : is_item_source(df) ? Layer(data = df) : Layer(data = Columns(columns(df), code, group_form(df)))
 data(c::Columns) = Layer(data = c)
 data(p::Pregrouped) = Layer(data = p)
 
@@ -130,9 +130,25 @@ mapping(args...; kwargs...) = _hasobs((args,(;kwargs...))) ? _lift_call(mapping,
 function Base.:*(l::Layer, l′::Layer)
     transformation = l.transformation ⨟ l′.transformation
     data = isnothing(l′.data) ? l.data : l′.data
-    positional = vcat(l.positional, l′.positional)
+    positional = combined_positions(l.positional, l′.positional)
+    ## A role set to `nothing`, as in `mapping(color = nothing)`, removes the role.
     named = merge(l.named, l′.named)
+    removed = [k for (k, v) in pairs(l′.named) if v === nothing]
+    isempty(removed) || (named = NamedArguments(filter(k -> !(k in removed), collect(keys(named))), [named[k] for k in keys(named) if !(k in removed)]))
     return Layer(; transformation, data, positional, named)
+end
+
+# The positions of two layers multiplied together. Positions by place add up, so
+# `mapping(:x) * mapping(:y)` maps x and y. A position by name, such as y in `mapping(y = :count)`,
+# which leaves its earlier places empty, takes its own place: `mapping(:x) * mapping(y = :count)` maps
+# x and y, and `mapping(:x, :y) * mapping(y = :count)` replaces y.
+function combined_positions(first::AbstractVector, second::AbstractVector)
+    (isempty(second) || second[1] !== nothing) && return vcat(first, second)
+    positions = Any[first..., fill(nothing, max(0, length(second) - length(first)))...]
+    for (place, value) in enumerate(second)
+        value === nothing || (positions[place] = value)
+    end
+    return positions
 end
 
 ## Format for layer after processing

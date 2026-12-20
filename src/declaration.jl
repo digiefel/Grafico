@@ -15,7 +15,7 @@ struct Formula
 end
 (formula::Formula)(items) = map(formula.f, (path(items) for path in formula.paths)...)
 
-# The result of a named line of a `@plot` block, such as `f` after `f = fit(...)`, which a setting
+# The result of a named line of a `@plot` block, such as `f` after `f = apply(...)`, which a setting
 # such as `annotate(:fit_label, f)` takes before the plot is drawn.
 struct Named
     name::Symbol
@@ -105,7 +105,7 @@ such as `markersize` of a `Lines` layer. A plot displays as its Makie figure; `f
 that figure as a value, and `repr(plot)` prints the plot's code.
 
 A plot without `data(...)` takes its items when it is multiplied by `data(items)`, which joins its
-header: the values of its lines, its named lines such as `f = fit(...)`, and the legend texts that
+header: the values of its lines, its named lines such as `f = apply(...)`, and the legend texts that
 read them come from those items. Multiplying a plot by settings, such as `plot * coord(...)`,
 applies them to the whole plot.
 """
@@ -114,9 +114,9 @@ struct Graphic
     ## in `@plot data(df) * mapping(:x, :y) begin ... end`; `nothing` for a plot without a block.
     header::Any
     ## The lines of the plot, drawn in order. Each holds what it adds to the header, until the plot
-    ## is drawn: then it holds its layers over the data, after their fits and aggregates.
+    ## is drawn: then it holds its layers over the data, after their computations.
     lines::Vector{PlotLine}
-    ## The named lines of the block, such as `:f => fit(...)`, in order, which run when the plot is
+    ## The named lines of the block, such as `:f => apply(...)`, in order, which run when the plot is
     ## drawn over its input. Lines, legend texts and annotations read their results by name.
     steps::Vector{Pair{Symbol,InputLine}}
     ## Each role's scale settings, such as `:color => (; categories=["72b", "719a"])`.
@@ -194,16 +194,18 @@ function entry_text(entry::LegendEntry, rows::LegendRows, index::Int)::String
     return get(names, value, string(value))
 end
 
-# The one group of `result` that the legend entry determines: the group whose values in the entry's
-# roles are the entry's values.
+# The values of `result` that the legend entry determines: of the rows whose roles have the entry's
+# values, each column that holds one value on all of them, such as a fitted parameter.
 function entry_values(result::Result, entry::LegendEntry)::NamedTuple
-    matches(group) = all(getfield(result, :named)) do (role, value)
-        !haskey(entry.values, role) || category(value, group[column(value)]) == entry.values[role]
+    table = getfield(result, :table)
+    rows = filter(1:length(result)) do row
+        all(getfield(result, :named)) do (role, value)
+            !haskey(entry.values, role) || category(value, table[column(value)][row]) == entry.values[role]
+        end
     end
-    found = filter(matches, getfield(result, :groups))
-    length(found) == 1 || error("The legend entry $(describe(entry)) matches $(length(found)) groups of a " *
-        "result; its text can read only a value that the entry determines")
-    return only(found)
+    isempty(rows) && error("The legend entry $(describe(entry)) matches no row of a result")
+    return (; (name => table[name][first(rows)] for name in keys(table)
+        if all(row -> isequal(table[name][row], table[name][first(rows)]), rows))...)
 end
 
 """
@@ -243,6 +245,7 @@ macro plot(header, block)
     Meta.isexpr(block, :block) || error("@plot takes a header and a `begin ... end` block of layers")
     assigned=Symbol[first(line.args) for line in block.args if Meta.isexpr(line,:(=))]
     header, block = keep_function_code(header, assigned), keep_function_code(block, assigned)
+    header, block = column_formulas(header), column_formulas(block)
     (header,block),wrap_data=bind_plot_inputs((header,block),assigned)
     header_roles_y = y_roles(header)
     raw_lines = filter(line -> !(line isa LineNumberNode), block.args)
@@ -251,9 +254,14 @@ macro plot(header, block)
     lines = filter(line -> !(line isa LineNumberNode), block.args)
     invisible = [Meta.isexpr(line, :macrocall) && line.args[1] === Symbol("@invisible") for line in lines]
     lines = [hidden ? last(line.args) : line for (line, hidden) in zip(lines, invisible)]
+    setting_names = (:scales, :legend, :Theme, :coord, :inspector, :annotate, :inset, :layout, :colorbar)
+    is_setting(line) = Meta.isexpr(line, :call) && line.args[1] in setting_names
+    ## A line that calls a function on columns computes, named or not: `mean(:height) * visual(Lines)`.
+    lines = [Meta.isexpr(line, :(=)) ? Expr(:(=), line.args[1], apply_sugar(line.args[2])) :
+             is_setting(line) ? line : apply_sugar(line) for line in lines]
     statements = filter(line -> Meta.isexpr(line, :(=)), lines)
     names = Symbol[first(statement.args) for statement in statements]
-    settings = filter(line -> Meta.isexpr(line, :call) && line.args[1] in (:scales, :legend, :theme, :plot_theme, :coord, :inspector, :annotate, :inset, :layout, :colorbar), lines)
+    settings = filter(is_setting, lines)
     header_value = gensym("header")
     ## Each line, named or drawn, adds to the header, or reads the result of a named line.
     steps = [:($(QuoteNode(name)) => $(input_line(value, names, ()))) for (name, value) in (statement.args for statement in statements)]
@@ -265,8 +273,7 @@ macro plot(header, block)
     isempty(drawn) && !isempty(lines) && push!(drawn, :($PlotLine($InputLine($Layer(), nothing, ()), Symbol[], true)))
     ## A setting reads the result of a named line by its name, such as `annotate(:fit_label, f)`.
     plot = quote
-        $(uses(block, :fit) ? :(fit = $Fit) : nothing)
-        $(uses(block, :aggregate) ? :(aggregate = $Aggregate) : nothing)
+        $(uses(block, :apply) ? :(apply = $apply) : nothing)
         $header_value = $(map_mapped(path_value, header))
         $((:($name = $Named($(QuoteNode(name)))) for name in names)...)
         $Graphic($PlotLine[$(drawn...)]; header=$header_value, steps=Pair{Symbol,$InputLine}[$(steps...)],
@@ -275,7 +282,88 @@ macro plot(header, block)
     return esc(wrap_data(:(let; $plot end)))
 end
 
-# The plot with its lines over their own data, after their fits and aggregates, as it is drawn; a plot
+# A mapped value that computes with columns, such as `:count / :total` or `bin(:diameter)`, as the
+# function of columns it writes: `[:count, :total] => ((count, total) -> count / total) =>
+# "count / total"`, or `:diameter => (diameter -> bin(diameter)) => "bin(diameter)"` for one column.
+# Grafico's own functions, such as `scaled(:y)`, paths, such as `:data.V`, and other values stay as
+# they are.
+function column_formula(value)
+    Meta.isexpr(value, :call) && value.args[1] isa Symbol && value.args[1] !== :(=>) &&
+        !(value.args[1] in names(@__MODULE__)) || return value
+    found = Symbol[]
+    gather(e) = e isa QuoteNode && e.value isa Symbol ? (e.value in found || push!(found, e.value)) :
+        Meta.isexpr(e, :.) ? nothing : e isa Expr ? foreach(gather, e.args) : nothing
+    gather(value)
+    isempty(found) && return value
+    bare = Symbol[]
+    gather_bare(e) = e isa Symbol ? push!(bare, e) : e isa Expr ? foreach(gather_bare, e.args) : nothing
+    gather_bare(value)
+    arguments = [name in bare ? gensym(name) : name for name in found]
+    replaced(e, by) = e isa QuoteNode && e.value in found ? by[findfirst(==(e.value), found)] :
+        Meta.isexpr(e, :.) ? e : e isa Expr ? Expr(e.head, map(a -> replaced(a, by), e.args)...) : e
+    source = length(found) == 1 ? QuoteNode(only(found)) : Expr(:vect, QuoteNode.(found)...)
+    return :($source => (($(arguments...),) -> $(replaced(value, arguments))) => $(string(replaced(value, found))))
+end
+
+# The mapped values of each `mapping(...)` in `expression`, with `column_formula` applied.
+function column_formulas(expression)
+    expression isa Expr || return expression
+    if Meta.isexpr(expression, :call) && expression.args[1] === :mapping
+        ## A title after a formula, as in `length(:answer) => :count`, replaces the formula's own title.
+        titled(formula, title) = formula isa Expr && formula !== title && Meta.isexpr(formula, :call) && formula.args[1] === :(=>) &&
+            Meta.isexpr(formula.args[3], :call) && formula.args[3].args[1] === :(=>) ?
+            Expr(:call, :(=>), formula.args[2], Expr(:call, :(=>), formula.args[3].args[2], title)) : nothing
+        function mapped(value)
+            if Meta.isexpr(value, :call) && value.args[1] === :(=>)
+                formula = column_formula(value.args[2])
+                length(value.args) == 3 && formula !== value.args[2] && return titled(formula, value.args[3])
+                return Expr(:call, :(=>), mapped(value.args[2]), value.args[3:end]...)
+            end
+            return Meta.isexpr(value, :vect) ? Expr(:vect, map(mapped, value.args)...) : column_formula(value)
+        end
+        argument(a) = Meta.isexpr(a, :kw) ? Expr(:kw, a.args[1], mapped(a.args[2])) :
+            Meta.isexpr(a, :parameters) ? Expr(:parameters, map(argument, a.args)...) : mapped(a)
+        return Expr(:call, :mapping, map(argument, expression.args[2:end])...)
+    end
+    return Expr(expression.head, map(column_formulas, expression.args)...)
+end
+
+# A named line that calls a function on columns, such as `c = mean(:diameter)`, as the `apply` it
+# writes: `c = apply(:diameter => mean)`. A function of several columns, such as `peak(:month,
+# :temperature)`, takes them as `apply([:month, :temperature] => peak)`. A name after `=>` names the
+# value, as `c = length(:answer) => :count` writes `apply(:answer => length => :count)`. In a product,
+# such as `c * share(:count) => :share`, each such call is an `apply`, and the name goes to the one
+# call of the product.
+function apply_sugar(value)
+    if Meta.isexpr(value, :call) && value.args[1] === :(=>) && length(value.args) == 3
+        named, name = value.args[2], value.args[3]
+        factors = Meta.isexpr(named, :call) && named.args[1] === :* ? named.args[2:end] : [named]
+        calls = findall(f -> sugar_parts(f) !== nothing, factors)
+        length(calls) == 1 || return value
+        factors = copy(factors)
+        source, f = sugar_parts(factors[only(calls)])
+        factors[only(calls)] = :($(GlobalRef(@__MODULE__, :apply))($source => $f => $name))
+        return length(factors) == 1 ? only(factors) : Expr(:call, :*, map(apply_sugar, factors)...)
+    end
+    Meta.isexpr(value, :call) && value.args[1] === :* && return Expr(:call, :*, map(apply_sugar, value.args[2:end])...)
+    parts = sugar_parts(value)
+    parts === nothing && return value
+    source, f = parts
+    return :($(GlobalRef(@__MODULE__, :apply))($source => $f))
+end
+
+# The source and the function of a call on columns, such as `(:diameter, :mean)` for `mean(:diameter)`,
+# or `nothing` for any other value.
+function sugar_parts(value)
+    Meta.isexpr(value, :call) && length(value.args) >= 2 || return nothing
+    f, arguments = value.args[1], value.args[2:end]
+    f in (:apply, :mapping, :data, :visual, :scaled, :pixels, :*, :(=>)) && return nothing
+    is_column(a) = a isa QuoteNode && a.value isa Symbol || Meta.isexpr(a, :call) && a.args[1] === :scaled
+    all(is_column, arguments) || return nothing
+    return (length(arguments) == 1 ? only(arguments) : Expr(:vect, arguments...)), f
+end
+
+# The plot with its lines over their own data, after their computations, as it is drawn; a plot
 # that reads paths of an input stays as it is until it takes that input.
 drawn_or_kept(plot::Graphic) = takes_input(plot) ? plot : resolve(plot, nothing)
 
@@ -290,14 +378,14 @@ macro invisible(line)
 end
 
 macro plot(declaration)
-    (declaration,),wrap_data=bind_plot_inputs((keep_function_code(declaration),))
+    (declaration,),wrap_data=bind_plot_inputs((column_formulas(keep_function_code(declaration)),))
     line = :($PlotLine($InputLine($(map_mapped(path_value, positions_named(declaration))), nothing, ()), Symbol[], true))
     return esc(wrap_data(:($Graphic($PlotLine[$line]))))
 end
 
 is_y_scale(name::Symbol) = name === :y || occursin(r"^y[1-9]\d*$", String(name))
 
-# The points of a layer with a fit or an aggregate, so that a workspace can compute the step again
+# The points of a layer with an `apply`, so that a workspace can compute the step again
 # when the items change: the value of each column, such as `:data.V` for `:V`. Called on a
 # collection of items, it gives their points, with the item of each point in the column `ITEM`.
 struct Points

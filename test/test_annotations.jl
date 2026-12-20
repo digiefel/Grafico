@@ -1,11 +1,19 @@
 using Test, CairoMakie, Grafico
 
-_ann_linear_model(x; a = 1.0, b = 0.0) = a .* x .+ b
+# The straight line through the points `x`, `y` by least squares: its two ends as the columns `x`
+# and `y`, with its slope `a` and its intercept `b`.
+function _ann_line_fit(x, y)
+    mx, my = sum(x) / length(x), sum(y) / length(y)
+    a = sum((x .- mx) .* (y .- my)) / sum(abs2, x .- mx)
+    b = my - a * mx
+    ends = [minimum(x), maximum(x)]
+    return (; x = ends, y = a .* ends .+ b, a, b)
+end
 
 @testset "Annotation kinds, fit_label, insets, and inside legend" begin
     df = (x = [0.0, 1.0, 2.0, 3.0, 4.0], y = [1.1, 2.9, 5.2, 6.8, 9.1], z = [0.2, 0.4, 0.6, 0.8, 1.0])
     p = @plot data(df) * mapping(:x, :y) begin
-        f = fit(_ann_linear_model, (a = 1.5, b = 0.5))
+        f = apply([:x, :y] => _ann_line_fit)
         visual(Scatter; color = :navy, markersize = 10)
         f * visual(Lines; color = :crimson, linewidth = 2)
         annotate(:fit_label, f; x = 0.05, y = 0.94, space = :relative, title = "Linear Fit")
@@ -27,7 +35,7 @@ _ann_linear_model(x; a = 1.0, b = 0.0) = a .* x .+ b
     @test length(p.insets) == 1
     ## The plot computes the fit when it is drawn.
     drawn = Grafico.resolve(p, nothing)
-    @test occursin("±", drawn.annotations[1].text)
+    @test occursin("a = ", drawn.annotations[1].text)
     @test occursin("Linear Fit", drawn.annotations[1].text)
 
     s = spec(p)
@@ -51,7 +59,7 @@ end
     d2 = (x = xs, y = 5.0 .* xs .+ 3.0)
 
     decl = @plot mapping(:x, :y) begin
-        f = fit(_ann_linear_model, (a = 1.0, b = 0.0))
+        f = apply([:x, :y] => _ann_line_fit)
         visual(Scatter; color = :royalblue)
         f * visual(Lines; color = :crimson)
         annotate(:fit_label, f; x = 0.06, y = 0.92, space = :relative, digits = 3)

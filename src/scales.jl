@@ -622,7 +622,7 @@ function datetimeticks(f, datetimes::AbstractVector{<:TimeType})
     return datetimeticks(datetimes, map(string ∘ f, datetimes))
 end
 
-# Analyses like Loess, GLM and StatsBase.Histogram need numeric inputs, so temporal
+# Analyses like Loess need numeric inputs, so temporal
 # types must be converted to floats before fitting. The results are then converted back
 # to temporal types via `from_unitless_numerical`, because the continuous scale system determines
 # axis tick formatting (e.g., date labels) from the element type of the output arrays.
@@ -685,25 +685,6 @@ from_transformed_numerical(v̂, ref, t) = from_unitless_numerical(apply_scale_in
 to_transformed_nested(::Nothing, v) = map(to_unitless_numerical, v)
 to_transformed_nested(t::Pair, v) = map(g -> apply_scale_forward(t, to_unitless_numerical(g)), v)
 
-forward_datalimits(dl, ts) = dl
-forward_datalimits(dl::Tuple{Real, Real}, ts) =
-    (only(apply_scale_forward(first(ts), [dl[1]])), only(apply_scale_forward(first(ts), [dl[2]])))
-forward_datalimits(dl::Tuple, ts) = ntuple(length(dl)) do i
-    lo, hi = dl[i]
-    (only(apply_scale_forward(ts[i], [lo])), only(apply_scale_forward(ts[i], [hi])))
-end
-
-# `datalimits` accepts a single `(lo, hi)` (broadcast to every dim) or a tuple-of-pairs (one per dim);
-# strip units from the scalar limit values without disturbing that shape.
-_strip_datalimits_units(dl) = dl
-function _strip_datalimits_units(dl::Tuple)
-    return if length(dl) == 2 && !(first(dl) isa Tuple)
-        (to_unitless_numerical(first(dl)), to_unitless_numerical(last(dl)))
-    else
-        map(_strip_datalimits_units, dl)
-    end
-end
-
 # Rescaling methods that do not depend on context
 elementwise_rescale(value::Union{TimeType, Period}) = datetime2float(value)
 elementwise_rescale(value::Verbatim) = value[]
@@ -756,7 +737,7 @@ function mergelabels(label1, label2)
     elseif _isempty(label2)
         label1
     else
-        nothing # no reasonable label found
+        label1 # the first layer that gives a title names the scale
     end
 end
 
@@ -913,14 +894,6 @@ function extrema_finite(v::AbstractArray)
     init = typemax(eltype(iter)), typemin(eltype(iter))
     return mapreduce(t -> (t, t), extend_extrema, iter; init)
 end
-
-nested_extrema_finite(iter) = mapreduce(extrema_finite, extend_extrema, iter)
-
-# A fixed tuple keeps its column types through the reduction. This also avoids
-# an erased foldl accumulator when compiling a staged numerical analysis.
-nested_extrema_finite(iter::Tuple{Any}) = extrema_finite(first(iter))
-nested_extrema_finite(iter::Tuple{Any,Any,Vararg{Any}}) =
-    extend_extrema(extrema_finite(first(iter)), nested_extrema_finite(Base.tail(iter)))
 
 push_different!(v, val) = !isempty(v) && isequal(last(v), val) || push!(v, val)
 

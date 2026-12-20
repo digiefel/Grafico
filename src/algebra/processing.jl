@@ -170,6 +170,12 @@ analysis_typename(f::ComposedFunction) = analysis_typename(f.inner)
 analysis_typename(f) = nameof(typeof(f))
 
 function process(layer::Layer, axis_transforms = Dictionary{Type{<:Aesthetic}, Base.Callable}())
+    ready = prepared(layer)
+    ready isa Layer && return process_prepared(ready, axis_transforms)
+    return ProcessedLayers(reduce(vcat, [process_prepared(prepared(l), axis_transforms).layers for l in ready.layers]))
+end
+
+function process_prepared(layer::Layer, axis_transforms)
     processedlayer = process_mappings(layer)
     grouped_entry = if layer.data === Pregrouped()
         # For pregrouped data, apply shiftdims to match the structure of grouped data

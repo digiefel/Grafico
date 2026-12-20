@@ -96,7 +96,7 @@ function input_line(line, names::Vector{Symbol}, yroles)
         "such as `$name * visual(Lines)`; `$line` does neither")
 end
 
-# The `scales(...)`, `legend(...)` and `theme(...)` lines as the keyword arguments of `Graphic`. A
+# The `scales(...)`, `legend(...)` and `Theme(...)` lines as the keyword arguments of `Graphic`. A
 # legend text becomes a `LegendText`, a function of a `LegendEntry`: a path reads the entry's value
 # in the rows of the header, the value named `header_value`, and a name of the block reads that value
 # for the entry's group in the result of its line.
@@ -107,9 +107,8 @@ function declare_settings(settings, header, header_value::Symbol, names::Vector{
     ann_exprs, inset_exprs = Expr[], Expr[]
     layout_expr = nothing
     colorbar_exprs = Expr[]
-    for line in filter(line -> line.args[1] in (:theme, :plot_theme), settings)
-        base, named = call_arguments(line)
-        theme = :($PlotTheme($(isempty(base) ? nothing : only(base)), $(Expr(:tuple, Expr(:parameters, (Expr(:kw, k, v) for (k, v) in named)...)))))
+    for line in filter(line -> line.args[1] === :Theme, settings)
+        theme = :($PlotTheme($line))
     end
     for line in filter(line -> line.args[1] === :coord, settings)
         positional, named = call_arguments(line)
@@ -134,7 +133,7 @@ function declare_settings(settings, header, header_value::Symbol, names::Vector{
             push!(colorbar_exprs, Expr(:kw, key, value))
         end
     end
-    for line in filter(line -> !(line.args[1] in (:theme, :plot_theme, :coord, :inspector, :annotate, :inset, :layout, :colorbar)), settings), (key, value) in last(call_arguments(line))
+    for line in filter(line -> !(line.args[1] in (:Theme, :coord, :inspector, :annotate, :inset, :layout, :colorbar)), settings), (key, value) in last(call_arguments(line))
         line.args[1] === :scales ? push!(scales, :($(QuoteNode(key)) => $value)) :
         key in LEGEND_ROLES ? push!(templates, key => value) : push!(legend, Expr(:kw, key, value))
     end
@@ -365,14 +364,16 @@ column_name(path::Path) = length(path.names) == 1 ? only(path.names) :
     error("A plot of data(...) reads its columns by name, such as :Wafer, not $path")
 column_name(formula::Formula) = error("A plot of data(...) reads its columns by name, such as :Wafer, not $formula")
 
-# The layers of the line over `input`, after their fits and aggregates. A layer without data reads
+# The layers of the line over `input`, after their computations. A layer without data reads
 # its paths from the input's items, and a layer of `data(items)` from those items; a layer of a
 # table names its columns. A line that reads a result in `results` takes its values from the result's
 # groups. `axes` are the settings of the x and y scales, which the analyses take.
-function resolve(line::InputLine, input, results::Dict{Symbol,Any}, axes::NamedTuple)
+function resolve(line::InputLine, input, results::Dict{Symbol,Any}, axes::NamedTuple; header=nothing)
     axes = (; axes..., yroles=line.yroles)
     if line.result !== nothing
         result = results[line.result]
+        header isa Layer && line.layer isa Layer && isempty(line.layer.positional) && reads_input(line.layer) &&
+            return resolve(joined(header, line.layer, result, input), nothing, axes)
         tabulated = line.layer isa Union{Layer,Layers} ? tabulate(line.layer, result) : nothing
         tabulated === nothing || return over_result(result, tabulated[1], tabulated[2])
         return resolve(inherit(Layer(), line.layer === nothing ? result : result * line.layer), nothing, axes)
@@ -389,6 +390,39 @@ function resolve(line::InputLine, input, results::Dict{Symbol,Any}, axes::NamedT
     line.layer isa Layers && return foldl(+, map(of_items, line.layer.layers))
     line.layer isa Layer && return of_items(line.layer)
     return resolve(line.layer, nothing, axes)
+end
+
+# A line that sets no positions and reads columns of a result, such as `mapping(color = f.b)`, over
+# the rows of `header`: each row takes the value of its group in the result, the one value of the
+# result's rows whose group columns, such as `species`, equal the row's.
+function joined(header::Layer, line::Layer, result::Result, input)
+    if header.data === nothing || is_item_source(header.data)
+        tabulated = tabulate(header, header.data === nothing ? input : header.data)
+        tabulated === nothing && error("A line that reads a result takes the rows of the header, which reads no columns")
+        base, header = Tables.columntable(tabulated[1]), tabulated[2]
+    else
+        base, header = Tables.columntable(header.data.columns), map_paths(column_name, header)
+        header = Layer(header.transformation, nothing, header.positional, header.named)
+    end
+    table = getfield(result, :table)
+    keyed = [k for k in getfield(result, :keys) if haskey(base, k)]
+    reads = Symbol[]
+    map_paths(value -> (value isa Path && push!(reads, column_name(value)); value), line)
+    count = isempty(base) ? 0 : length(first(base))
+    added = map(unique(reads)) do name
+        haskey(table, name) || error("The result has no column $name; its columns are $(join(keys(table), ", "))")
+        values = map(1:count) do row
+            found = unique([table[name][r] for r in 1:length(result) if all(k -> isequal(table[k][r], base[k][row]), keyed)])
+            length(found) == 1 || error("A row of the header takes one value of $name from the result, the value of its " *
+                "group; its group has $(length(found))")
+            only(found)
+        end
+        name => identity.(values)
+    end
+    renamed = Dict(name => (haskey(base, name) ? Symbol("result.", name) : name) for name in unique(reads))
+    rows = merge(base, (; (renamed[name] => values for (name, values) in added)...))
+    line = map_paths(value -> renamed[column_name(value)], line)
+    return data(rows) * inherit(header, line)
 end
 
 # The text of each legend entry over `input`: the rows of the header with the paths the text reads,
@@ -414,13 +448,13 @@ The plot drawn over `input`: its named lines run in order, then its lines read t
 results. A plot with data of its own, such as `data(df)`, has nothing to read and stays as it is.
 """
 function resolve(plot::Graphic, input)
-    axes = (; (role => value for (role, value) in plot.scales if role === :x || is_y_scale(role))...)
+    axes = axis_settings(plot)
     results = Dict{Symbol,Any}()
     for (name, line) in plot.steps
         results[name] = resolve(inherited(plot, line), input, results, axes)
     end
     lines = [line.layers isa InputLine ?
-        PlotLine(resolve(inherited(plot, line.layers), input, results, axes), shared_roles(plot, line.layers), line.drawn,
+        PlotLine(resolve(inherited(plot, line.layers), input, results, axes; header=plot.header), shared_roles(plot, line.layers), line.drawn,
             line.layers.result) : line
         for line in plot.lines]
     rows = IdDict{Any,Any}()
@@ -428,6 +462,31 @@ function resolve(plot::Graphic, input)
     annotations = Any[a isa AnnotationSpec && a.fit_result isa Named ?
         annotate(a.kind, results[a.fit_result.name]; a.id, a.visible, a.kwargs...) : a for a in plot.annotations]
     return Accessors.setproperties(plot; lines, steps=Pair{Symbol,InputLine}[], texts, annotations)
+end
+
+# The settings of the x and y scales of `plot` that its computations take, such as `scale = log10`
+# of a logarithmic axis, from its `scales(...)` and `coord(...)` lines.
+function axis_settings(plot::Graphic)
+    settings = Dict{Symbol,Any}(role => value for (role, value) in plot.scales if role === :x || is_y_scale(role))
+    for step in plot.coords, role in (:x, :y)
+        haskey(step, role) && (settings[role] = merge(get(settings, role, (;)), step[role]))
+    end
+    return (; settings...)
+end
+
+"""
+    results(plot) -> NamedTuple
+
+The tables that the named lines of `plot` compute, such as `f` in `f = apply(...)`, by name. A
+plot that reads paths of its items takes them as `results(plot, items)`.
+"""
+function results(plot::Graphic, input=nothing)
+    axes = axis_settings(plot)
+    found = Dict{Symbol,Any}()
+    for (name, line) in plot.steps
+        found[name] = resolve(inherited(plot, line), input, found, axes)
+    end
+    return (; (name => found[name] for (name, _) in plot.steps)...)
 end
 
 # The line `line` of `plot` as a layer of the header: its positions replace the header's, and its

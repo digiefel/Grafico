@@ -87,6 +87,12 @@ function consistent_attribute(aes, attr)
     return all(axis -> Makie.to_value(getproperty(axis, attr)) == Makie.to_value(getproperty(ax, attr)), axes)
 end
 
+# An axis given as a spec holds only the settings given to it; the others are the defaults.
+function consistent_attribute(aes::AbstractArray{<:Union{Nothing, Pair{Tuple{Int64, Int64}, Makie.BlockSpec}}}, attr)
+    values = [get(axis.kwargs, attr, nothing) for axis in nonemptyaxes(aes)]
+    return all(v -> isequal(Makie.to_value(v), Makie.to_value(first(values))), values)
+end
+
 consistent_xlabels(aes) = consistent_attribute(aes, :xlabel)
 consistent_ylabels(aes) = consistent_attribute(aes, :ylabel)
 consistent_xaxis(aes) = consistent_xlabels(aes) && (any(!isaxis2d, nonemptyaxes(aes)) || consistent_attribute(aes, :xscale)) # TODO: remove special case once Axis3 supports scales
