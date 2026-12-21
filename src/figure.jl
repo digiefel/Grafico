@@ -188,7 +188,7 @@ end
 
 # The grid of the panels of the resolved `plot`, with its legend and colorbars.
 function panels_spec(plot::Graphic; axis=(;), legend=(;), colorbar=(;), facet=(;), _trace=nothing)
-    legend = merge(_theme_legend_settings(plot.theme), (; legend...))
+    legend = merge(legend_settings(plot.theme, plot.layout === nothing ? (;) : plot.layout.settings), (; legend...))
     colorbar = merge(_theme_colorbar_settings(plot.theme), (; colorbar...))
     facet_scales, facet_options = _layout_facet_scales_and_options(plot.layout)
     facet = merge(facet_options, (; facet...))
@@ -815,18 +815,20 @@ function _merge_legend_specs(legends::Vector{Makie.BlockSpec}, leg_settings::Nam
     return leg_spec
 end
 
-# The grid of several plots with one legend for all of them if `shared`, which `Theme(Legend = ...)` styles and places.
-function _apply_grid_guides(grid::Makie.GridLayoutSpec, theme::Union{Nothing,PlotTheme}, shared::Bool)
-    leg, cb = _theme_legend_settings(theme), _theme_colorbar_settings(theme)
+# The grid of several plots with one legend for all of them if `shared`, which the settings `leg` style and place.
+# A legend in a cell, or inside the first plot, is part of the grid. A legend on a side of the grid is given apart, so
+# that it can stand beside the grid: the sizes of the columns and rows of a grid are those of its plots.
+function _apply_grid_guides(grid::Makie.GridLayoutSpec, theme::Union{Nothing,PlotTheme}, leg::NamedTuple, shared::Bool)
+    cb = _theme_colorbar_settings(theme)
     get(cb, :show, true) === false && (grid = _strip_grid_blocks(grid, :Colorbar, Makie.BlockSpec[], IdDict{Any,Any}()))
-    get(leg, :show, true) === false && return _strip_grid_blocks(grid, :Legend, Makie.BlockSpec[], IdDict{Any,Any}())
+    get(leg, :show, true) === false && return _strip_grid_blocks(grid, :Legend, Makie.BlockSpec[], IdDict{Any,Any}()), nothing
     haskey(leg, :merge) && throw(ArgumentError(
         "`merge` joins the roles of one plot in its legend. For one legend of several plots, use `Layout(sharelegend = true)`."))
-    shared || return grid
+    shared || return grid, nothing
 
     collected = Makie.BlockSpec[]
     stripped = _strip_grid_blocks(grid, :Legend, collected, IdDict{Any,Any}())
-    isempty(collected) && return stripped
+    isempty(collected) && return stripped, nothing
     cells = copy(stripped.content)
     max_r = isempty(cells) ? 1 : maximum(last(pos[1]) for (pos, _) in cells)
     max_c = isempty(cells) ? 1 : maximum(last(pos[2]) for (pos, _) in cells)
@@ -847,28 +849,28 @@ function _apply_grid_guides(grid::Makie.GridLayoutSpec, theme::Union{Nothing,Plo
             (last(rr) > max_r || first(rr) < 1) ? :horizontal : :vertical
         end
         leg_spec = _merge_legend_specs(collected, leg; mode, default_orient)
-        leg_spec === nothing && return stripped
+        leg_spec === nothing && return stripped, nothing
         push!(cells, (rr, cc, inner) => leg_spec)
     else
         leg_spec = _merge_legend_specs(collected, leg)
-        leg_spec === nothing && return stripped
-        if pos === :inside
-            push!(cells, (1:1, 1:1, inner) => leg_spec)
-        elseif pos === :top
-            cells = [((p[1] .+ 1), p[2], p[3]) => s for (p, s) in cells]
-            push!(cells, (1:1, 1:max_c, inner) => leg_spec)
-        elseif pos === :left
-            cells = [(p[1], (p[2] .+ 1), p[3]) => s for (p, s) in cells]
-            push!(cells, (1:max_r, 1:1, inner) => leg_spec)
-        elseif pos === :bottom
-            push!(cells, ((max_r + 1):(max_r + 1), 1:max_c, inner) => leg_spec)
-        else
-            push!(cells, (1:max_r, (max_c + 1):(max_c + 1), inner) => leg_spec)
-        end
+        (leg_spec === nothing || pos !== :inside) && return stripped, leg_spec
+        push!(cells, (1:1, 1:1, inner) => leg_spec)
     end
     return S.GridLayout(cells;
         stripped.alignmode, stripped.tellheight, stripped.tellwidth, stripped.halign, stripped.valign,
-        stripped.xaxislinks, stripped.yaxislinks)
+        stripped.xaxislinks, stripped.yaxislinks), nothing
+end
+
+# The settings of the legend: those of `Theme(Legend = ...)`, and its place from `Layout(legendposition = ...)`.
+legend_settings(theme, layout::NamedTuple) = haskey(layout, :legendposition) ?
+    merge(_theme_legend_settings(theme), (; position = _unobserve(layout.legendposition))) : _theme_legend_settings(theme)
+
+# `grid` with `legend` on its side `position`, such as `:bottom`.
+function beside_grid(grid::Makie.GridLayoutSpec, legend::Makie.BlockSpec, position)
+    cells = position === :left ? [(1, 1) => legend, (1, 2) => grid] : position === :top ? [(1, 1) => legend, (2, 1) => grid] :
+        position === :bottom ? [(1, 1) => grid, (2, 1) => legend] : [(1, 1) => grid, (1, 2) => legend]
+    ## Makie links axes only as the outermost grid says.
+    return S.GridLayout(cells; grid.xaxislinks, grid.yaxislinks)
 end
 
 # A step of `Axes` that runs after the analyses of a layer and moves its points: `functions` take

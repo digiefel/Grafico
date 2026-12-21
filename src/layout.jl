@@ -223,7 +223,7 @@ end
 
 # The settings of a `Layout` that place panels and axes. The others are those of Makie's grid.
 const _PANEL_LAYOUT_KEYS = (:linkxaxes, :linkyaxes, :sharexlabel, :shareylabel, :sharexticks, :shareyticks, :sharelegend,
-    _FACETING_KEYS...)
+    :legendposition, _FACETING_KEYS...)
 
 function _layout_spec(original::Makie.GridLayoutSpec, settings)
     isempty(settings) && isempty(_layout_links(original, :x)) && isempty(_layout_links(original, :y)) && return original
