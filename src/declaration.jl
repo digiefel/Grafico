@@ -103,11 +103,13 @@ struct PlotTheme
 end
 
 """
-    Graphic
+    Graphic(layers) -> Graphic
+    Graphic([a b; c d]) -> Graphic
+    Graphic([(1, 1) => a, (1, 2) => b, (2, 1:2) => c]) -> Graphic
 
-Representation of a Grafico plot, storing its optional shared header, ordered layers, named
-intermediate computations (e.g. `f = apply(...)`), and plot-wide modifiers ([`Axes`](@ref),
-[`Scales`](@ref), [`Layout`](@ref), [`Inspector`](@ref), insets, and Makie `Theme`).
+A Grafico plot. It is either one plot, with its layers, named computations (e.g. `f = apply(...)`) and
+settings ([`Axes`](@ref), [`Scales`](@ref), [`Layout`](@ref), [`Inspector`](@ref), insets, and Makie
+`Theme`), or a grid of plots.
 
 A `Graphic` created with data renders directly as a `Makie.Figure`; call [`figure`](@ref) to obtain
 the figure explicitly, or `repr(plot)` to print equivalent [`@plot`](@ref) code. When created
@@ -121,6 +123,28 @@ Add plots to draw them in one panel, as in `a * Scales(color = :thermal) + b * S
 Plots with equal `Scales` share a scale, and the others have a legend or colorbar of their own. Plots share
 the axes that they both name: two plots with `y` draw on one axis, while `y2` is another one. It is an
 error if they give conflicting settings to one axis or to the panel, such as two titles.
+
+## Grids of plots
+
+`Graphic` takes the same contents as Makie's `S.GridLayout`, which places them:
+
+- `Graphic([a b; c d])`: a matrix, with one plot in each cell. `nothing` leaves a cell empty.
+- `Graphic([a, b])`: a vector, as a column.
+- `Graphic([(1, 1) => a, (1, 2) => b, (2, 1:2) => c])`: the row and column of each plot. Here `c` spans both columns.
+
+A grid holds plots, shapes, Makie's `S.GridLayout`, `Observable`s of these, and other grids:
+
+```julia
+left = Graphic([a; b]) * Layout(rowsizes = [Auto(2), Auto(1)])
+Graphic([left c]) * Layout(sharelegend = true)
+```
+
+[`Layout`](@ref) sets the sizes and gaps, links the axes, and draws a label or the legend once for all plots. A
+`Theme` holds for all plots, and `data(items) * Graphic([a b])` gives the data to each of them. Other settings, such
+as `Axes`, belong to a plot in the grid.
+
+`figure([a b])` draws the matrix as a grid, and `S.GridLayout([a b])` takes plots too, which it draws at once: they
+need their data, and later changes of an `Observable` in their data or mapping have no effect.
 """
 struct Graphic
     ## The layer that each line takes its data and mapping from, such as `data(df) * mapping(:x, :y)`
@@ -148,15 +172,31 @@ struct Graphic
     insets::Vector{InsetSpec}
     ## Grid sizes, gaps, linking, and facet layout set by `Layout(...)`.
     layout::Union{Nothing,Layout}
+    ## In a grid of plots, the plot at each position, such as `(2, 1:2) => plot`. Such a plot has no lines.
+    cells::Vector{Pair{Any,Any}}
+
+    function Graphic(header, lines, steps, scales, texts, theme, axes, inspector, insets, layout, cells)
+        if !isempty(cells)
+            header === nothing && inspector === nothing && all(isempty, (lines, steps, scales, texts, axes, insets)) || throw(ArgumentError(
+                "A grid of plots takes `Layout`, `Theme` and data. Give other settings and layers to a plot in the grid."))
+            faceting = layout === nothing ? Symbol[] : filter(in(_FACETING_KEYS), collect(keys(layout.settings)))
+            isempty(faceting) || throw(ArgumentError(
+                "`$(first(faceting))` arranges the facets of one plot. In a grid, the position of a plot says where it is."))
+        end
+        return new(header, lines, steps, scales, texts, theme, axes, inspector, insets, layout, cells)
+    end
 end
 
 Graphic(lines::Vector{PlotLine}; header=nothing, steps=Pair{Symbol,InputLine}[], scales=Pair{Symbol,Any}[], texts=Pair{Symbol,Any}[],
         theme=nothing, axes=NamedTuple[], inspector=nothing, insets=InsetSpec[],
-        layout=nothing) =
-    Graphic(header, lines, steps, scales, texts, theme, axes, inspector, insets, layout)
+        layout=nothing, cells=Pair{Any,Any}[]) =
+    Graphic(header, lines, steps, scales, texts, theme, axes, inspector, insets, layout, cells)
 
-# The plot with `f` applied to the layers of each line.
-map_layers(f, plot::Graphic) =
+is_grid(plot::Graphic) = !isempty(plot.cells)
+
+# The plot with `f` applied to the layers of each line, or in a grid, to each plot.
+map_layers(f, plot::Graphic) = is_grid(plot) ?
+    (Accessors.@set plot.cells = Pair{Any,Any}[position => f(inner) for (position, inner) in plot.cells]) :
     Accessors.@set plot.lines = [PlotLine(f(line.layers), line.shared, line.drawn, line.name) for line in plot.lines]
 
 """

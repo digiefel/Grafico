@@ -169,6 +169,7 @@ are read at their current values; visual and axis settings keep their live conne
 spec(plot::Union{Layer,Layers}, args...; options...) = spec(Graphic(plot), args...; options...)
 
 function spec(plot::Graphic, args...; options...)
+    is_grid(plot) && return spec_of_grid(plot, args...; options...)
     if takes_input(plot)
         isempty(args) && throw(ArgumentError("The plot reads paths of its input, such as `:data.V`; draw it with `figure(plot, input)`"))
         ## The latest world: code that the browser runs defines the plot after the caller started.
@@ -180,6 +181,11 @@ function spec(plot::Graphic, args...; options...)
     return plot.theme === nothing ? draw() : Makie.with_theme(draw, makie_theme(plot.theme))
 end
 
+function spec_of_grid(plot::Graphic, args...; layout=(;), options...)
+    draw() = grid_spec(plot, [position => child_spec(inner, args...; options...) for (position, inner) in plot.cells], grid_settings(plot, layout))
+    return plot.theme === nothing ? draw() : Makie.with_theme(draw, makie_theme(plot.theme))
+end
+
 # The grid of the panels of the resolved `plot`, with its legend and colorbars.
 function panels_spec(plot::Graphic; axis=(;), legend=(;), colorbar=(;), facet=(;), _trace=nothing)
     legend = merge(_theme_legend_settings(plot.theme), (; legend...))
@@ -187,7 +193,7 @@ function panels_spec(plot::Graphic; axis=(;), legend=(;), colorbar=(;), facet=(;
     facet_scales, facet_options = _layout_facet_scales_and_options(plot.layout)
     facet = merge(facet_options, (; facet...))
     plot.layout === nothing || get(plot.layout.settings, :sharelegend, true) || throw(ArgumentError(
-        "The panels of one plot share its legend. `sharelegend = false` is only for several plots, as in `[a b]`."))
+        "The panels of one plot share its legend. `sharelegend = false` is only for a grid, as in `Graphic([a b])`."))
     panel = panel_settings(plot)
     settings = axis_settings(panel, plot.theme)
     plots = plots_of(plot)
@@ -740,14 +746,14 @@ end
 
 _legend_elem_sig(e) = (typeof(e), Dict(k => to_value(v) for (k, v) in e.attributes))
 
-function _strip_composed_blocks(grid::Makie.GridLayoutSpec, target::Symbol, collected::Vector{Makie.BlockSpec}, copies)
+function _strip_grid_blocks(grid::Makie.GridLayoutSpec, target::Symbol, collected::Vector{Makie.BlockSpec}, copies)
     cells, removed = Pair{Any,Any}[], false
     for (pos, child) in grid.content
         if child isa Makie.BlockSpec && child.type === target
             push!(collected, child)
             removed = true
         elseif child isa Makie.GridLayoutSpec
-            push!(cells, pos => _strip_composed_blocks(child, target, collected, copies))
+            push!(cells, pos => _strip_grid_blocks(child, target, collected, copies))
         else
             push!(cells, pos => _copy_layout(child, copies))
         end
@@ -810,16 +816,16 @@ function _merge_legend_specs(legends::Vector{Makie.BlockSpec}, leg_settings::Nam
 end
 
 # The grid of several plots with one legend for all of them if `shared`, which `Theme(Legend = ...)` styles and places.
-function _apply_composed_guides(grid::Makie.GridLayoutSpec, theme::Union{Nothing,PlotTheme}, shared::Bool)
+function _apply_grid_guides(grid::Makie.GridLayoutSpec, theme::Union{Nothing,PlotTheme}, shared::Bool)
     leg, cb = _theme_legend_settings(theme), _theme_colorbar_settings(theme)
-    get(cb, :show, true) === false && (grid = _strip_composed_blocks(grid, :Colorbar, Makie.BlockSpec[], IdDict{Any,Any}()))
-    get(leg, :show, true) === false && return _strip_composed_blocks(grid, :Legend, Makie.BlockSpec[], IdDict{Any,Any}())
+    get(cb, :show, true) === false && (grid = _strip_grid_blocks(grid, :Colorbar, Makie.BlockSpec[], IdDict{Any,Any}()))
+    get(leg, :show, true) === false && return _strip_grid_blocks(grid, :Legend, Makie.BlockSpec[], IdDict{Any,Any}())
     haskey(leg, :merge) && throw(ArgumentError(
         "`merge` joins the roles of one plot in its legend. For one legend of several plots, use `Layout(sharelegend = true)`."))
     shared || return grid
 
     collected = Makie.BlockSpec[]
-    stripped = _strip_composed_blocks(grid, :Legend, collected, IdDict{Any,Any}())
+    stripped = _strip_grid_blocks(grid, :Legend, collected, IdDict{Any,Any}())
     isempty(collected) && return stripped
     cells = copy(stripped.content)
     max_r = isempty(cells) ? 1 : maximum(last(pos[1]) for (pos, _) in cells)
@@ -977,7 +983,7 @@ end
 # `Axis3`, take effect.
 function figure(plot::Makie.Observable, args...; options...)
     draw_fig() = _reactive_figure(plot, args...; options...)
-    theme = plot[] isa Graphic ? plot[].theme : plot[] isa ComposedFigure ? plot[].theme : nothing
+    theme = plot[] isa Graphic ? plot[].theme : nothing
     theme === nothing ? draw_fig() : Makie.with_theme(draw_fig, makie_theme(theme))
 end
 

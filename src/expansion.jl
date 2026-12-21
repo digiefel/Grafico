@@ -578,6 +578,7 @@ end
 
 # Whether `plot` reads paths of an input that `figure(plot, input)` gives, such as `:data.V`.
 function takes_input(plot::Graphic)
+    any(takes_input ∘ last, plot.cells) && return true
     reads(line::InputLine) = line.result === nothing && (term(line) === nothing ? reads_input(inherited(plot, line).layer) : takes_input(own_plot(plot, line)))
     return any(line -> line.layers isa InputLine && reads(line.layers), plot.lines) ||
         any(reads ∘ last, plot.steps) ||
@@ -596,7 +597,7 @@ function has_data(plot::Graphic)
     own(layers::Layers) = any(own, layers.layers)
     own(term::Graphic) = has_data(term)
     own(_) = false
-    return own(plot.header) || any(line -> line.layers isa InputLine && own(line.layers.layer), plot.lines)
+    return own(plot.header) || any(line -> line.layers isa InputLine && own(line.layers.layer), plot.lines) || any(own ∘ last, plot.cells)
 end
 
 # The type of the values that a mapped value gives the points of the items of `input`, as Julia

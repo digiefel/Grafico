@@ -17,6 +17,7 @@ code(io::IO, f::Function) = startswith(String(nameof(f)), '#') ? _unnamed(io, "f
 code(io::IO, f::Coded) = f.code isa Symbol ? print(io, f.code) : (print(io, "("); _kept(io, f.code); print(io, ")"))
 code(io::IO, p::Pair) = (code(io, first(p)); print(io, " => "); code(io, last(p)))
 code(io::IO, v::AbstractVector) = (print(io, "["); _join(io, v); print(io, "]"))
+code(io::IO, r::UnitRange) = show(io, r)
 code(io::IO, t::Tuple) = (print(io, "("); _join(io, t); print(io, length(t) == 1 ? ",)" : ")"))
 code(io::IO, nt::NamedTuple) = isempty(nt) ? print(io, "(;)") : (print(io, "(; "); _keywords(io, pairs(nt)); print(io, ")"))
 code(io::IO, T::Type) = print(io, T)
@@ -208,6 +209,7 @@ code(io::IO, q::QuoteNode) = show(io, q.value)
 # A plot inside other code, such as a term of a sum: a plot of one line prints as a product, such as
 # `data(df) * mapping(:x, :y) * Scales(color = :blues)`, and another as its `@plot` block.
 function code(io::IO, plot::Graphic)
+    is_grid(plot) && return show(io, plot)
     is_sum(plot) && return (print(io, "("); show(io, plot); print(io, ")"))
     plot.header === nothing && isempty(plot.steps) && length(plot.lines) == 1 && only(plot.lines).drawn ||
         return (print(io, "("); show(io, plot); print(io, ")"))
@@ -223,9 +225,16 @@ function _show_sum(io::IO, plot::Graphic)
     join(io, [isempty(settings) ? added : "($added)"; settings], " * ")
 end
 
+# A grid prints the position and code of each plot, such as `Graphic([(1, 1) => a, (1, 2) => b]) * Layout(...)`.
+function _show_grid(io::IO, plot::Graphic)
+    cells = join(["    $(sprint(code, cell; context=io)),\n" for cell in plot.cells])
+    join(io, ["Graphic([\n$cells])"; _setting_lines(io, plot)], " * ")
+end
+
 # A plot as a `@plot` block: its header, its named lines, its lines and its settings. A plot without
 # a header prints its only line as the header, or else `mapping()`, which adds nothing to the lines.
 function Base.show(io::IO, plot::Graphic)
+    is_grid(plot) && return _show_grid(io, plot)
     is_sum(plot) && return _show_sum(io, plot)
     settings = _setting_lines(io, plot)
     steps = [string(name, " = ", sprint(show, line; context=io)) for (name, line) in plot.steps]

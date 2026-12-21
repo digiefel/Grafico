@@ -298,11 +298,12 @@ Base.:*(plot::PlotSpecObject, mod::PlotModifier) = apply_modifier(Graphic(plot),
 Base.:*(mod::PlotModifier, plot::PlotSpecObject) = apply_modifier(Graphic(plot), mod)
 
 # A layer times a plot, such as `data(items) * plot`: the layer joins the header of the plot, which
-# every line takes, or, in a plot without a header, each of its lines.
+# every line takes, or, in a plot without a header, each of its lines. In a grid, it joins each plot.
 Base.:*(layer::Layer, plot::Graphic) = joined(plot, header -> layer * header)
 Base.:*(plot::Graphic, layer::Layer) = joined(plot, header -> header * layer)
 
 function joined(plot::Graphic, join::Function)::Graphic
+    is_grid(plot) && return map_layers(inner -> inner isa Union{Layer,Layers,Graphic,ObservablePlot} ? join(inner) : inner, plot)
     plot.header === nothing || return Accessors.@set plot.header = join(plot.header)
     join_line(line::InputLine) = line.result === nothing && line.layer isa Union{Layer,Layers,Graphic} ?
         InputLine(join(line.layer), nothing) : line
@@ -311,36 +312,6 @@ function joined(plot::Graphic, join::Function)::Graphic
     return Accessors.setproperties(plot; lines = map(join_line, plot.lines),
         steps = Pair{Symbol,InputLine}[name => join_line(line) for (name, line) in plot.steps])
 end
-
-"""
-    ComposedFigure
-
-A multi-panel figure built by combining plots or shapes with `|` (`hcat`), `/` (`vcat`), or
-`[a b; c d]` (`hvcat`). Passing `nothing` reserves an empty grid cell without creating an axis.
-
-Multiply a `ComposedFigure` by [`Layout`](@ref) to set sizes, gaps and links of the axes, and to draw a label
-or the legend once for all plots, as with `Layout(sharelegend = true)`. A Makie `Theme` sets the style, and
-`Theme(Legend = (; position = :bottom))` the place of the shared legend. Render with [`figure`](@ref) or compile to a
-`Makie.GridLayoutSpec` with [`spec`](@ref).
-"""
-struct ComposedFigure
-    cells::Vector{Pair{Tuple{Int,Int},Any}}
-    layout::Union{Nothing,Layout}
-    theme::Union{Nothing,PlotTheme}
-end
-ComposedFigure(cells::AbstractVector) = ComposedFigure(Pair{Tuple{Int,Int},Any}[p for p in cells], nothing, nothing)
-
-function apply_modifier(composed::ComposedFigure, lay::Layout)
-    merged = composed.layout === nothing ? lay : Layout(merge(composed.layout.settings, lay.settings))
-    return ComposedFigure(composed.cells, merged, composed.theme)
-end
-apply_modifier(composed::ComposedFigure, t::PlotTheme) =
-    ComposedFigure(composed.cells, composed.layout, _merge_theme(composed.theme, t))
-
-Base.:*(composed::ComposedFigure, mod::Union{Layout,PlotTheme}) = apply_modifier(composed, mod)
-Base.:*(mod::Union{Layout,PlotTheme}, composed::ComposedFigure) = apply_modifier(composed, mod)
-Base.:*(composed::ComposedFigure, theme::Makie.Attributes) = apply_modifier(composed, PlotTheme(theme))
-Base.:*(theme::Makie.Attributes, composed::ComposedFigure) = apply_modifier(composed, PlotTheme(theme))
 
 """
     AbstractMark
@@ -353,68 +324,44 @@ Marks can be combined with `+`, positioned with [`anchor`](@ref), [`above`](@ref
 abstract type AbstractMark end
 abstract type _SpatialPlot end
 
-const WholePlot = Union{_SpatialPlot, AbstractAlgebraic, Result, Graphic, ComposedFigure, Makie.GridLayoutSpec}
+const WholePlot = Union{_SpatialPlot, AbstractAlgebraic, Result, Graphic, Makie.GridLayoutSpec}
 const ComposablePlot = Union{AbstractMark, WholePlot}
 
-function Base.hcat(plots::ComposablePlot...)
-    return ComposedFigure([(1, j) => p for (j, p) in enumerate(plots)])
-end
-
-function Base.vcat(plots::ComposablePlot...)
-    return ComposedFigure([(i, 1) => p for (i, p) in enumerate(plots)])
-end
-
-function Base.hvcat(rows::Tuple{Vararg{Int}}, plots::ComposablePlot...)
-    cells = Pair{Tuple{Int,Int},Any}[]
-    idx = 1
-    for (r, ncols) in enumerate(rows)
-        for c in 1:ncols
-            push!(cells, (r, c) => plots[idx])
-            idx += 1
-        end
+Graphic(plots::AbstractMatrix) = Graphic(vec([Tuple(index) => plots[index] for index in CartesianIndices(plots)]))
+Graphic(plots::AbstractVector) = Graphic(reshape(plots, :, 1))
+function Graphic(cells::AbstractVector{<:Pair})
+    for (_, plot) in cells
+        plot isa Union{ComposablePlot,Makie.Observable,Nothing} || throw(ArgumentError(
+            "A grid holds plots, shapes, Observables of plots, and `nothing`, not a $(typeof(plot))."))
     end
-    return ComposedFigure(cells)
+    return Graphic(PlotLine[]; cells=Pair{Any,Any}[cell for cell in cells])
 end
-
-Base.:|(a::ComposablePlot, b::ComposablePlot) = hcat(a, b)
-Base.:/(a::ComposablePlot, b::ComposablePlot) = vcat(a, b)
 
 child_spec(child::Makie.GridLayoutSpec, _...; _...) = child
-child_spec(child::Graphic, args...; options...) = takes_input(child) ? spec(child, args...; options...) : spec(child; options...)
-child_spec(child::ComposedFigure, args...; options...) = spec(child, args...; options...)
+child_spec(child::Graphic, args...; options...) =
+    is_grid(child) || takes_input(child) ? spec(child, args...; options...) : spec(child; options...)
 child_spec(child, _...; options...) = spec(child; options...)
 
-function _composed_layout_settings(composed::ComposedFigure, layout)
-    base = composed.layout === nothing ? (;) : composed.layout.settings
-    extra = layout isa Layout ? layout.settings : (; layout...)
-    return merge(base, extra)
-end
+# Makie's own grid takes plots of Grafico: `S.GridLayout([a b])` draws each of them.
+Base.convert(::Type{Makie.LayoutableSpec}, plot::Union{AbstractMark,_SpatialPlot,AbstractAlgebraic,Result,Graphic}) = spec(plot)
 
 shares_legend(settings::NamedTuple)::Bool = _unobserve(get(settings, :sharelegend, false))
 
-function spec(composed::ComposedFigure, args...; layout=(;), options...)
-    build() = begin
-        cells = Pair{Tuple{Int,Int},Any}[pos => child_spec(child, args...; options...) for (pos, child) in composed.cells]
-        settings = _composed_layout_settings(composed, layout)
-        grid = _apply_composed_guides(S.GridLayout(cells), composed.theme, shares_legend(settings))
-        return _layout_spec(grid, settings)
-    end
-    return composed.theme === nothing ? build() : Makie.with_theme(build, makie_theme(composed.theme))
-end
+grid_settings(plot::Graphic, layout) =
+    merge(plot.layout === nothing ? (;) : plot.layout.settings, layout isa Layout ? layout.settings : (; layout...))
 
-function figure(composed::ComposedFigure, args...; figure_kw=(;), options...)
-    draw_fig() = _reactive_figure(composed, args...; figure_kw, options...)
-    return composed.theme === nothing ? draw_fig() : Makie.with_theme(draw_fig, makie_theme(composed.theme))
-end
+# The grid `plot`, whose plots are drawn as `cells`. Makie's `S.GridLayout` places them, and Grafico adds what its
+# plots share: the legend, and the limits, ticks and labels of the axes.
+grid_spec(plot::Graphic, cells, settings::NamedTuple) =
+    _layout_spec(_apply_grid_guides(S.GridLayout(cells), plot.theme, shares_legend(settings)), settings)
 
 # A plot that has all it needs to draw displays as its Makie figure: in the REPL, in a notebook and
 # in documents. A plot that reads paths of an input, such as `:data.day`, still needs its items, as
 # in `data(items) * plot`, and displays as its code. So does a layer without data or positions, such
 # as `visual(Lines)`, which is a piece of a plot.
-const DisplayedPlot = Union{Graphic, ComposedFigure, Layer, Layers, AbstractMark}
+const DisplayedPlot = Union{Graphic, Layer, Layers, AbstractMark}
 
-draws_alone(plot::Graphic) = !takes_input(plot)
-draws_alone(plot::ComposedFigure) = all(((_, child),) -> child === nothing || draws_alone(child), plot.cells)
+draws_alone(plot::Graphic) = is_grid(plot) ? all(draws_alone ∘ last, plot.cells) : !takes_input(plot)
 draws_alone(layer::Layer) = layer.data !== nothing && !isempty(layer.positional) || fixes_all(layer)
 draws_alone(layers::Layers) = !isempty(layers.layers) && all(draws_alone, layers.layers)
 draws_alone(::AbstractMark) = true

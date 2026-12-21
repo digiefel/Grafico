@@ -46,6 +46,7 @@ agree(owner::String, name, a::Layout, b::Layout) = Layout(agree(owner, "", a.set
 
 # The terms of `plot` in a sum: those of a sum, or else the plot itself, without the panel's settings.
 function terms(plot::Graphic)::Vector{PlotLine}
+    is_grid(plot) && throw(ArgumentError("`+` draws plots in one panel, and a grid of plots has several. Add to a plot in the grid."))
     is_sum(plot) && return plot.lines
     alone = Accessors.setproperties(plot; theme=nothing, inspector=nothing, layout=nothing, axes=steps_of(scale_part, plot.axes))
     return [PlotLine(InputLine(alone, nothing), Symbol[], true)]
