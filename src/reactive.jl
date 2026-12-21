@@ -216,6 +216,18 @@ end
 # The attributes that the settings of a plot give each drawn axis, which a theme leaves as they are.
 const AXIS_ATTRIBUTES = WeakKeyDict{Any,Set{Symbol}}()
 
+# The hook that keeps them when the axis is drawn.
+struct GivenAttributes <: Function
+    names::Set{Symbol}
+end
+(given::GivenAttributes)(axis) = (AXIS_ATTRIBUTES[axis] = given.names; nothing)
+
+function keep_attributes!(block::Makie.BlockSpec)
+    filter!(hook -> !(hook isa GivenAttributes), block.then_funcs)
+    block.then(GivenAttributes(Set(keys(block.kwargs))))
+    return block
+end
+
 function _axis_spec(axis,plots)
     kw = Dict{Symbol, Any}()
     for (key, value) in pairs(axis.attributes)
@@ -227,9 +239,7 @@ function _axis_spec(axis,plots)
         _hasobs(value) || continue
         block.then(_AxisBinding(key, _axis_obs(value)))
     end
-    given = Set(keys(kw))
-    block.then(axis -> (AXIS_ATTRIBUTES[axis] = given; nothing))
-    block
+    return keep_attributes!(block)
 end
 
 # Makie keeps disconnected blocks for reuse, but removes them from Figure.content.
@@ -359,7 +369,7 @@ function _compile_plot(composed::ComposedFigure,args...;layout=(;),kwargs...)
             [filter(i -> i != changed,collect(eachindex(nodes))); changed]
         make_grid() = begin
             grid = S.GridLayout([first(composed.cells[i]) => nodes[i].specification[] for i in order])
-            grid = _apply_composed_guides(grid, composed.theme)
+            grid = _apply_composed_guides(grid, composed.theme, shares_legend(effective_layout))
             _layout_spec(grid, effective_layout)
         end
         composed.theme === nothing ? make_grid() : Makie.with_theme(make_grid, makie_theme(composed.theme))

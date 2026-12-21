@@ -74,8 +74,9 @@ forwarded to Makie's `Figure` constructor:
 
 - `linkxaxes`: `automatic`, `:all`, `:colwise`, `:minimal`, `:none`, `true`, or `false`.
 - `linkyaxes`: `automatic`, `:all`, `:rowwise`, `:minimal`, `:none`, `true`, or `false`.
-- `hidexdecorations`, `hideydecorations`: `automatic`, `true`, or `false`.
-- `singlexlabel`, `singleylabel`: `automatic`, `true`, or `false`.
+- `sharexlabel`: `automatic`, `:all`, `:colwise`, `:none`, `true`, or `false`.
+- `shareylabel`: `automatic`, `:all`, `:rowwise`, `:none`, `true`, or `false`.
+- `sharexticks`, `shareyticks`: `automatic`, `true`, or `false`.
 
 For finer control, use `Grafico.draw!`, [`legend!`](@ref), and [`colorbar!`](@ref).
 """

@@ -486,8 +486,8 @@ axis limits or figure size change, and non-data coordinates do not expand automa
 ## Composing Multi-Panel Figures
 
 Any two plots or shapes compose side by side with `|`, vertically with `/`, or in a 2D grid with
-`[a b; c d]`. Setting `Theme(Legend = (; merge = true, ...))` merges matching legends into a
-single shared legend:
+`[a b; c d]`. `Layout(sharelegend = true)` draws one legend for all of them, and
+`Theme(Legend = ...)` sets its place and style:
 
 ````julia
 left_panel =
@@ -513,7 +513,8 @@ bottom_bar =
     visual(BarPlot)
 
 ((left_panel | right_panel) / bottom_bar) *
-    Theme(Legend = (; merge = true, position = :bottom))
+    Layout(sharelegend = true) *
+    Theme(Legend = (; position = :bottom))
 ````
 ![](docs/readme/README-30.png)
 

@@ -187,5 +187,5 @@ stacked = @plot data(survey) * mapping(
     Axes(title = "Stacked", y = (; label = "Responses"))
 end
 
-(dodged | stacked) * Theme(Legend = (; merge = true, position = :bottom))
+(dodged | stacked) * Layout(sharelegend = true, shareylabel = true) * Theme(Legend = (; position = :bottom))
 #-

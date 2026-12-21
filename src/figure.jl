@@ -186,6 +186,8 @@ function panels_spec(plot::Graphic; axis=(;), legend=(;), colorbar=(;), facet=(;
     colorbar = merge(_theme_colorbar_settings(plot.theme), (; colorbar...))
     facet_scales, facet_options = _layout_facet_scales_and_options(plot.layout)
     facet = merge(facet_options, (; facet...))
+    plot.layout === nothing || get(plot.layout.settings, :sharelegend, true) || throw(ArgumentError(
+        "The panels of one plot share its legend. `sharelegend = false` is only for several plots, as in `[a b]`."))
     panel = panel_settings(plot)
     settings = axis_settings(panel, plot.theme)
     plots = plots_of(plot)
@@ -807,12 +809,14 @@ function _merge_legend_specs(legends::Vector{Makie.BlockSpec}, leg_settings::Nam
     return leg_spec
 end
 
-function _apply_composed_guides(grid::Makie.GridLayoutSpec, theme::Union{Nothing,PlotTheme})
-    theme === nothing && return grid
+# The grid of several plots with one legend for all of them if `shared`, which `Theme(Legend = ...)` styles and places.
+function _apply_composed_guides(grid::Makie.GridLayoutSpec, theme::Union{Nothing,PlotTheme}, shared::Bool)
     leg, cb = _theme_legend_settings(theme), _theme_colorbar_settings(theme)
     get(cb, :show, true) === false && (grid = _strip_composed_blocks(grid, :Colorbar, Makie.BlockSpec[], IdDict{Any,Any}()))
     get(leg, :show, true) === false && return _strip_composed_blocks(grid, :Legend, Makie.BlockSpec[], IdDict{Any,Any}())
-    get(leg, :merge, false) === true || return grid
+    haskey(leg, :merge) && throw(ArgumentError(
+        "`merge` joins the roles of one plot in its legend. For one legend of several plots, use `Layout(sharelegend = true)`."))
+    shared || return grid
 
     collected = Makie.BlockSpec[]
     stripped = _strip_composed_blocks(grid, :Legend, collected, IdDict{Any,Any}())
@@ -886,7 +890,7 @@ retransformed(layers::Layers, change) = Layers([retransformed(layer, change) for
 retransformed(lines::Vector{PlotLine}, change) =
     [PlotLine(retransformed(drawable(line.layers), change), line.shared, line.drawn, line.name) for line in lines]
 
-const _FACET_LAYOUT_KEYS = (:linkxaxes, :linkyaxes, :hidexdecorations, :hideydecorations, :singlexlabel, :singleylabel, :size)
+const _FACET_LAYOUT_KEYS = (:linkxaxes, :linkyaxes, :sharexlabel, :shareylabel, :sharexticks, :shareyticks, :size)
 
 function _layout_facet_scales_and_options(lay::Union{Nothing,Layout})
     lay === nothing && return Pair{Symbol,Any}[], (;)

@@ -112,8 +112,9 @@ visual(Scatter; markersize = 11, strokewidth = 2)
 #
 # ## Faceting with `Layout`
 #
-# Map `col`, `row`, or `wrap` to split data across subplots. `Layout` controls wrapping dimensions,
-# axis linking, and inner decoration hiding.
+# Map `col`, `row`, or `wrap` to split data across subplots. `linkyaxes` of `Layout` gives the panels the
+# same limits. The panels then share the label and the numbers of the axis, unless `shareylabel` or
+# `shareyticks` is `false`.
 #
 #-
 data(trees) *
@@ -124,7 +125,7 @@ mapping(
     col = :site,
 ) *
 visual(Scatter) *
-Layout(linkxaxes = :all, linkyaxes = :all, singlexlabel = true) *
+Layout(linkxaxes = :all, linkyaxes = :all, shareyticks = false) *
 Theme(Legend = (; position = :bottom))
 #-
 #
@@ -169,8 +170,7 @@ end
 # ## Multi-Panel Dashboards with Custom Column Ratios
 #
 # Combine panels with `|`, `/`, or `[a b; c d]`. Multiply the resulting `ComposedFigure` by
-# `Layout(...)` for relative widths and `Theme(Legend = (; merge = true))` to merge matching
-# legends.
+# `Layout(...)` for relative widths, and for one legend with `sharelegend = true`.
 #
 #-
 temp_panel =
@@ -187,8 +187,7 @@ rain_panel =
     Axes(title = "Annual Mean Rainfall")
 
 (temp_panel | rain_panel) *
-    Layout(colsizes = [Auto(1.6), Auto(1.0), Auto()], colgaps = 20) *
-    Theme(Legend = (; merge = true, position = :right))
+    Layout(colsizes = [Auto(1.6), Auto(1.0), Auto()], colgaps = 20, sharelegend = true)
 #-
 #
 # ## Annotations

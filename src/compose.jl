@@ -318,9 +318,9 @@ end
 A multi-panel figure built by combining plots or shapes with `|` (`hcat`), `/` (`vcat`), or
 `[a b; c d]` (`hvcat`). Passing `nothing` reserves an empty grid cell without creating an axis.
 
-Multiply a `ComposedFigure` by [`Layout`](@ref) to control sizes, gaps, axis linking, and inner
-decoration hiding, or by a Makie `Theme` (including `Theme(Legend = (; merge = true, position = :bottom))`)
-to configure styling and shared legends. Render with [`figure`](@ref) or compile to a
+Multiply a `ComposedFigure` by [`Layout`](@ref) to set sizes, gaps and links of the axes, and to draw a label
+or the legend once for all plots, as with `Layout(sharelegend = true)`. A Makie `Theme` sets the style, and
+`Theme(Legend = (; position = :bottom))` the place of the shared legend. Render with [`figure`](@ref) or compile to a
 `Makie.GridLayoutSpec` with [`spec`](@ref).
 """
 struct ComposedFigure
@@ -390,12 +390,14 @@ function _composed_layout_settings(composed::ComposedFigure, layout)
     return merge(base, extra)
 end
 
+shares_legend(settings::NamedTuple)::Bool = _unobserve(get(settings, :sharelegend, false))
+
 function spec(composed::ComposedFigure, args...; layout=(;), options...)
     build() = begin
         cells = Pair{Tuple{Int,Int},Any}[pos => child_spec(child, args...; options...) for (pos, child) in composed.cells]
-        grid = S.GridLayout(cells)
-        grid = _apply_composed_guides(grid, composed.theme)
-        return _layout_spec(grid, _composed_layout_settings(composed, layout))
+        settings = _composed_layout_settings(composed, layout)
+        grid = _apply_composed_guides(S.GridLayout(cells), composed.theme, shares_legend(settings))
+        return _layout_spec(grid, settings)
     end
     return composed.theme === nothing ? build() : Makie.with_theme(build, makie_theme(composed.theme))
 end
