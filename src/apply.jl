@@ -112,6 +112,15 @@ end
 column(value) = value isa Pair ? column(first(value)) : value
 column(value::Binned) = column(value.selector)
 
+# The values of `value` in the rows of `columns`. The function of several columns, as in
+# `[:air, :feels] => -`, takes one argument from each.
+function row_values(value, columns)
+    source = column(value)
+    source isa Symbol && return category.(Ref(value), columns[source])
+    f = last(value) isa Pair ? first(last(value)) : last(value)
+    return f.((columns[name] for name in source)...)
+end
+
 # Whether a value of `mapping` puts its values into bins.
 isbinned(value) = false
 isbinned(value::Binned) = true

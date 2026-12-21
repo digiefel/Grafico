@@ -228,7 +228,7 @@ function place_panels(grid::Array{AxisSpecEntries,3}, runs, settings, link, buil
         normalize_single_label(option(:single, name, :label), letter, same_in(name, panels, :label)) || continue
         outer = letter === :x ? panels[at === :top ? 1 : nrows, :] : panels[:, at === :left ? 1 : ncols]
         edges = filter(panel -> shown(name, panel), outer)
-        isempty(edges) || length(outer) == 1 && hidden_inside[name] && continue
+        (isempty(edges) || length(outer) == 1 && hidden_inside[name]) && continue
         spec_of(panel) = haskey(further, (name, panel)) ? first(further[(name, panel)]).attributes : attributes(panel, owner(name, panel))
         ## The axis can stand at the edge in one row and away from it in another.
         allequal(panel -> haskey(further, (name, panel)), edges) || continue
@@ -329,16 +329,15 @@ end
 function further_axis(name::Symbol, at::Symbol, settings, panel::NamedArguments, position)
     letter, other, thickness, len = axis_letter(name) === :x ? (:x, :y, :height, :width) : (:y, :x, :width, :height)
     found = NamedArguments()
+    ## The Makie axis of the panel hides the label, numbers and ticks that this one shows.
+    drawn_here = (:labelvisible, :ticklabelsvisible, :ticksvisible, :minorticksvisible)
     for (key, value) in pairs(panel)
-        startswith(String(key), String(letter)) && set!(found, key, value)
+        startswith(String(key), String(letter)) && !(key in Symbol.(letter, drawn_here)) && set!(found, key, value)
     end
-    for part in (:labelvisible, :ticklabelsvisible, :ticksvisible)
-        ## The panel hides them, unless the settings or the theme do.
-        given = get(settings(name), part, get(get(Makie.current_default_theme(), :Axis, Makie.Attributes()), Symbol(letter, part), true))
-        set!(found, Symbol(letter, part), to_value(given))
+    for part in drawn_here
+        haskey(settings(name), part) && set!(found, Symbol(letter, part), settings(name)[part])
         set!(found, Symbol(other, part), false)
     end
-    haskey(settings(name), :minorticksvisible) && set!(found, Symbol(letter, :minorticksvisible), settings(name).minorticksvisible)
     foreach(part -> (set!(found, Symbol(:x, part), false); set!(found, Symbol(:y, part), false)), (:gridvisible, :minorgridvisible))
     foreach(spine -> set!(found, Symbol(spine, :spinevisible), spine === at), keys(_BEYOND))
     foreach(((key, value),) -> set!(found, key, value), spine_attributes(name, at, settings))

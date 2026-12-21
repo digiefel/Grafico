@@ -188,7 +188,7 @@ function panels_spec(plot::Graphic; axis=(;), legend=(;), colorbar=(;), facet=(;
     facet = merge(facet_options, (; facet...))
     panel = panel_settings(plot)
     settings = axis_settings(panel, plot.theme)
-    plots = parts(plot)
+    plots = plots_of(plot)
     (; layers, runs, axes, scales, texts) = combined(plots, facet_scales, panel, settings, plot.theme, axis)
     ae = compute_axes_grid(ProcessedLayers(first.(layers)), scales; axes, runs, facet=_kwdict(facet, :facet), header_labels=_header_labels(plot.header))
 
@@ -198,13 +198,18 @@ function panels_spec(plot::Graphic; axis=(;), legend=(;), colorbar=(;), facet=(;
     offsets = reshape(cumsum([0; vec(counts)])[1:end-1], size(counts))
     plot_slots = Vector{Union{Nothing,Makie.Plot}}(nothing, sum(counts))
     insets = gathered(plot)
-    inset_axis = isempty(insets) ? nothing : something(findfirst(ase -> !isempty(ase.entries), ae), first(CartesianIndices(ae)))
+    ## An inset shows the plots on the first x and y axis of the first panel with data. If there are none,
+    ## it shows the first plots of the panel.
+    first_drawn = something(findfirst(ase -> !isempty(ase.entries), ae), first(CartesianIndices(ae)))
+    on_first_axes = [CartesianIndex(first_drawn[1], first_drawn[2], k) for k in eachindex(runs)
+        if runs[k] == first(runs) && !isempty(ae[first_drawn[1], first_drawn[2], k].entries)]
+    inset_axes = isempty(insets) ? CartesianIndex{3}[] : isempty(on_first_axes) ? [first_drawn] : on_first_axes
     drawn_plots(index) = Makie.PlotSpec[_entry_spec(_resolve_entry_measures(entry, ae[index])) for entry in ae[index].entries]
     function build(index)
         ase, count, offset = ae[index], counts[index], offsets[index]
         _trace === nothing || push!(_trace, ase)
         plots = drawn_plots(index)
-        index == inset_axis && append!(plots, _inset_box_plotspecs(insets))
+        !isempty(inset_axes) && index == last(inset_axes) && append!(plots, _inset_box_plotspecs(insets))
         block = _axis_spec(ase.axis, plots)
         block.then(_InspectorHook(axis -> begin
             for (k, pl) in enumerate(axis.scene.plots)
@@ -219,7 +224,7 @@ function panels_spec(plot::Graphic; axis=(;), legend=(;), colorbar=(;), facet=(;
     end
     placed = place_panels(ae, runs, settings, get(panel, :link, ()), build; facet)
     cells = placed.cells
-    inset_axis === nothing || _append_inset_axes!(cells, placed.cell(inset_axis), drawn_plots(inset_axis), insets)
+    isempty(inset_axes) || _append_inset_axes!(cells, placed.cell(first(inset_axes)), reduce(vcat, map(drawn_plots, inset_axes)), insets)
 
     ## The place of the legend. Its row and column count panels, so they skip the rows and columns that
     ## hold only an axis.
@@ -431,11 +436,14 @@ end
 # values do, and stay among the values of the groups for the legend.
 # `settings` gives the settings of an axis by its name.
 function processed_lines(lines::Vector{PlotLine}, settings=_ -> (;))::Vector{Vector{Pair{ProcessedLayer,Any}}}
+    drawn = [line.layers === nothing || line.layers === false ? Layers(Layer[]) : mapped_layers(drawable(line.layers)) for line in lines]
+    ## A shape, such as an annotation, is on the axes of the plot's other layers, if these are all on the same ones.
+    pairs_of_axes = unique(axes_of(layer) for layers in drawn for layer in layers.layers if !fixes_all(layer))
+    names = length(pairs_of_axes) == 1 ? only(pairs_of_axes) : nothing
     return map(enumerate(lines)) do (i, line)
-        (line.layers === nothing || line.layers === false) && return Pair{ProcessedLayer,Any}[]
         # TODO: a line without a name is known by its place, which changes when a line is added above it.
         name = something(line.name, Symbol("line ", i))
-        layers = mapped_layers(drawable(line.layers))
+        layers = Layers([names !== nothing && fixes_all(layer) ? on_axes(names, layer) : layer for layer in drawn[i].layers])
         processed = [ProcessedLayer(p; axis_names=axes_of(layer)) for layer in layers.layers
             for p in process(layer, axis_transforms(name -> get(settings(name), :scale, identity), axes_of(layer))).layers]
         map(processed) do p
@@ -742,13 +750,17 @@ function _strip_composed_blocks(grid::Makie.GridLayoutSpec, target::Symbol, coll
             push!(cells, pos => _copy_layout(child, copies))
         end
     end
+    kept = cells
     if removed && !isempty(cells)
         dr = minimum(first(pos[1]) for (pos, _) in cells) - 1
         dc = minimum(first(pos[2]) for (pos, _) in cells) - 1
         (dr > 0 || dc > 0) && (cells = [((pos[1] .- dr), (pos[2] .- dc), pos[3]) => child for (pos, child) in cells])
     end
     links(groups) = Vector{Makie.BlockSpec}[Makie.BlockSpec[copies[ax] for ax in group if haskey(copies, ax)] for group in groups]
-    sizing = removed ? (;) : (; grid.colsizes, grid.rowsizes, grid.colgaps, grid.rowgaps)
+    ## The rows and columns that are left keep their sizes and the gaps between them.
+    left(dim) = (indices = reduce(union, (pos[dim] for (pos, _) in kept)); minimum(indices)-grid.offsets[dim]:maximum(indices)-grid.offsets[dim])
+    sizing = isempty(kept) ? (;) : (; colsizes=grid.colsizes[left(2)], rowsizes=grid.rowsizes[left(1)],
+        colgaps=grid.colgaps[left(2)[1:end-1]], rowgaps=grid.rowgaps[left(1)[1:end-1]])
     return S.GridLayout(cells; sizing...,
         grid.alignmode, grid.tellheight, grid.tellwidth, grid.halign, grid.valign,
         xaxislinks = links(grid.xaxislinks), yaxislinks = links(grid.yaxislinks))
@@ -1022,38 +1034,41 @@ function _apply_figure_theme!(
         (plot_theme !== nothing && haskey(plot_theme.settings, :backgroundcolor) ? bg : :white)
 
     for blk in fig.content
+        ## The settings of the axis itself come before the theme.
+        given = get(AXIS_ATTRIBUTES, blk, ())
+        set_unless_given!(key, value) = key in given || setproperty!(blk, key, value)
         if blk isa Makie.Axis
             is_inset = blk.tellwidth[] === false && blk.tellheight[] === false
-            blk.backgroundcolor = is_inset ? bg : ax_bg
+            set_unless_given!(:backgroundcolor, is_inset ? bg : ax_bg)
             for k in (:titlecolor, :xlabelcolor, :ylabelcolor, :xticklabelcolor, :yticklabelcolor)
-                setproperty!(blk, k, _tget(ax_t, k, tc))
+                set_unless_given!(k, _tget(ax_t, k, tc))
             end
             for k in (:titlesize, :xlabelsize, :ylabelsize, :xticklabelsize, :yticklabelsize)
-                setproperty!(blk, k, Float32(_tget(ax_t, k, fs)))
+                set_unless_given!(k, Float32(_tget(ax_t, k, fs)))
             end
             for k in (:xgridcolor, :ygridcolor)
-                setproperty!(blk, k, _tget(ax_t, k, Makie.RGBAf(0, 0, 0, 0.12)))
+                set_unless_given!(k, _tget(ax_t, k, Makie.RGBAf(0, 0, 0, 0.12)))
             end
             for k in (:xgridvisible, :ygridvisible, :leftspinevisible, :rightspinevisible,
                       :topspinevisible, :bottomspinevisible, :xticksvisible, :yticksvisible)
-                setproperty!(blk, k, _tget(ax_t, k, true))
+                set_unless_given!(k, _tget(ax_t, k, true))
             end
             for k in (:xminorgridvisible, :yminorgridvisible, :xminorticksvisible, :yminorticksvisible)
-                setproperty!(blk, k, _tget(ax_t, k, false))
+                set_unless_given!(k, _tget(ax_t, k, false))
             end
             for k in (:leftspinecolor, :rightspinecolor, :topspinecolor, :bottomspinecolor,
                       :xtickcolor, :ytickcolor)
-                setproperty!(blk, k, _tget(ax_t, k, tc))
+                set_unless_given!(k, _tget(ax_t, k, tc))
             end
-            blk.spinewidth = Float32(_tget(ax_t, :spinewidth, 1.0f0))
+            set_unless_given!(:spinewidth, Float32(_tget(ax_t, :spinewidth, 1.0f0)))
         elseif blk isa Makie.Axis3
             for k in (:titlecolor, :xlabelcolor, :ylabelcolor, :zlabelcolor,
                       :xticklabelcolor, :yticklabelcolor, :zticklabelcolor)
-                hasproperty(blk, k) && setproperty!(blk, k, tc)
+                hasproperty(blk, k) && set_unless_given!(k, tc)
             end
             for k in (:titlesize, :xlabelsize, :ylabelsize, :zlabelsize,
                       :xticklabelsize, :yticklabelsize, :zticklabelsize)
-                hasproperty(blk, k) && setproperty!(blk, k, fs)
+                hasproperty(blk, k) && set_unless_given!(k, fs)
             end
         elseif blk isa Makie.Legend
             is_inside = blk.tellwidth[] === false && blk.tellheight[] === false
@@ -1213,13 +1228,14 @@ function told_apart(parts)
     first_part = last(first(parts))
     ys = [y_value(part) for (_, part) in parts]
     x = x_value(first_part)
-    (length(parts) > 1 || any(is_list, ys)) && any(is_ydims, first_part.named) && !(x isa AbstractArray) || return parts
+    (length(parts) > 1 || any(is_list, ys)) && any(is_ydims, first_part.named) || return parts
     legend_title(value) = value isa Pair && last(value) isa Union{AbstractString,Makie.RichText} ? last(value) : ""
     if !(first_part.data isa Columns)
         ## Values without a table have no titles: each axis goes by its name.
         length(parts) > 1 || return parts
-        return [names => (Accessors.@set part.named = map(value -> is_ydims(value) ? string(names[2]) => legend_title(value) : value, part.named)) for (names, part) in parts]
+        return [names => (Accessors.@set part.named = map(value -> is_ydims(value) ? Bin(string(names[2])) => legend_title(value) : value, part.named)) for (names, part) in parts]
     end
+    x isa AbstractArray && return parts
     order = unique(title(value) for y in ys if y !== nothing for value in (is_list(y) ? y : [y]))
     return map(parts) do (names, part)
         y = y_value(part)
@@ -1282,14 +1298,15 @@ title(value) = !(value isa Pair) ? string(column(value)) : last(value) isa Abstr
     last(value) isa Pair && last(last(value)) isa AbstractString ? last(last(value)) : string(column(value))
 
 # The points of a layer with the list `ys` of values of y, such as `[:air, :feels]`, as points of one y: a
-# row for each point and each value, with the value in the column `y` and its title in the column
-# `ydims`, which the roles that `ydims()` maps take. If no role takes it, each value of the list is a group
+# row for each point and each value, with the value in the column `y`, or `ydims.y` if the table has a column
+# `y`, and its title in the column `ydims`, which the roles that `ydims()` maps take. If no role takes it, each value of the list is a group
 # of its own. Returns the table, its y and its roles.
 function one_y(table, ys::AbstractVector, named::Vector)
     columns = Tables.columntable(table)
     repeated = [name => reduce(vcat, [columns[name] for _ in ys]) for name in keys(columns)]
     count = length(first(columns))
-    stacked = (; repeated..., y=reduce(vcat, [category.(Ref(v), columns[column(v)]) for v in ys]),
+    y = haskey(columns, :y) ? Symbol("ydims.y") : :y
+    stacked = (; repeated..., y => reduce(vcat, [row_values(v, columns) for v in ys]),
         ydims=reduce(vcat, [fill(title(v), count) for v in ys]))
     if !any(((_, value),) -> column(value) === :ydims, named)
         index = findfirst(((role, _),) -> role === :group, named)
@@ -1297,7 +1314,7 @@ function one_y(table, ys::AbstractVector, named::Vector)
         stacked = (; stacked..., ydims_group=groups)
         named = [filter(((role, _),) -> role !== :group, named); :group => :ydims_group]
     end
-    return stacked, :y => (length(ys) == 1 ? title(only(ys)) : ""), named
+    return stacked, y => (length(ys) == 1 ? title(only(ys)) : ""), named
 end
 resolve(layers::Layers, items, axes, points=nothing) = foldl(+, (resolve(layer, items, axes, points) for layer in layers.layers))
 

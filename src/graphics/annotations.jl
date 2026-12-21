@@ -354,7 +354,7 @@ end
 
 boundingbox(a::AnnotationMark) = boundingbox(a.mark)
 
-# Each plot of a sum takes the annotation, in the axes that it draws in.
+# Each plot of a sum takes the annotation, on its own axes.
 apply_modifier(plot::Graphic, ann::AnnotationMark) = is_sum(plot) ? on_terms(plot, ann) :
     Accessors.@set plot.lines = [plot.lines; PlotLine(InputLine(ann, nothing), Symbol[], true)]
 Base.:*(plot::PlotSpecObject, ann::AnnotationMark) = apply_modifier(Graphic(plot), ann)

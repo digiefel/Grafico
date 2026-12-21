@@ -121,9 +121,8 @@ function _axes_step(args...; kwargs...)
         if found !== nothing
             give!(found[1], (; found[2] => value))
         elseif key === :limits && type === Makie.Axis && value isa Tuple
-            x, y = length(value) == 4 ? (value[1:2], value[3:4]) : value
-            x === nothing || give!(:x, (; limits=x))
-            y === nothing || give!(:y, (; limits=y))
+            limits = length(value) in (4, 6) ? Tuple.(Iterators.partition(value, 2)) : value
+            foreach(((axis, pair),) -> pair === nothing || give!(axis, (; limits=pair)), zip((:x, :y, :z), limits))
         else
             give!(key, value)
         end

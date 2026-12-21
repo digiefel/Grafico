@@ -213,6 +213,9 @@ function _axis_obs(value)
 end
 
 # Coordinate display settings may contain Observables inside a tuple of limits.
+# The attributes that the settings of a plot give each drawn axis, which a theme leaves as they are.
+const AXIS_ATTRIBUTES = WeakKeyDict{Any,Set{Symbol}}()
+
 function _axis_spec(axis,plots)
     kw = Dict{Symbol, Any}()
     for (key, value) in pairs(axis.attributes)
@@ -224,6 +227,8 @@ function _axis_spec(axis,plots)
         _hasobs(value) || continue
         block.then(_AxisBinding(key, _axis_obs(value)))
     end
+    given = Set(keys(kw))
+    block.then(axis -> (AXIS_ATTRIBUTES[axis] = given; nothing))
     block
 end
 

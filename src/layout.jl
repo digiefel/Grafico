@@ -90,6 +90,8 @@ function _hide_layout_decorations!(groups, dimension)
             # An explicit per-panel choice takes precedence over automatic hiding.
             get!(record.axis.kwargs, Symbol(dimension, suffix), false)
         end
+        ## An axis away from its panel is only a spine by now.
+        any(isnothing, axis_name.(Ref(record.axis), (:x, :y))) && (record.axis.kwargs[Symbol(side, :spinevisible)] = false)
     end
 end
 

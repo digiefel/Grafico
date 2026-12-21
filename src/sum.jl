@@ -90,13 +90,14 @@ function panel_settings(plot::Graphic)::NamedTuple
 end
 
 # The function that gives the settings of an axis by its name, such as `:y2`: those of `given` and, if they
-# have no `scale`, that of the theme, as in `Theme(Axis = (; yscale = log10))`.
+# have no `scale` or `position`, those of the theme, as in `Theme(Axis = (; yscale = log10))`.
 function axis_settings(given::NamedTuple, theme::Union{Nothing,PlotTheme})
     defaults = _theme_block(theme, :Axis)
     return function (name::Symbol)
-        settings = get(given, name, (;))
-        scale = get(defaults, Symbol(axis_letter(name), :scale), identity)
-        return scale === identity ? settings : merge((; scale), settings)
+        letter = axis_letter(name)
+        from_theme = (; (key => defaults[Symbol(letter, part)] for (key, part) in (:scale => :scale, :position => :axisposition)
+            if haskey(defaults, Symbol(letter, part)))...)
+        return merge(from_theme, get(given, name, (;)))
     end
 end
 axis_settings(plot::Graphic) = axis_settings(panel_settings(plot), plot.theme)
@@ -114,11 +115,11 @@ end
 
 # The plots that hold the lines of the drawn `plot`, in order, each with the settings of its lines.
 # A shape added to a sum has no scale of its own: it takes those of the first term.
-function parts(plot::Graphic)::Vector{Graphic}
+function plots_of(plot::Graphic)::Vector{Graphic}
     any(line -> term(line) !== nothing, plot.lines) || return [plot]
     bare = Accessors.setproperties(plot; insets=InsetSpec[])
-    owner = is_sum(plot) ? first(parts(term(plot.lines[findfirst(line -> term(line) !== nothing, plot.lines)]))) : bare
-    return reduce(vcat, [term(line) === nothing ? [Accessors.@set owner.lines = [line]] : line.drawn ? parts(term(line)) : Graphic[]
+    owner = is_sum(plot) ? first(plots_of(term(plot.lines[findfirst(line -> term(line) !== nothing, plot.lines)]))) : bare
+    return reduce(vcat, [term(line) === nothing ? [Accessors.@set owner.lines = [line]] : line.drawn ? plots_of(term(line)) : Graphic[]
         for line in plot.lines])
 end
 
@@ -197,6 +198,7 @@ function combined(plots::Vector{Graphic}, facet_scales, panel::NamedTuple, setti
         found[key] = unique(look(i, key) for i in eachindex(plots) if maps(i, key))
         for i in eachindex(plots)
             unused = look(i, key)
+            all(line -> line.drawn, plots[i].lines) || continue
             isequal(unused, (Dict{Symbol,Any}(), nothing)) || any(isequal(unused), found[key]) || throw(ArgumentError(
                 "`Scales($(lowercase(string(key))) = ...)` multiplies a plot that maps no $(lowercase(string(key)))."))
         end
@@ -243,7 +245,7 @@ function combined(plots::Vector{Graphic}, facet_scales, panel::NamedTuple, setti
             ## An axis whose values no layer maps, such as the y axis of `VLines`, has no scale to take these.
             name in mapped || foreach(key -> haskey(settings(name), key) && set!(found, Symbol(axis_letter(name), key), settings(name)[key]), (:label, :ticks, :tickformat))
         end
-        limits = Any[_axis_limit(limits_of(name, names, settings, link)) for name in letters]
+        limits = Any[_axis_limit(limits_of(name, [names; :z], settings, link)) for name in letters]
         if type === Makie.PolarAxis
             foreach((key, value) -> value === nothing || set!(found, key, value), (:thetalimits, :rlimits), limits)
         elseif !all(isnothing, limits)

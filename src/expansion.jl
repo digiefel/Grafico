@@ -227,17 +227,6 @@ function replace_reads(template, names::Vector{Symbol}; onpath, onname)
     return replaced(template)
 end
 
-# The first call of `name` in an expression, such as `mapping(...)`, or `nothing`.
-function find_call(@nospecialize(expression), name::Symbol)
-    Meta.isexpr(expression, :call) && expression.args[1] === name && return expression
-    expression isa Expr || return nothing
-    for argument in expression.args
-        found = find_call(argument, name)
-        found === nothing || return found
-    end
-    return nothing
-end
-
 # The positional arguments and the keyword arguments of a call, such as a mapping's values and its
 # named roles: `([x, y], [role => value])`.
 function call_arguments(call)
@@ -560,8 +549,8 @@ function own_plot(plot::Graphic, line::InputLine)::Graphic
     own = line.layer
     (own.theme === nothing && own.inspector === nothing && own.layout === nothing) || plot.header === nothing || throw(ArgumentError(
         "`Theme`, `Inspector` and `Layout` set the whole panel. In a block, write them on a line of their own."))
-    line.result === nothing || return Accessors.@set own.lines = [PlotLine(InputLine(inner.layers.layer, line.result), inner.shared, inner.drawn, inner.name)
-        for inner in own.lines]
+    line.result === nothing || return Accessors.setproperties(own; header=plot.header,
+        lines=[PlotLine(InputLine(inner.layers.layer, line.result), inner.shared, inner.drawn, inner.name) for inner in own.lines])
     plot.header === nothing && return own
     return Accessors.@set own.header = own.header === nothing ? plot.header : inherit(plot.header, own.header)
 end
