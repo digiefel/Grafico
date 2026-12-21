@@ -500,3 +500,61 @@ end
     # A block of settings alone draws the header.
     @test length(Grafico.evaluate_code("@plot mapping(:a, :b) begin\n    Theme(fontsize = 20)\nend").lines) == 1
 end
+
+@testset "Facet spanning labels, legend placement, and wrap empty cells" begin
+    rows = [
+        (x = Float64(i), y = Float64(i + (s == "pine" ? 5 : 0)), species = s, site = site)
+        for site in ("north", "south") for s in ("birch", "oak", "pine") for i in 1:4
+    ]
+
+    ## Column facets with bottom legend and singlexlabel:
+    ## - Legend spans both columns (1:2) in row 2
+    ## - Spanning xlabel Label is added and per-axis xlabels are hidden
+    ## - Axes above the bottom legend do NOT get Protrusion(0) (which would collide with the legend)
+    p_col = data(rows) *
+        mapping(:x => "Diameter (cm)", :y => "Height (m)"; color = binned(:species) => "Species", col = :site) *
+        visual(Scatter) *
+        Layout(linkxaxes = :all, linkyaxes = :all, singlexlabel = true) *
+        Theme(Legend = (; position = :bottom))
+    sp_col = spec(p_col)
+    leg_pos = only([pos for (pos, child) in sp_col.content if child isa Makie.BlockSpec && child.type === :Legend])
+    @test leg_pos[1] == 2:2 && leg_pos[2] == 1:2
+    ax_specs = [child for (_, child) in sp_col.content if child isa Makie.BlockSpec && child.type === :Axis]
+    @test length(ax_specs) == 2
+    @test all(ax -> get(ax.kwargs, :xlabelvisible, true) === false, ax_specs)
+    @test all(ax -> !haskey(ax.kwargs, :alignmode), ax_specs)
+    fig_col = figure(p_col)
+    xlabels = [b for b in fig_col.content if b isa Label && b.text[] == "Diameter (cm)"]
+    @test length(xlabels) == 1
+    @test xlabels[1].padding[][4] > 0
+
+    ## Top and left legend positions shift cells cleanly (including spanning labels).
+    sp_top = spec(p_col * Theme(Legend = (; position = :top)))
+    @test only([pos for (pos, c) in sp_top.content if c isa Makie.BlockSpec && c.type === :Legend])[1:2] == (1:1, 1:2)
+    @test length(axes_of(figure(p_col * Theme(Legend = (; position = :top))))) == 2
+    @test length(axes_of(figure(p_col * Theme(Legend = (; position = :left))))) == 2
+
+    ## Row facets with singleylabel and left legend:
+    p_row = data(rows) *
+        mapping(:x => "Diameter (cm)", :y => "Height (m)"; color = binned(:species) => "Species", row = :site) *
+        visual(Scatter) *
+        Layout(linkxaxes = :all, linkyaxes = :all, singleylabel = true) *
+        Theme(Legend = (; position = :left))
+    sp_row = spec(p_row)
+    @test only([pos for (pos, c) in sp_row.content if c isa Makie.BlockSpec && c.type === :Legend])[1:2] == (1:2, 1:1)
+    fig_row = figure(p_row)
+    ylabels = [b for b in fig_row.content if b isa Label && b.text[] == "Height (m)"]
+    @test length(ylabels) == 1
+    @test ylabels[1].padding[][2] > 0
+
+    ## Wrapped facets omit empty trailing cells and keep Protrusion(0) only next to an empty panel cell.
+    p_wrap = data(rows) *
+        mapping(:x => "Diameter (cm)", :y => "Height (m)"; color = binned(:site) => "Site", wrap = :species) *
+        visual(Scatter) *
+        Layout(cols = 2, singlexlabel = true, singleylabel = true) *
+        Theme(Legend = (; position = :bottom))
+    fig_wrap = figure(p_wrap)
+    @test length(axes_of(fig_wrap)) == 3
+    @test any(b -> b isa Label && b.text[] == "Diameter (cm)", fig_wrap.content)
+    @test any(b -> b isa Label && b.text[] == "Height (m)", fig_wrap.content)
+end

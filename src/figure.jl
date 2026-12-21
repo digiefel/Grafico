@@ -197,10 +197,12 @@ function spec(
     cells = Pair{Any,Any}[]
     first_pos = nothing
     first_base_plots = Makie.PlotSpec[]
+    is_wrapped = !isempty(ae) && !isnothing(extract_single(WrapChannel, first(ae).categoricalscales))
     for (idx, ase) in enumerate(ae)
         _trace === nothing || push!(_trace, ase)
+        is_wrapped && isempty(ase.entries) && continue
         base_plots = Makie.PlotSpec[_entry_spec(_resolve_entry_measures(entry, ase)) for entry in ase.entries]
-        plots = if idx == 1 && (!isempty(annotations) || !isempty(insets))
+        plots = if first_pos === nothing && (!isempty(annotations) || !isempty(insets))
             vcat(base_plots, _annotation_plotspecs(annotations), _inset_box_plotspecs(insets))
         else
             base_plots
@@ -219,7 +221,7 @@ function spec(
                 ase.categoricalscales, ase.continuousscales, ase.processedlayers)]; inspector_spec)
         end))
         push!(cells, ase.axis.position => ax_spec)
-        if idx == 1
+        if first_pos === nothing
             first_pos = ase.axis.position
             first_base_plots = base_plots
         end
@@ -249,18 +251,23 @@ function spec(
             leg_spec = _legend_block_spec(sections, legend)
             leg_spec.then(_LegendBindHook(leg_spec, sections, plot_slots))
             rows, cols = size(ae)
+            row_span = rows == 1 ? 1 : (1:rows)
+            col_span = cols == 1 ? 1 : (1:cols)
+            shift(i::Int) = i + 1
+            shift(r::AbstractUnitRange{Int}) = (first(r) + 1):(last(r) + 1)
+            shift(c::Colon) = c
             if position === :inside
                 push!(cells, (1, 1) => leg_spec)
             elseif position === :top
-                cells = [(first(p) + 1, Base.tail(p)...) => s for (p, s) in cells]
-                push!(cells, (1, 1) => leg_spec)
+                cells = [(shift(p[1]), Base.tail(p)...) => s for (p, s) in cells]
+                push!(cells, (1, col_span) => leg_spec)
             elseif position === :left
-                cells = [(p[1], p[2] + 1, p[3:end]...) => s for (p, s) in cells]
-                push!(cells, (1, 1) => leg_spec)
+                cells = [(p[1], shift(p[2]), p[3:end]...) => s for (p, s) in cells]
+                push!(cells, (row_span, 1) => leg_spec)
             elseif position === :bottom
-                push!(cells, (rows + 1, 1) => leg_spec)
+                push!(cells, (rows + 1, col_span) => leg_spec)
             else
-                push!(cells, (1, cols + 1) => leg_spec)
+                push!(cells, (row_span, cols + 1) => leg_spec)
             end
         end
     end

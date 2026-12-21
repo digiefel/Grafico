@@ -379,31 +379,121 @@ function link_axes!(xaxislinks::Vector{Vector{Makie.BlockSpec}}, yaxislinks::Vec
     return
 end
 
+struct _SpanLabelState
+    axes::Vector{Makie.Axis}
+    label::Base.RefValue{Union{Nothing, Makie.Label}}
+    connected::Base.RefValue{Bool}
+end
+_SpanLabelState() = _SpanLabelState(Makie.Axis[], Ref{Union{Nothing, Makie.Label}}(nothing), Ref(false))
+
+const _SPAN_LABEL_OBSERVERS = WeakKeyDict{Any, Vector{Any}}()
+
+struct _SpanLabelHook <: Function
+    states::WeakKeyDict{Any, _SpanLabelState}
+    expected::Int
+    var::Symbol
+end
+
+function _connect_span_label!(state::_SpanLabelState, expected::Int, var::Symbol)
+    state.connected[] && return nothing
+    lbl = state.label[]
+    (lbl === nothing || length(state.axes) < expected) && return nothing
+    state.connected[] = true
+    index, side = var === :x ? (4, :bottom) : (2, :left)
+    ref_ax = first(state.axes)
+    old = get(_SPAN_LABEL_OBSERVERS, lbl.padding, nothing)
+    old === nothing || foreach(Makie.Observables.off, old)
+    pad_obs = getproperty(ref_ax, Symbol(var, :labelpadding))
+    prots = [protrusionsobservable(ax) for ax in state.axes]
+    update_padding(p, xs...) = begin
+        protrusion = maximum(x -> getproperty(x, side), xs)
+        lbl.padding[] = ntuple(i -> i == index ? Float32(protrusion + p) : 0.0f0, 4)
+    end
+    obs_fns = Any[Makie.onany(update_padding, pad_obs, prots...)]
+    _SPAN_LABEL_OBSERVERS[lbl.padding] = obs_fns
+    update_padding(pad_obs[], (p[] for p in prots)...)
+    return nothing
+end
+
+function (hook::_SpanLabelHook)(ax::Makie.Axis)
+    state = get!(_SpanLabelState, hook.states, get_layout(ax))
+    any(a -> a === ax, state.axes) || push!(state.axes, ax)
+    _connect_span_label!(state, hook.expected, hook.var)
+    return nothing
+end
+
+function (hook::_SpanLabelHook)(lbl::Makie.Label)
+    state = get!(_SpanLabelState, hook.states, get_layout(lbl))
+    state.label[] = lbl
+    _connect_span_label!(state, hook.expected, hook.var)
+    return nothing
+end
+
+function span_label!(specs::Vector{<:Pair}, channel::AbstractMatrix{<:Union{Nothing, <:Pair}}, var::Symbol)
+    axes = collect(nonemptyaxes(channel))
+    isempty(axes) && return nothing
+    ref_ax = first(axes)
+    label_val = Makie.to_value(get(ref_ax.kwargs, Symbol(var, :label), ""))
+    (label_val === nothing || label_val == "") && return nothing
+
+    vis_key = Symbol(var, :labelvisible)
+    for ax in axes
+        ax.kwargs[vis_key] = false
+    end
+
+    rows, cols = size(channel)
+    edge_specs = var === :x ?
+        [channel[rows, j][2] for j in 1:cols if channel[rows, j] !== nothing] :
+        [channel[i, 1][2] for i in 1:rows if channel[i, 1] !== nothing]
+    isempty(edge_specs) && return nothing
+
+    axdefaults = Makie.block_defaults(Axis, Dict(), nothing)
+    color = get(() -> axdefaults[Symbol(var, :labelcolor)], ref_ax.kwargs, Symbol(var, :labelcolor))
+    font = get(() -> axdefaults[Symbol(var, :labelfont)], ref_ax.kwargs, Symbol(var, :labelfont))
+    fontsize = get(() -> axdefaults[Symbol(var, :labelsize)], ref_ax.kwargs, Symbol(var, :labelsize))
+    rotation = var === :x ? 0.0 : π / 2
+
+    lbl_spec = if var === :x
+        Makie.SpecApi.Label(; text = label_val, rotation, color, font, fontsize, tellwidth = false)
+    else
+        Makie.SpecApi.Label(; text = label_val, rotation, color, font, fontsize, tellheight = false)
+    end
+
+    hook = _SpanLabelHook(WeakKeyDict{Any, _SpanLabelState}(), length(edge_specs), var)
+    for ax in edge_specs
+        ax.then(hook)
+    end
+    lbl_spec.then(hook)
+
+    figpos = var === :x ? (rows, 1:cols, Bottom()) : (1:rows, 1, Left())
+    push!(specs, figpos => lbl_spec)
+    return lbl_spec
+end
+
+span_xlabel!(specs::Vector{<:Pair}, channel::AbstractMatrix{<:Union{Nothing, <:Pair}}) = span_label!(specs, channel, :x)
+span_ylabel!(specs::Vector{<:Pair}, channel::AbstractMatrix{<:Union{Nothing, <:Pair}}) = span_label!(specs, channel, :y)
+
 function facet_wrap!(specs::Vector{<:Pair}, channel::AbstractMatrix, categoricalscales; facet)
 
     scale = extract_single(WrapChannel, categoricalscales)
     isnothing(scale) && return
 
-    # # Link axes and hide decorations if appropriate
-    attrs = clean_facet_attributes(channel; pairs(facet)...)
-    # link_axes!(channel; attrs.linkxaxes, attrs.linkyaxes)
+    # Link axes and hide decorations if appropriate
+    facet_opts = (k => v for (k, v) in pairs(facet) if k !== :size)
+    attrs = clean_facet_attributes(channel; facet_opts...)
     hideinnerdecorations!(channel; attrs.hidexdecorations, attrs.hideydecorations, wrap = true)
-
-    # # delete empty axes
-    # deleteemptyaxes!(channel)
 
     # add facet labels
     scale.props.legend && panel_labels!(specs, channel, scale)
 
-    # # span axis labels if appropriate
-    # is2d = all(isaxis2d, nonemptyaxes(channel))
-
-    # if is2d && consistent_ylabels(channel)
-    #     span_ylabel!(fig, channel)
-    # end
-    # if is2d && consistent_xlabels(channel)
-    #     span_xlabel!(fig, channel)
-    # end
+    # span axis labels if appropriate
+    is2d = all(isaxis2d, nonemptyaxes(channel))
+    if is2d && attrs.singleylabel && (size(channel, 1) > 1 || !attrs.hideydecorations)
+        span_ylabel!(specs, channel)
+    end
+    if is2d && attrs.singlexlabel && (size(channel, 2) > 1 || !attrs.hidexdecorations)
+        span_xlabel!(specs, channel)
+    end
 
     return attrs
 end
@@ -413,16 +503,19 @@ function facet_grid!(specs::Vector{<:Pair}, channel::AbstractMatrix, categorical
     col_scale = extract_single(ColChannel, categoricalscales)
     all(isnothing, (row_scale, col_scale)) && return
 
-    # # link axes and hide decorations if appropriate
-    attrs = clean_facet_attributes(channel; pairs(facet)...)
-    # link_axes!(channel; attrs.linkxaxes, attrs.linkyaxes)
+    # link axes and hide decorations if appropriate
+    facet_opts = (k => v for (k, v) in pairs(facet) if k !== :size)
+    attrs = clean_facet_attributes(channel; facet_opts...)
     hideinnerdecorations!(channel; attrs.hidexdecorations, attrs.hideydecorations, wrap = false)
 
-    # # span axis labels if appropriate
-    # is2d = all(isaxis2d, nonemptyaxes(channel))
-
-    # is2d && consistent_ylabels(channel) && span_ylabel!(fig, channel)
-    # is2d && consistent_xlabels(channel) && span_xlabel!(fig, channel)
+    # span axis labels if appropriate
+    is2d = all(isaxis2d, nonemptyaxes(channel))
+    if is2d && attrs.singleylabel && (size(channel, 1) > 1 || !attrs.hideydecorations)
+        span_ylabel!(specs, channel)
+    end
+    if is2d && attrs.singlexlabel && (size(channel, 2) > 1 || !attrs.hidexdecorations)
+        span_xlabel!(specs, channel)
+    end
 
     if !isnothing(row_scale)
         row_scale.props.legend && row_labels!(specs, channel, row_scale)
