@@ -128,6 +128,26 @@ Layout(linkxaxes = :all, linkyaxes = :all, singlexlabel = true) *
 Theme(Legend = (; position = :bottom))
 #-
 #
+# ## Two Vertical Axes in Each Panel
+#
+# `linkyaxes = :all` gives all panels the same temperature axis and the same rainfall axis, so each is
+# drawn once. With `linkyaxes = :none`, each panel has its own two axes.
+#
+#-
+data(weather) *
+mapping(
+    :month => "Month";
+    y = :temperature => "Temperature (°C)",
+    y2 = :rainfall => "Rainfall (mm)",
+    col = :city,
+    color = ydims(),
+) *
+visual(Lines; linewidth = 2) *
+Axes(x = (; ticks = ([1, 5, 9], ["Jan", "May", "Sep"])), y2 = (; position = :right)) *
+Layout(linkyaxes = :all) *
+Theme(Legend = (; position = :bottom))
+#-
+#
 # ## Multi-Panel Dashboards with Custom Column Ratios
 #
 # Combine panels with `|`, `/`, or `[a b; c d]`. Multiply the resulting `ComposedFigure` by

@@ -171,18 +171,17 @@ tallest =
 data(items) * tallest
 #-
 #
-# ### Multiple Series and Secondary Axes
+# ### Several Columns and Axes
 #
-# Pass `y`, `y2`, `y3`, and so on in `mapping` to plot multiple columns against the vertical axis,
-# and map `ydims()` to a visual role such as `color`, `marker`, or `linestyle` to distinguish them:
+# A list in `mapping` draws several columns on one axis. Map `ydims()` to a visual role such as `color`,
+# `linestyle`, or `row` to tell them apart:
 #
 #-
 oslo = filter(row -> row.city == "Oslo", weather)
 
-feels = @plot data(oslo) * mapping(;
-    x = :month => "Month",
-    y = :temperature => "Air",
-    y2 = (:temperature => t -> t - 4) => "Wind chill",
+feels = @plot data(oslo) * mapping(
+    :month => "Month",
+    [:temperature => "Air", :temperature .- 4 => "Wind chill"];
     color = ydims(),
 ) begin
     visual(Lines; linewidth = 2)
@@ -192,20 +191,24 @@ end
 feels
 #-
 #
-# `Axes` and `Scales` apply to the layers they multiply. When you add plots, those with equal settings
-# share an axis, and a plot with other settings has one of its own, on the right:
+# `y2`, `y3`, ... and `x2`, `x3`, ... each draw on an axis of their own. `Axes` sets each axis by its name:
 #
 #-
-month = Axes(x = (; ticks = month_ticks))
-air = data(oslo) * mapping(:month => "Month", :temperature => "Temperature (°C)") *
-    visual(Lines; color = :firebrick, linewidth = 2)
-rain = data(oslo) * mapping(:month => "Month", :rainfall) *
-    visual(Lines; color = :steelblue, linewidth = 2)
-
-two_axes = (air + rain * Axes(y = (; label = "Rainfall (mm)"))) * month
+two_axes = @plot data(oslo) * mapping(:month => "Month") begin
+    mapping(y2 = :rainfall) * visual(Lines; color = :steelblue, linewidth = 2)
+    mapping(y = :temperature) * visual(Lines; color = :firebrick, linewidth = 2)
+    Axes(
+        x = (; ticks = month_ticks),
+        y = (; label = "Temperature (°C)", color = :firebrick),
+        y2 = (; label = "Rainfall (mm)", color = :steelblue, position = :right),
+    )
+end
 
 two_axes
 #-
+#
+# Each axis has its own limits. Zooming moves all axes of a panel together, and `Axes(link = (:y, :y2))`
+# gives two axes the same limits.
 #
 # ## Computing on Groups with `apply`
 #
