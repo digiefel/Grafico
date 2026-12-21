@@ -76,7 +76,7 @@ function drawn_values(channel::Symbol, value, named)
 end
 
 # The elements that a plot type makes from its rows, as a table, and the plot type that draws them:
-# for `Hist`, its bars, with `x` the bin of each bar, `y` its height and `width` its width.
+# for `Hist`, its bars, with `x` the bin of each bar, `y` its count and `width` its width.
 function elements(::Type{<:Makie.Hist}, values::AbstractVector, attributes::Dict{Symbol,Any})
     p = Makie.plot!(Makie.Scene(), Makie.Hist((values,), attributes))
     points = p.points[]
@@ -96,7 +96,7 @@ element_settings(_) = ()
 # A layer whose named roles read the elements of its plot type, such as `color = scaled(:y)` with
 # `visual(Hist)`: the elements of each group of rows, drawn by the plot type of the elements, with
 # each such role reading a column of the elements: the axis of the values has the bins, and the other one
-# the heights of the bars.
+# the counts.
 function elements_layer(layer::Layer)
     P = plottype_of(layer)
     P === nothing && error("scaled(...) in a named role reads the elements of the plot type, so it needs a visual")

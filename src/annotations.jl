@@ -122,8 +122,10 @@ Forwarded to Makie's `GridLayout`:
   - `:minimal`: the panels of a row or column if their axes show the same variable, and none otherwise.
   - `:none` or `false`: no panels, so each one has its own numbers.
   - `automatic`, the default: all panels if they show the same variable, otherwise as `:minimal`.
-- `hidexdecorations`, `hideydecorations`: Hide inner panel tick labels/ticks (`automatic`, `true`, or `false`).
-- `singlexlabel`, `singleylabel`: Collapse repeated facet axis labels into one spanning label (`automatic`, `true`, or `false`).
+- `hidexdecorations`, `hideydecorations`: `true` shows ticks, numbers and labels only on the outer panels, and
+  `false` on every panel. By default, they are hidden inside if the panels are linked.
+- `singlexlabel`, `singleylabel`: `true` draws one label for all rows or columns of panels, and `false` one for
+  each. For a label at every panel, set `hideydecorations = false` too.
 
 ## Faceting options
 

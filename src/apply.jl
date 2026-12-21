@@ -59,8 +59,9 @@ logarithmic axis. The name is that of the role: `:x`, `:y2` or `:color`, whichev
   axis, and converts the result back: on a `log10` axis, this is the geometric mean. `scaled(:color)` does the
   same with the `scale` of `Scales(color = ...)`. Without `scaled`, `apply(:height => mean)` averages the
   column `height`.
-- In [`mapping`](@ref), `color = scaled(:y)` with `visual(Hist)` colors each bar by its height, and
-  `scaled(:x)` by its bin.
+- In [`mapping`](@ref), `color = scaled(:y)` with `visual(Hist)` colors each bar by its count, and
+  `scaled(:x)` by its bin. If the bars lie along x, as with `mapping(y = :height)`, the count is on x: then
+  `scaled(:x)` is the count and `scaled(:y)` the bin.
 - In [`Axes`](@ref), `link = (scaled(:x), scaled(:x2))` puts the two values of a row at the same place,
   such as a wavelength on `x` and its energy on `x2`.
 - For shape and mark coordinates, see `scaled(v::Real)`.
