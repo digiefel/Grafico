@@ -5,18 +5,6 @@ using Tables: Tables
 # plot is drawn over its input, each of those values becomes a column of a table of the input's
 # items (`resolve`).
 
-# Preserve the yN identities before positions_named packs their values into one position.
-function y_roles(expression)
-    call = find_call(expression, :mapping)
-    call === nothing && return nothing
-    positional, named = call_arguments(call)
-    roles = Symbol[key === :y1 ? :y : key for (key, _) in named if is_y_scale(key)]
-    length(positional) >= 2 && push!(roles, :y)
-    isempty(roles) && return nothing
-    sort!(roles; by=role -> role === :y ? 1 : parse(Int, String(role)[2:end]))
-    return roles
-end
-
 # The path a value names, such as `[:data, :V]` for `:data.V`, or `nothing`.
 function path(expression)::Union{Nothing,Vector{Symbol}}
     expression isa QuoteNode && expression.value isa Symbol && return [expression.value]
@@ -100,10 +88,9 @@ end
 # the result of the named line in `names` that it uses. A line reads a result in its mapping, such as
 # `mapping(result.gap, result.count)`, in a shape expression, such as `T(scaled(r.species), r.y) * visual(...)`,
 # or draws it directly, such as `f * visual(Lines)`.
-function input_line(line, names::Vector{Symbol}, yroles)
-    roles = QuoteNode(Tuple(yroles))
+function input_line(line, names::Vector{Symbol})
     found = filter(name -> uses(line, name), names)
-    isempty(found) && return :($InputLine($(map_mapped(path_value, line)), nothing, $roles))
+    isempty(found) && return :($InputLine($(map_mapped(path_value, line)), nothing))
     length(found) == 1 || error("A line reads the values of one named result, not of $(join(found, " and "))")
     name = only(found)
     reads(e) = Meta.isexpr(e, :., 2) && e.args[1] === name && e.args[2] isa QuoteNode
@@ -112,16 +99,16 @@ function input_line(line, names::Vector{Symbol}, yroles)
         if _only_reads_in_mapping(line, reads)
             ## `result.count` is the path `:count` into each group of `result`.
             paths_of(e) = reads(e) ? e.args[2] : e isa Expr ? Expr(e.head, map(paths_of, e.args)...) : e
-            return :($InputLine($(map_mapped(path_value, paths_of(line))), $(QuoteNode(name)), $roles))
+            return :($InputLine($(map_mapped(path_value, paths_of(line))), $(QuoteNode(name))))
         end
         row = gensym("row")
         body = _replace_result_reads(line, reads, row)
-        return :($InputLine($ResultShape($row -> $body, $(QuoteNode(line))), $(QuoteNode(name)), $roles))
+        return :($InputLine($ResultShape($row -> $body, $(QuoteNode(line))), $(QuoteNode(name))))
     end
-    line === name && return :($InputLine(nothing, $(QuoteNode(name)), $roles))
+    line === name && return :($InputLine(nothing, $(QuoteNode(name))))
     if Meta.isexpr(line, :call) && line.args[1] === :* && line.args[2] === name && !any(a -> uses(a, name), line.args[3:end])
         rest = length(line.args) == 3 ? line.args[3] : Expr(:call, :*, line.args[3:end]...)
-        return :($InputLine($rest, $(QuoteNode(name)), $roles))
+        return :($InputLine($rest, $(QuoteNode(name))))
     end
     error("A line of @plot reads the result `$name` in a mapping or shape, such as `mapping($name.x)`, or draws it, " *
         "such as `$name * visual(Lines)`; `$line` does neither")
@@ -455,7 +442,6 @@ end
 # table names its columns. A line that reads a result in `results` takes its values from the result's
 # groups. `axes` are the settings of the x and y scales, which the analyses take.
 function resolve(line::InputLine, input, results::Dict{Symbol,Any}, axes::NamedTuple; header=nothing)
-    axes = (; axes..., yroles=line.yroles)
     if line.result !== nothing
         result = results[line.result]
         line.layer isa ResultShape && return _resolve_result_shape(line.layer, result)
@@ -534,18 +520,21 @@ The plot drawn over `input`: its named lines run in order, then its lines read t
 `input`, or of the results of the named lines, and its legend texts and annotations take those
 results. A plot with data of its own, such as `data(df)`, has nothing to read and stays as it is.
 """
-function resolve(plot::Graphic, input)
+function resolve(plot::Graphic, input, results=Dict{Symbol,Any}())
     axes = axis_settings(plot)
-    results = Dict{Symbol,Any}()
+    results = copy(results)
     for (name, line) in plot.steps
         results[name] = resolve(inherited(plot, line), input, results, axes)
     end
-    lines = [line.layers isa InputLine ?
+    rows = IdDict{Any,Any}()
+    texts = Pair{Symbol,Any}[role => (text isa LegendText ? resolve(text, input, results, rows) : text) for (role, text) in plot.texts]
+    ## A line with settings of its own computes with them, and takes the others from the block.
+    block = Accessors.@set plot.texts = texts
+    lines = [term(line) !== nothing && line.layers isa InputLine ?
+        PlotLine(resolve(under(block, own_plot(plot, line.layers)), input, results), Symbol[], line.drawn) : line.layers isa InputLine ?
         PlotLine(resolve(inherited(plot, line.layers), input, results, axes; header=plot.header), shared_roles(plot, line.layers), line.drawn,
             line.layers.result) : line
         for line in plot.lines]
-    rows = IdDict{Any,Any}()
-    texts = Pair{Symbol,Any}[role => (text isa LegendText ? resolve(text, input, results, rows) : text) for (role, text) in plot.texts]
     annotations = Any[a isa AnnotationSpec && a.fit_result isa Named ?
         annotate(a.kind, results[a.fit_result.name]; a.id, a.visible, a.kwargs...) : a for a in plot.annotations]
     return Accessors.setproperties(plot; lines, steps=Pair{Symbol,InputLine}[], texts, annotations)
@@ -564,7 +553,7 @@ function axis_settings(plot::Graphic)
         end
     end
     for step in plot.axes, (key, value) in pairs(step)
-        if (key === :x || is_y_scale(key)) && value isa NamedTuple
+        if key in (:x, :y) && value isa NamedTuple
             settings[key] = merge(get(settings, key, (;)), value)
         elseif key === :xscale
             settings[:x] = merge(get(settings, :x, (;)), (; scale = value))
@@ -593,7 +582,19 @@ end
 # The line `line` of `plot` as a layer of the header: its positions replace the header's, and its
 # named roles add to the header's. A line that reads a named result takes nothing from the header.
 inherited(plot::Graphic, line::InputLine) = line.result !== nothing || plot.header === nothing ? line :
-    InputLine(inherit(plot.header, line.layer), nothing, line.yroles)
+    InputLine(inherit(plot.header, line.layer), nothing)
+
+# The plot that `line`, which has settings of its own, draws in the block `plot`, with the header of the
+# block or the named result that it reads.
+function own_plot(plot::Graphic, line::InputLine)::Graphic
+    own = line.layer
+    (own.theme === nothing && own.inspector === nothing && own.layout === nothing) || plot.header === nothing || throw(ArgumentError(
+        "`Theme`, `Inspector` and `Layout` set the whole panel. In a block, write them on a line of their own."))
+    line.result === nothing || return Accessors.@set own.lines = [PlotLine(InputLine(inner.layers.layer, line.result), inner.shared, inner.drawn, inner.name)
+        for inner in own.lines]
+    plot.header === nothing && return own
+    return Accessors.@set own.header = own.header === nothing ? plot.header : inherit(plot.header, own.header)
+end
 
 # The named roles of the header of `plot` that `line` takes: those its own mapping does not set.
 function shared_roles(plot::Graphic, line::InputLine)::Vector{Symbol}
@@ -605,7 +606,7 @@ end
 
 # Whether `plot` reads paths of an input that `figure(plot, input)` gives, such as `:data.V`.
 function takes_input(plot::Graphic)
-    reads(line::InputLine) = line.result === nothing && reads_input(inherited(plot, line).layer)
+    reads(line::InputLine) = line.result === nothing && (term(line) === nothing ? reads_input(inherited(plot, line).layer) : takes_input(own_plot(plot, line)))
     return any(line -> line.layers isa InputLine && reads(line.layers), plot.lines) ||
         any(reads ∘ last, plot.steps) ||
         any(((_, text),) -> text isa LegendText && reads_input(text.header), plot.texts)
@@ -621,6 +622,7 @@ a layer), or `false` if it is a data-less template awaiting `data(items) * plot`
 function has_data(plot::Graphic)
     own(layer::Layer) = layer.data !== nothing && !is_item_source(layer.data)
     own(layers::Layers) = any(own, layers.layers)
+    own(term::Graphic) = has_data(term)
     own(_) = false
     return own(plot.header) || any(line -> line.layers isa InputLine && own(line.layers.layer), plot.lines)
 end

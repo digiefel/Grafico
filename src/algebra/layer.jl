@@ -290,8 +290,9 @@ Base.@kwdef struct ProcessedLayer <: AbstractDrawable
     named::NamedArguments = NamedArguments()
     labels::MixedArguments = MixedArguments()
     attributes::NamedArguments = NamedArguments()
-    scale_mapping::Dictionary{KeyType, Symbol} = Dictionary{KeyType, Symbol}() # maps mapping entries to scale ids for use of additional scales
+    scale_mapping::Dictionary{KeyType, Symbol} = Dictionary{KeyType, Symbol}() # the name of the scale of each value that does not take the first one of its channel, in a sum of plots
     label::Union{Nothing, Symbol} = nothing # for selective styling via `visual(target(label))`
+    axes::Int = 1 # which of the axes of its panel draws it, when plots with x or y scales of their own share the panel
     line::Union{Nothing, Symbol} = nothing # the line of the plot that drew it: its name, such as `f`, or its place, such as `Symbol("line 1")`
     axis_transforms::Dictionary{Type{<:VisualChannel}, Base.Callable} = Dictionary{Type{<:VisualChannel}, Base.Callable}() # channel type => forward scale function so analyses can fit in scale space (inverse via `Makie.inverse_transform`)
     scale_assumed_channel::Dictionary{Int, Type{<:VisualChannel}} = Dictionary{Int, Type{<:VisualChannel}}() # positional => channel the analysis assumed when fitting in scale space, checked against the resolved layer
@@ -307,6 +308,7 @@ function ProcessedLayer(processedlayer::ProcessedLayer; kwargs...)
         processedlayer.attributes,
         processedlayer.scale_mapping,
         processedlayer.label,
+        processedlayer.axes,
         processedlayer.line,
         processedlayer.axis_transforms,
         processedlayer.scale_assumed_channel,

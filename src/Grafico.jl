@@ -25,7 +25,6 @@ export Entry, AxisEntries, FigureGrid
 export renamer, binned, verbatim, presorted, cols
 export visual, subvisual, transformation, data, geodata, dims, mapping
 export draw, facet!, colorbar!, legend!, paginate
-export scale
 export pregrouped, direct, from_continuous, wrapped, clipped, FacetSize, show_channels
 
 include("dict.jl")
@@ -57,6 +56,7 @@ include("expansion.jl")
 include("figure.jl")
 include("compose.jl")
 include("layout.jl")
+include("sum.jl")
 include("marks.jl")
 include("graphics/placed.jl")
 include("graphics/markplot.jl")

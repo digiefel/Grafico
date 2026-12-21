@@ -460,7 +460,8 @@ function _apply_facet_size!(axis_dict, facet_size::FacetSize, n_rows::Int, n_col
     return
 end
 
-function compute_axes_grid(d::AbstractDrawable, scales::Scales = _internal_scales(); axis = NamedTuple(), facet = NamedTuple(), header_labels = Dict{Type{<:VisualChannel}, Any}())
+function compute_axes_grid(d::AbstractDrawable, scales::Scales = _internal_scales(); axis = NamedTuple(), facet = NamedTuple(), header_labels = Dict{Type{<:VisualChannel}, Any}(),
+        overlays::Vector = NamedArguments[])
 
     # Extract optional `facet_size::FacetSize`. User-supplied `width`/`height` in `axis` take precedence.
     axis_dict::NamedArguments = axis isa NamedArguments ? copy(axis) : dictionary(pairs(axis))
@@ -526,15 +527,21 @@ function compute_axes_grid(d::AbstractDrawable, scales::Scales = _internal_scale
     compute_plot_dependent_attributes!(processedlayers)
 
     pls_grid = compute_processedlayers_grid(processedlayers, categoricalscales)
+    ## With `overlays`, the attributes of the axes drawn over the first one, the grid has a third
+    ## dimension: the axes of each panel, from the first to the last.
+    if !isempty(overlays)
+        any(is3d, processedlayers) && throw(ArgumentError("Plots with x or y scales of their own cannot share a 3D axis."))
+        pls_grid = [filter(p -> p.axes == index, pls) for pls in pls_grid, index in 1:(length(overlays) + 1)]
+    end
     entries_grid, continuousscales_grid, merged_continuousscales =
         compute_entries_continuousscales(pls_grid, categoricalscales, scale_props)
 
     # Apply `facet_size` now that we know the grid dimensions
     if facet_size !== nothing
         n_rows, n_cols = size(pls_grid)
-        _apply_facet_size!(axis_dict, facet_size, n_rows, n_cols)
+        foreach(attributes -> _apply_facet_size!(attributes, facet_size, n_rows, n_cols), [axis_dict, overlays...])
     end
-    final_axis = axis_dict
+    panel_axes = [axis_dict, overlays...]
 
     indices = CartesianIndices(pls_grid)
     axes_grid = map(indices) do c
@@ -550,7 +557,7 @@ function compute_axes_grid(d::AbstractDrawable, scales::Scales = _internal_scale
         end
 
         return AxisSpecEntries(
-            AxisSpec(c, final_axis),
+            AxisSpec((c[1], c[2]), panel_axes[get(Tuple(c), 3, 1)]),
             entries_grid[c],
             categoricalscales,
             mixed_continuousscales,

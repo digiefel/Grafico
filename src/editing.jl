@@ -101,6 +101,8 @@ const POSITIONAL_ROLES = (:x, :y, :z)
 
 # The layer of `line` in `plot`, what it adds to the header: `nothing` is the header.
 _own(plot::Graphic, ::Nothing) = something(plot.header, Layer())
+# TODO: edit the mapping and the settings of a line with settings of its own, such as
+# `visual(Lines) * Axes(y = ...)`, which holds a plot instead of a layer.
 _own(plot::Graphic, line::Int) = plot.lines[line].layers.layer
 # A named line that is a single step, such as `f = apply(...)`, is the layer of that step.
 function _own(plot::Graphic, name::Symbol)
@@ -116,12 +118,12 @@ end
 function _with_own(f, plot::Graphic, line::Int)
     old = plot.lines[line]
     lines = copy(plot.lines)
-    lines[line] = PlotLine(InputLine(f(old.layers.layer), old.layers.result, old.layers.yroles), old.shared, old.drawn)
+    lines[line] = PlotLine(InputLine(f(old.layers.layer), old.layers.result), old.shared, old.drawn)
     return Accessors.@set plot.lines = lines
 end
 function _with_own(f, plot::Graphic, name::Symbol)
     old = _named(plot, name)
-    steps = [step_name => (step_name === name ? InputLine(f(_own(plot, name)), old.result, old.yroles) : line)
+    steps = [step_name => (step_name === name ? InputLine(f(_own(plot, name)), old.result) : line)
         for (step_name, line) in plot.steps]
     return Accessors.@set plot.steps = steps
 end
@@ -189,9 +191,9 @@ function add_line(plot::Graphic, layer)
     if plot.header === nothing && length(plot.lines) == 1 && only(plot.lines).layers.layer isa Layer
         own = only(plot.lines).layers.layer
         plot = Accessors.setproperties(plot; header=Layer(identity, own.data, own.positional, own.named),
-            lines=[PlotLine(InputLine(Layer(; transformation=own.transformation), nothing, ()), Symbol[], only(plot.lines).drawn)])
+            lines=[PlotLine(InputLine(Layer(; transformation=own.transformation), nothing), Symbol[], only(plot.lines).drawn)])
     end
-    return Accessors.@set plot.lines = [plot.lines; PlotLine(InputLine(layer, nothing, ()), Symbol[], true)]
+    return Accessors.@set plot.lines = [plot.lines; PlotLine(InputLine(layer, nothing), Symbol[], true)]
 end
 
 """

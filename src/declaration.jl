@@ -23,12 +23,10 @@ end
 
 # A line of a plot that reads its values when the plot is drawn: `layer` reads paths of the input,
 # such as `:data.V`, or of the named result `result`, such as `mapping(f.a)`. With `result` and no
-# paths, the line draws that result, as `f * visual(Lines)` does. `yroles` are the roles of y that
-# the line draws.
+# paths, the line draws that result, as `f * visual(Lines)` does.
 struct InputLine
     layer::Any
     result::Union{Nothing,Symbol}
-    yroles::Tuple
 end
 
 # A shape (or visual expression) inside `@plot` that reads fields of a named `apply` result,
@@ -92,11 +90,6 @@ struct PlotLine
         new(layers, shared, drawn && layers !== nothing && layers !== false, name)
 end
 
-# Layers grouped by the y mapping whose scale they use, such as :y or :y3.
-struct YScaleLayers
-    layers::Vector{Pair{Symbol,Any}}
-end
-
 # The `theme(...)` line of a plot: one of Makie's themes by name, such as `:dark` for `theme_dark` or
 # `:default`, or `nothing` for the theme in use, and the settings that change it.
 struct PlotTheme
@@ -118,6 +111,10 @@ without `data(...)`, a `Graphic` acts as a reusable template that accepts data v
 
 Multiply a `Graphic` by [`Axes`](@ref), [`Scales`](@ref), [`Layout`](@ref), [`Inspector`](@ref),
 [`annotate`](@ref), [`inset`](@ref), or a Makie `Theme` to customize the whole plot.
+
+Add plots to draw them in one panel, as in `a * Scales(color = :thermal) + b * Scales(color = :blues)`.
+Each keeps its settings: plots with equal settings share a scale, and the others have a legend, colorbar
+or axis of their own. A setting of the whole panel, such as `title`, must be the same in both.
 """
 struct Graphic
     ## The layer that each line takes its data and mapping from, such as `data(df) * mapping(:x, :y)`
@@ -157,9 +154,6 @@ Graphic(lines::Vector{PlotLine}; header=nothing, steps=Pair{Symbol,InputLine}[],
 # The plot with `f` applied to the layers of each line.
 map_layers(f, plot::Graphic) =
     Accessors.@set plot.lines = [PlotLine(f(line.layers), line.shared, line.drawn, line.name) for line in plot.lines]
-
-# The roles whose values a legend explains, and whose section a legend text names.
-const LEGEND_ROLES = (:color, :marker, :linestyle, :markersize, :linewidth)
 
 """
 One entry of a legend: the values of the roles in its section, as `role => value`, and the name of
@@ -259,9 +253,6 @@ macro plot(header, block)
     header, block = keep_function_code(header, assigned), keep_function_code(block, assigned)
     header, block = column_formulas(header), column_formulas(block)
     (header,block),wrap_data=bind_plot_inputs((header,block),assigned)
-    header_roles_y = y_roles(header)
-    raw_lines = filter(line -> !(line isa LineNumberNode), block.args)
-    roles_y = [something(y_roles(line), header_roles_y, [:y]) for line in raw_lines]
     header, block = positions_named(header), positions_named(block)
     lines = filter(line -> !(line isa LineNumberNode), block.args)
     invisible = [Meta.isexpr(line, :macrocall) && line.args[1] === Symbol("@invisible") for line in lines]
@@ -273,13 +264,13 @@ macro plot(header, block)
     settings = filter(is_setting, lines)
     header_value = gensym("header")
     ## Each line, named or drawn, adds to the header, or reads the result of a named line.
-    steps = [:($(QuoteNode(name)) => $(input_line(value, names, ()))) for (name, value) in (statement.args for statement in statements)]
-    drawn = map(filter(((line, _, _),) -> !Meta.isexpr(line, :(=)) && !(line in settings), collect(zip(lines, invisible, roles_y)))) do (line, hidden, roles)
-        :($PlotLine($(input_line(line, names, roles)), Symbol[], $(!hidden)))
+    steps = [:($(QuoteNode(name)) => $(input_line(value, names))) for (name, value) in (statement.args for statement in statements)]
+    drawn = map(filter(((line, _),) -> !Meta.isexpr(line, :(=)) && !(line in settings), collect(zip(lines, invisible)))) do (line, hidden)
+        :($PlotLine($(input_line(line, names)), Symbol[], $(!hidden)))
     end
     ## A block of settings alone draws the header. An empty block draws nothing, as a new plot of the
     ## plot editor has no lines until the user adds one.
-    isempty(drawn) && !isempty(lines) && !nothing_line && push!(drawn, :($PlotLine($InputLine($Layer(), nothing, ()), Symbol[], true)))
+    isempty(drawn) && !isempty(lines) && !nothing_line && push!(drawn, :($PlotLine($InputLine($Layer(), nothing), Symbol[], true)))
     ## A setting reads the result of a named line by its name, such as `annotate(:fit_label, f)`.
     plot = quote
         $(uses(block, :apply) ? :(apply = $apply) : nothing)
@@ -391,11 +382,9 @@ end
 
 macro plot(declaration)
     (declaration,),wrap_data=bind_plot_inputs((column_formulas(keep_function_code(declaration)),))
-    line = :($PlotLine($InputLine($(map_mapped(path_value, positions_named(declaration))), nothing, ()), Symbol[], true))
+    line = :($PlotLine($InputLine($(map_mapped(path_value, positions_named(declaration))), nothing), Symbol[], true))
     return esc(wrap_data(:($Graphic($PlotLine[$line]))))
 end
-
-is_y_scale(name::Symbol) = name === :y || occursin(r"^y[1-9]\d*$", String(name))
 
 # The points of a layer with an `apply`, so that a workspace can compute the step again
 # when the items change: the value of each column, such as `:data.V` for `:V`. Called on a

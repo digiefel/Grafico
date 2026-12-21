@@ -70,28 +70,27 @@ Scales(
 )
 #-
 #
-# ## Separate Legends with `scale(:id)`
+# ## Separate Scales and Legends
 #
-# By default, layers sharing the same visual channel share a single scale. Passing `scale(:id)` in
-# `mapping` assigns a separate scale and legend section—useful when overlaying two distinct groups
-# or metrics.
+# `Scales` applies to the layers it multiplies. When you add plots, those with equal settings share a
+# scale. A plot with other settings has a scale of its own, with its own legend or colorbar. Here the
+# trees of each site have a palette and a legend:
 #
 #-
-north = filter(r -> r.site == "north", trees)
-south = filter(r -> r.site == "south", trees)
+of_site(site) =
+    data(filter(row -> row.site == site, trees)) *
+    mapping(:diameter => "Diameter (cm)", :height => "Height (m)"; color = binned(:species))
 
-@plot mapping() begin
-    data(north) *
-    mapping(:diameter => "Diameter (cm)", :height => "Height (m)"; color = binned(:species) => scale(:north)) *
-    visual(Scatter; marker = :circle, markersize = 9)
-    data(south) *
-    mapping(:diameter => "Diameter (cm)", :height => "Height (m)"; color = binned(:species) => scale(:south)) *
-    visual(Scatter; marker = :utriangle, markersize = 10)
-    Scales(
-        north = (; palette = ["#1d4ed8", "#3b82f6", "#93c5fd"], title = "North site"),
-        south = (; palette = ["#b91c1c", "#ef4444", "#fca5a5"], title = "South site"),
-    )
-end
+north =
+    of_site("north") *
+    visual(Scatter; marker = :circle, markersize = 9) *
+    Scales(color = (; palette = ["#1d4ed8", "#3b82f6", "#93c5fd"], title = "North site"))
+south =
+    of_site("south") *
+    visual(Scatter; marker = :utriangle, markersize = 10) *
+    Scales(color = (; palette = ["#b91c1c", "#ef4444", "#fca5a5"], title = "South site"))
+
+north + south
 #-
 #
 # ## Deriving Stroke Color from Mapped Fill Color

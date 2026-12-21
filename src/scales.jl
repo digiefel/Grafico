@@ -163,22 +163,6 @@ Return the internal scale key for `channel` (its type name without the `Channel`
 """
 scale_key(channel::Type{<:VisualChannel}) = Symbol(chopsuffix(string(nameof(channel)), "Channel"))
 
-# helper to dissociate scales belonging to the same VisualChannel type
-struct ScaleID
-    id::Symbol
-end
-
-"""
-    scale(id::Symbol)
-
-Create a `ScaleID` object that can be used in a [`mapping`](@ref) to assign a custom id
-to the mapped variable. This variable will then not be merged into the default scale
-for its channel type, but instead be handled separately, leading to a separate legend entry.
-"""
-scale(id::Symbol) = ScaleID(id)
-
-Base.broadcastable(s::ScaleID) = Ref(s)
-
 struct Scales
     dict::Dictionary{Symbol, Dictionary{Symbol, Any}}
 end
@@ -215,7 +199,13 @@ end
     Scales(; kwargs...)
 
 Configure non-spatial visual channel scales: `color`, `marker`, `linestyle`, `size` (alias
-`markersize`), `linewidth`, or a custom named scale created with [`scale`](@ref).
+`markersize`) and `linewidth`.
+
+`Scales` applies to the layers it multiplies. When you add plots, those with equal settings for a
+role share its scale, and the others have one of their own, with its own legend or colorbar:
+
+    (a + b) * Scales(color = :viridis)                          # one color scale
+    a * Scales(color = :thermal) + b * Scales(color = :blues)   # two color scales
 
 ## Shorthand values
 
@@ -245,10 +235,13 @@ Axis settings (`x`, `y`, `y2`, `z`, ...) belong in [`Axes`](@ref), and facet gri
 function Scales(; kwargs...)
     dict = Dictionary{Symbol, Dictionary{Symbol, Any}}()
     for (kw, value) in pairs(kwargs)
-        if haskey(_DISALLOWED_SCALE_ROLES, kw) || occursin(r"^y[1-9]\d*$", String(kw))
-            owner = get(_DISALLOWED_SCALE_ROLES, kw, "Axes")
+        if haskey(_DISALLOWED_SCALE_ROLES, kw)
+            owner = _DISALLOWED_SCALE_ROLES[kw]
             throw(ArgumentError("Set `$kw` on $owner(...), not Scales(...)."))
         end
+        haskey(_USER_SCALE_ROLES, kw) || throw(ArgumentError(
+            "Scales does not recognize `$kw`; it takes $(join(sort(collect(keys(_USER_SCALE_ROLES))), ", ")). " *
+            "To give a layer a scale of its own, multiply it by its own Scales and add it to the others."))
         insert!(dict, kw, _normalize_scale_value(kw, value))
     end
     return Scales(dict)

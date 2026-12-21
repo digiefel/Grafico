@@ -6,7 +6,6 @@ _hasobs(::Makie.Observable) = true
 _hasobs(x::Tuple) = any(_hasobs, x)
 _hasobs(x::NamedTuple) = any(_hasobs, values(x))
 _hasobs(x::Pair) = _hasobs(first(x)) || _hasobs(last(x))
-_hasobs(x::YScaleLayers) = any(p -> _hasobs(last(p)), x.layers)
 _hasobs(x::InputLine) = _hasobs(x.layer)
 _hasobs(x::Graphic) = any(line -> _hasobs(line.layers), x.lines) || any(step -> haskey(step,:points) && _hasobs(step.points),x.axes)
 
@@ -26,7 +25,6 @@ function _sources!(out, x::Union{Tuple,NamedTuple})
     out
 end
 _sources!(out, x::Pair) = (_sources!(out, first(x)); _sources!(out, last(x)); out)
-_sources!(out, x::YScaleLayers) = (foreach(p -> _sources!(out,last(p)),x.layers); out)
 _sources!(out, x::InputLine) = _sources!(out, x.layer)
 function _sources!(out,x::Graphic)
     foreach(line -> _sources!(out, line.layers), x.lines)
@@ -99,8 +97,7 @@ inherit(a::Layer,b::ObservablePlot) = _lift_call(inherit,a,b)
 
 _snapshot(x) = x
 _snapshot(x::Makie.Observable) = _snapshot(x[])
-_snapshot(x::YScaleLayers) = YScaleLayers([role => _snapshot(layer) for (role,layer) in x.layers])
-_snapshot(x::InputLine) = InputLine(_snapshot(x.layer), x.result, x.yroles)
+_snapshot(x::InputLine) = InputLine(_snapshot(x.layer), x.result)
 _snapshot(x::Graphic) = Accessors.setproperties(map_layers(_snapshot, x), axes =
     NamedTuple[(; (key => (key === :points ? _unobserve(value) : value) for (key,value) in pairs(step))...) for step in x.axes])
 

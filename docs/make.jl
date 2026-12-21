@@ -76,7 +76,7 @@ const core_recipes = [
     (
         slug = "scales_layout",
         title = "Scales, Axes, Annotations & Layout",
-        desc = "Palettes, scale(:id), faceting, dashboards, callouts, insets, and theming.",
+        desc = "Palettes, separate legends, faceting, dashboards, callouts, insets, and theming.",
         thumb = :pick_6,
         dark = false,
     ),

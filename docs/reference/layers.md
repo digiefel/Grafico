@@ -29,7 +29,6 @@ presorted
 verbatim
 direct
 pregrouped
-scale
 ```
 
 ## Utilities & Built-in Recipes

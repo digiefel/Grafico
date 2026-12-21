@@ -6,7 +6,7 @@ import Makie.SpecApi as S
 const _AXIS_CHANNEL_KEYS = (:label, :limits, :scale, :reversed, :ticks, :tickformat, :categories, :unit, :position)
 
 """
-    Axes([f]; x=(;), y=(;), y2=(;), z=(;), title=..., aspect=..., kwargs...)
+    Axes([f]; x=(;), y=(;), z=(;), title=..., aspect=..., kwargs...)
     Axes(axis_type; kwargs...)
 
 Configure the coordinate system, axes, and viewport of a plot. Use `Axes(...)` as a line inside
@@ -15,7 +15,7 @@ merged in order.
 
 ## Per-axis settings
 
-The `x`, `y`, `y2` (and `y3`, ...), and `z` keywords each accept a `NamedTuple` with any of:
+The `x`, `y` and `z` keywords each accept a `NamedTuple` with any of:
 
 - `label`: Axis label string (or `rich` text).
 - `limits`: Viewport limits `(lo, hi)`. `limits` is always a non-destructive zoom and never drops
@@ -28,8 +28,9 @@ The `x`, `y`, `y2` (and `y3`, ...), and `z` keywords each accept a `NamedTuple` 
 - `unit`: Axis unit annotation.
 - `position`: Axis placement (e.g. `:bottom`, `:top`, `:left`, `:right`).
 
-Defining `y2` (or `y3`, ...) adds an independent right-hand secondary axis with its own scale and
-label.
+To draw plots over each other with a y axis each, give one of them its own `Axes` and add them, as in
+`a + b * Axes(y = (; label = "Rainfall (mm)"))`. Its axis stands on the right, unless `position` places it.
+Plots with equal settings share the axis, and the same holds for `x`.
 
 ## Axis type and forwarded Makie attributes
 
@@ -70,7 +71,7 @@ _axes_step(points; kwargs...) = _validated_axes((; points, _normalize_axes_kwarg
 _axes_step(axis::Type{<:Makie.Block}; kwargs...) = _validated_axes((; axis, _normalize_axes_kwargs(kwargs)...))
 _validated_axes(step) = (_validate_axes(step); step)
 
-_is_axis_dim_key(key::Symbol) = key in (:x, :y, :z) || is_y_scale(key)
+_is_axis_dim_key(key::Symbol) = key in (:x, :y, :z)
 
 function _allowed_axis_attrs(axis::Type{<:Makie.Block})
     axis in (Makie.Axis, Makie.Axis3, Makie.PolarAxis) ||
@@ -136,7 +137,7 @@ const PlotSpecObject = Union{AbstractAlgebraic, Result, Graphic}
 # The plot of one line that draws `plot`, such as `data(df) * mapping(:x, :y)`, as a plot without a
 # block does.
 Graphic(plot::Graphic) = plot
-Graphic(plot::Union{AbstractAlgebraic, Result}) = Graphic([PlotLine(InputLine(plot, nothing, ()), Symbol[], true)])
+Graphic(plot::Union{AbstractAlgebraic, Result}) = Graphic([PlotLine(InputLine(plot, nothing), Symbol[], true)])
 
 function _merge_scale_entry(scales_vec::Vector{Pair{Symbol,Any}}, role::Symbol, nt::NamedTuple)
     isempty(nt) && return scales_vec
@@ -151,6 +152,8 @@ function _merge_scale_entry(scales_vec::Vector{Pair{Symbol,Any}}, role::Symbol, 
 end
 
 function apply_modifier(plot::Graphic, s::Scales)
+    plot = on_terms(plot, s)
+    is_sum(plot) && return plot
     scales_vec = copy(plot.scales)
     texts = copy(plot.texts)
     for (k, d) in pairs(s.dict)
@@ -166,7 +169,13 @@ function apply_modifier(plot::Graphic, s::Scales)
     return Accessors.setproperties(plot; scales = scales_vec, texts)
 end
 
-apply_modifier(plot::Graphic, a::Axes) = Accessors.@set plot.axes = [plot.axes; a.step]
+# The panel of a sum takes the settings of the panel, such as `title`, and its terms those of the scales.
+function apply_modifier(plot::Graphic, a::Axes)
+    scales = scale_part(a.step)
+    isempty(scales) || (plot = on_terms(plot, Axes(scales)))
+    step = is_sum(plot) ? panel_part(a.step) : a.step
+    return isempty(step) ? plot : Accessors.@set plot.axes = [plot.axes; step]
+end
 apply_modifier(plot::Graphic, t::PlotTheme) = Accessors.@set plot.theme = _merge_theme(plot.theme, t)
 apply_modifier(plot::Graphic, ins::Inspector) = Accessors.@set plot.inspector = ins
 apply_modifier(plot::Graphic, ann::AnnotationSpec) = Accessors.@set plot.annotations = vcat(plot.annotations, Any[ann])
@@ -184,8 +193,8 @@ Base.:*(plot::Graphic, layer::Layer) = joined(plot, header -> header * layer)
 
 function joined(plot::Graphic, join::Function)::Graphic
     plot.header === nothing || return Accessors.@set plot.header = join(plot.header)
-    join_line(line::InputLine) = line.result === nothing && line.layer isa Union{Layer,Layers} ?
-        InputLine(join(line.layer), nothing, line.yroles) : line
+    join_line(line::InputLine) = line.result === nothing && line.layer isa Union{Layer,Layers,Graphic} ?
+        InputLine(join(line.layer), nothing) : line
     join_line(line::PlotLine) = line.layers isa InputLine ?
         PlotLine(join_line(line.layers), line.shared, line.drawn, line.name) : line
     return Accessors.setproperties(plot; lines = map(join_line, plot.lines),

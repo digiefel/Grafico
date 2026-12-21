@@ -112,24 +112,18 @@ end
 #
 # ## Dual Vertical Axes
 #
-# Map secondary series with `y2` and distinguish them with `color = ydims()`. Adding `y2` inside
-# `Axes(...)` gives the secondary series its own right-hand axis and scale.
+# `Axes` applies to the layers it multiplies, so a line with its own `Axes(y = ...)` has a y axis of
+# its own, on the right side of the panel.
 #
 #-
 oslo = filter(row -> row.city == "Oslo", weather)
 
-@plot data(oslo) * mapping(;
-    x = :month => "Month",
-    y = :temperature => "Temperature",
-    y2 = :rainfall => "Rainfall",
-    color = ydims(),
-) begin
-    visual(Lines; linewidth = 2.2)
-    Axes(
-        x = (; ticks = month_ticks),
-        y = (; label = "Temperature (°C)"),
-        y2 = (; label = "Rainfall (mm)"),
-    )
+@plot data(oslo) * mapping(:month => "Month", :temperature => "Temperature (°C)") begin
+    visual(Lines; color = :firebrick, linewidth = 2.2)
+    mapping(:month, :rainfall) *
+    visual(Lines; color = :steelblue, linewidth = 2.2) *
+    Axes(y = (; label = "Rainfall (mm)"))
+    Axes(x = (; ticks = month_ticks))
 end
 #-
 #

@@ -192,23 +192,17 @@ end
 feels
 #-
 #
-# Configuring `y2` in `Axes(...)` attaches it to an independent right-hand vertical axis with its
-# own scale and label:
+# `Axes` and `Scales` apply to the layers they multiply. When you add plots, those with equal settings
+# share an axis, and a plot with other settings has one of its own, on the right:
 #
 #-
-two_axes = @plot data(oslo) * mapping(;
-    x = :month => "Month",
-    y = :temperature => "Temperature",
-    y2 = :rainfall => "Rainfall",
-    color = ydims(),
-) begin
-    visual(Lines; linewidth = 2)
-    Axes(
-        x = (; ticks = month_ticks),
-        y = (; label = "Temperature (°C)"),
-        y2 = (; label = "Rainfall (mm)"),
-    )
-end
+month = Axes(x = (; ticks = month_ticks))
+air = data(oslo) * mapping(:month => "Month", :temperature => "Temperature (°C)") *
+    visual(Lines; color = :firebrick, linewidth = 2)
+rain = data(oslo) * mapping(:month => "Month", :rainfall) *
+    visual(Lines; color = :steelblue, linewidth = 2)
+
+two_axes = (air + rain * Axes(y = (; label = "Rainfall (mm)"))) * month
 
 two_axes
 #-
