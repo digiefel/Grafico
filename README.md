@@ -363,17 +363,7 @@ microscopy =
     T(210.0, 16.0) * scale_bar
 
 microscopy *
-    Axes(
-        aspect = DataAspect(),
-        xgridvisible = false,
-        ygridvisible = false,
-        xticksvisible = false,
-        yticksvisible = false,
-        xticklabelsvisible = false,
-        yticklabelsvisible = false,
-        xlabelvisible = false,
-        ylabelvisible = false,
-    )
+    Axes(aspect = DataAspect()) * theme_blank()
 ````
 ![](docs/readme/README-24.png)
 

@@ -17,7 +17,7 @@ public add_inset, set_inset, remove_inset, set_layout, move_mark
 export AbstractMark, CircleMark, RectMark, SectorMark, T, U, R, relative
 export XChannel, YChannel, ZChannel, DeltaXChannel, DeltaYChannel, ColorChannel, SizeChannel, LineStyleChannel, MarkerChannel
 export boundingbox, anchor, beside, above, atop
-export hideinnerdecorations!, deleteemptyaxes!
+export hideinnerdecorations!, deleteemptyaxes!, theme_blank
 export Motion, MotionPlan, to, along, sequence, together, stagger, retime, hold
 public plan, seek!, duration
 export Layer, Layers, ProcessedLayer, ProcessedLayers, zerolayer

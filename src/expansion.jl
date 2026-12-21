@@ -150,7 +150,7 @@ function _declare_scale_entry(key::Symbol, value)
     return key => NamedTuple(pairs(_normalize_scale_value(key, value)))
 end
 
-# The `Scales(...)`, `Axes(...)`, `Theme(...)`, `Layout(...)`, and `Inspector(...)` lines as the
+# The `Scales(...)`, `Axes(...)`, `Theme(...)` or `theme_blank()`, `Layout(...)`, and `Inspector(...)` lines as the
 # keyword arguments of `Graphic`. A scale entry label template (`Scales(color = (; labels = "..."))`)
 # becomes a `LegendText`, a function of a `LegendEntry`: a path reads the entry's value in the rows
 # of the header, and a name of the block reads that value for the entry's group in the result of its
@@ -162,7 +162,7 @@ function declare_settings(settings, header, header_value::Symbol, names::Vector{
     inspector_expr = nothing
     inset_exprs = Expr[]
     layout_expr = nothing
-    for line in filter(line -> line.args[1] === :Theme, settings)
+    for line in filter(is_theme_call, settings)
         next_theme = :($PlotTheme($line))
         theme_expr = theme_expr === nothing ? next_theme : :($_merge_theme($theme_expr, $next_theme))
     end

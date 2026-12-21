@@ -105,13 +105,7 @@ function _graphic_leaves!(leaves, m::PrimitiveMark, placement)
     # Its native axis is transparent and has no guides.
     layer = _lift_call(placement) do value
         S.GridLayout([(1, 1) => S.Axis(; plots = mark_plotspecs(value * m),
-            limits = (0, 1, 0, 1), backgroundcolor = :transparent,
-            xgridvisible = false, ygridvisible = false,
-            xticksvisible = false, yticksvisible = false,
-            xticklabelsvisible = false, yticklabelsvisible = false,
-            xlabelvisible = false, ylabelvisible = false,
-            leftspinevisible = false, rightspinevisible = false,
-            topspinevisible = false, bottomspinevisible = false)])
+            limits = (0, 1, 0, 1), backgroundcolor = :transparent, _BLANK_AXIS...)])
     end
     push!(leaves, (layer, MarkTransform(), false))
     leaves

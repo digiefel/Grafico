@@ -123,6 +123,26 @@ function _merge_theme_settings(a::NamedTuple, b::NamedTuple)
     return (; merged...)
 end
 
+# The settings that hide each part of an axis.
+const _BLANK_AXIS = (; (Symbol(part, :visible) => false for part in (:xgrid, :ygrid, :xticks, :yticks, :xticklabels,
+    :yticklabels, :xlabel, :ylabel, :leftspine, :rightspine, :topspine, :bottomspine))...)
+const _BLANK_AXIS3 = (; (Symbol(letter, part, :visible) => false for letter in (:x, :y, :z)
+    for part in (:grid, :ticks, :ticklabels, :label, :spines))..., xypanelvisible=false, xzpanelvisible=false, yzpanelvisible=false)
+const _BLANK_POLAR_AXIS = (; (Symbol(part, :visible) => false for part in (:rgrid, :thetagrid, :rticklabels, :thetaticklabels, :spine))...)
+
+"""
+    theme_blank()
+
+A Makie theme that hides the grid, ticks, tick labels, axis labels and spines, so that only the
+marks, title, legend and colorbar of a plot remain. It works for `Axis`, `Axis3` and `PolarAxis`.
+
+Multiply a plot by it as by any other theme. A theme that multiplies later can show a part again:
+
+    plot * theme_blank()
+    plot * theme_blank() * Theme(size = (600, 600), Axis = (; ylabelvisible = true))
+"""
+theme_blank() = Makie.Theme(Axis=_BLANK_AXIS, Axis3=_BLANK_AXIS3, PolarAxis=_BLANK_POLAR_AXIS)
+
 _merge_theme(::Nothing, b::PlotTheme) = b
 _merge_theme(a::PlotTheme, ::Nothing) = a
 _merge_theme(a::PlotTheme, b::PlotTheme) =

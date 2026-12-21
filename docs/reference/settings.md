@@ -41,6 +41,10 @@ Grafico uses Makie's standard `Theme(...)` directly for colors, fonts, grid line
 block defaults (`Axis`, `Axis3`, `PolarAxis`, `Legend`, `Colorbar`). Multiplying multiple `Theme`s
 merges them recursively.
 
+```@docs
+theme_blank
+```
+
 In addition to all standard Makie `Legend` and `Colorbar` attributes, Grafico recognizes the
 following guide-placement keys inside `Theme`:
 

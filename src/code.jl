@@ -160,6 +160,7 @@ Base.show(io::IO, u::_Unnamed) = _unnamed(io, u.what)
 Base.show(io::IO, text::LegendText) = _kept(io, text.code)
 Base.show(io::IO, formula::Formula) = _kept(io, formula.code)
 # A theme with a base, such as Makie's `theme_dark()`, prints as that base merged with its settings.
+# TODO: `theme_blank()` prints as the `Theme(...)` of all its settings; print it by name.
 function Base.show(io::IO, theme::PlotTheme)
     theme.base === nothing && return _call(io, "Theme", (), pairs(theme.settings))
     print(io, "merge("); _call(io, "Theme", (), pairs(theme.settings)); print(io, ", theme_", theme.base, "())")
