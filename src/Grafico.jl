@@ -9,7 +9,7 @@ using PrecompileTools: @compile_workload, @setup_workload
 export Smooth
 export @plot, @invisible, @manipulate, manipulate, figure, spec, ydims, apply, scaled, pixels, results
 export Graphic, Axes, Scales, Layout, Inspector, ComposedFigure
-export annotate, inset
+export annotate, Callout, LabelBox, inset
 public mark_handles
 public graphic, evaluate_code, graphic_input, sample_columns, has_data, set_line, set_visual, set_plottype, set_visible, add_line, remove_line, move_line
 public set_mapping, set_analysis, set_scale, set_axes, set_theme, set_inspector
@@ -60,6 +60,7 @@ include("sum.jl")
 include("marks.jl")
 include("graphics/placed.jl")
 include("graphics/markplot.jl")
+include("graphics/annotations.jl")
 include("manipulate.jl")
 include("reactive.jl")
 include("code.jl")

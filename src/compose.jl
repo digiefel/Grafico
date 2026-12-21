@@ -131,7 +131,7 @@ _merge_theme(a::PlotTheme, b::PlotTheme) =
 Base.:*(plot::Union{Graphic,AbstractAlgebraic,Result}, theme::Makie.Attributes) = Graphic(plot) * PlotTheme(theme)
 Base.:*(theme::Makie.Attributes, plot::Union{Graphic,AbstractAlgebraic,Result}) = PlotTheme(theme) * Graphic(plot)
 
-const PlotModifier = Union{Scales, Axes, PlotTheme, Inspector, AnnotationSpec, InsetSpec, Layout}
+const PlotModifier = Union{Scales, Axes, PlotTheme, Inspector, InsetSpec, Layout}
 const PlotSpecObject = Union{AbstractAlgebraic, Result, Graphic}
 
 # The plot of one line that draws `plot`, such as `data(df) * mapping(:x, :y)`, as a plot without a
@@ -178,7 +178,6 @@ function apply_modifier(plot::Graphic, a::Axes)
 end
 apply_modifier(plot::Graphic, t::PlotTheme) = Accessors.@set plot.theme = _merge_theme(plot.theme, t)
 apply_modifier(plot::Graphic, ins::Inspector) = Accessors.@set plot.inspector = ins
-apply_modifier(plot::Graphic, ann::AnnotationSpec) = Accessors.@set plot.annotations = vcat(plot.annotations, Any[ann])
 apply_modifier(plot::Graphic, ins::InsetSpec) = Accessors.@set plot.insets = vcat(plot.insets, InsetSpec[ins])
 apply_modifier(plot::Graphic, lay::Layout) =
     Accessors.@set plot.layout = plot.layout === nothing ? lay : Layout(merge(plot.layout.settings, lay.settings))

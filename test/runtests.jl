@@ -557,4 +557,34 @@ end
     @test length(axes_of(fig_wrap)) == 3
     @test any(b -> b isa Label && b.text[] == "Diameter (cm)", fig_wrap.content)
     @test any(b -> b isa Label && b.text[] == "Height (m)", fig_wrap.content)
+
+    ## Grid-cell Legend position = (2, 2) in empty wrap hole: centered, tellwidth/tellheight false, clears Protrusion(0) above.
+    p_hole = data(rows) *
+        mapping(:x => "Diameter (cm)", :y => "Height (m)"; color = binned(:site) => "Site", wrap = :species) *
+        visual(Scatter) *
+        Layout(cols = 2, singlexlabel = true, singleylabel = true) *
+        Theme(Legend = (; position = (2, 2)))
+    sp_hole = spec(p_hole)
+    leg_hole_pos, leg_hole = only([(pos, c) for (pos, c) in sp_hole.content if c isa Makie.BlockSpec && c.type === :Legend])
+    @test leg_hole_pos[1:2] == (2:2, 2:2)
+    @test leg_hole.kwargs[:halign] == :center && leg_hole.kwargs[:valign] == :center
+    @test leg_hole.kwargs[:tellwidth] === false && leg_hole.kwargs[:tellheight] === false
+    oak_ax = only([c for (pos, c) in sp_hole.content if c isa Makie.BlockSpec && c.type === :Axis && pos[1:2] == (1:1, 2:2)])
+    @test !haskey(oak_ax.kwargs, :alignmode)
+    @test length(axes_of(figure(p_hole))) == 3
+
+    ## Grid-cell Legend position = (1, 2) on a filled facet panel: overlays inside that panel.
+    p_panel_inside = data(rows) *
+        mapping(:x => "Diameter (cm)", :y => "Height (m)"; color = binned(:species) => "Species", col = :site) *
+        visual(Scatter) *
+        Theme(Legend = (; position = (1, 2)))
+    sp_pi = spec(p_panel_inside)
+    leg_pi_pos, leg_pi = only([(pos, c) for (pos, c) in sp_pi.content if c isa Makie.BlockSpec && c.type === :Legend])
+    @test leg_pi_pos[1:2] == (1:1, 2:2)
+    @test leg_pi.kwargs[:halign] == 0.95 && leg_pi.kwargs[:valign] == 0.95
+    @test leg_pi.kwargs[:backgroundcolor] == (:white, 0.92)
+    @test length(axes_of(figure(p_panel_inside))) == 2
+
+    ## `scale` is no longer exported.
+    @test !isdefined(Grafico, :scale)
 end

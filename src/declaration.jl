@@ -15,8 +15,8 @@ struct Formula
 end
 (formula::Formula)(items) = map(formula.f, (path(items) for path in formula.paths)...)
 
-# The result of a named line of a `@plot` block, such as `f` after `f = apply(...)`, which a setting
-# such as `annotate(:fit_label, f)` takes before the plot is drawn.
+# The result of a named line of a `@plot` block, such as `f` after `f = apply(...)`, which an
+# annotation such as `annotate(LabelBox, f)` takes before the plot is drawn.
 struct Named
     name::Symbol
 end
@@ -29,12 +29,14 @@ struct InputLine
     result::Union{Nothing,Symbol}
 end
 
-# A shape (or visual expression) inside `@plot` that reads fields of a named `apply` result,
-# evaluated once per row of that result at draw time.
+# A result-reading overlay or shape expression inside `@plot`, evaluated against a named `apply`
+# result at draw time: either once per row (`per_row = true`) or on the whole (per-facet) `Result`.
 struct ResultShape
     fn::Function
     code::Any
+    per_row::Bool
 end
+ResultShape(fn::Function, code) = ResultShape(fn, code, true)
 
 # A legend text that reads values of the input or of named results: `text(entry, rows, results)` is
 # the text of `entry`. `rows` are the `LegendRows` of `header`, the header's mapping with the paths
@@ -102,7 +104,7 @@ end
 
 Representation of a Grafico plot, storing its optional shared header, ordered layers, named
 intermediate computations (e.g. `f = apply(...)`), and plot-wide modifiers ([`Axes`](@ref),
-[`Scales`](@ref), [`Layout`](@ref), [`Inspector`](@ref), annotations, insets, and Makie `Theme`).
+[`Scales`](@ref), [`Layout`](@ref), [`Inspector`](@ref), insets, and Makie `Theme`).
 
 A `Graphic` created with data renders directly as a `Makie.Figure`; call [`figure`](@ref) to obtain
 the figure explicitly, or `repr(plot)` to print equivalent [`@plot`](@ref) code. When created
@@ -138,8 +140,6 @@ struct Graphic
     axes::Vector{NamedTuple}
     ## Optional hover inspector configuration set by `Inspector(...)`.
     inspector::Union{Nothing,Inspector}
-    ## Declarative annotation specs or live Observables attached to the primary axis.
-    annotations::Vector{Any}
     ## Zoom inset axis specifications.
     insets::Vector{InsetSpec}
     ## Grid sizes, gaps, linking, and facet layout set by `Layout(...)`.
@@ -147,9 +147,9 @@ struct Graphic
 end
 
 Graphic(lines::Vector{PlotLine}; header=nothing, steps=Pair{Symbol,InputLine}[], scales=Pair{Symbol,Any}[], texts=Pair{Symbol,Any}[],
-        theme=nothing, axes=NamedTuple[], inspector=nothing, annotations=Any[], insets=InsetSpec[],
+        theme=nothing, axes=NamedTuple[], inspector=nothing, insets=InsetSpec[],
         layout=nothing) =
-    Graphic(header, lines, steps, scales, texts, theme, axes, inspector, annotations, insets, layout)
+    Graphic(header, lines, steps, scales, texts, theme, axes, inspector, insets, layout)
 
 # The plot with `f` applied to the layers of each line.
 map_layers(f, plot::Graphic) =
@@ -257,7 +257,7 @@ macro plot(header, block)
     lines = filter(line -> !(line isa LineNumberNode), block.args)
     invisible = [Meta.isexpr(line, :macrocall) && line.args[1] === Symbol("@invisible") for line in lines]
     lines = [hidden ? last(line.args) : line for (line, hidden) in zip(lines, invisible)]
-    setting_names = (:Scales, :Axes, :Theme, :Layout, :Inspector, :annotate, :inset)
+    setting_names = (:Scales, :Axes, :Theme, :Layout, :Inspector, :inset)
     is_setting(line) = Meta.isexpr(line, :call) && line.args[1] in setting_names
     statements = filter(line -> Meta.isexpr(line, :(=)), lines)
     names = Symbol[first(statement.args) for statement in statements]
@@ -271,7 +271,7 @@ macro plot(header, block)
     ## A block of settings alone draws the header. An empty block draws nothing, as a new plot of the
     ## plot editor has no lines until the user adds one.
     isempty(drawn) && !isempty(lines) && !nothing_line && push!(drawn, :($PlotLine($InputLine($Layer(), nothing), Symbol[], true)))
-    ## A setting reads the result of a named line by its name, such as `annotate(:fit_label, f)`.
+    ## A setting may reference a named line result.
     plot = quote
         $(uses(block, :apply) ? :(apply = $apply) : nothing)
         $header_value = $(map_mapped(path_value, header))

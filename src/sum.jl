@@ -53,10 +53,9 @@ function Base.:+(a::Graphic, b::Graphic)
     panel(plot) = reduce(merge, steps_of(panel_part, plot.axes); init=(;))
     axes = agree("Axes", panel(a), panel(b))
     insets(plot) = is_sum(plot) ? plot.insets : InsetSpec[]
-    annotations(plot) = is_sum(plot) ? plot.annotations : Any[]
     return Graphic([terms(a); terms(b)]; axes=isempty(axes) ? NamedTuple[] : [axes],
         theme=agree("Theme", a.theme, b.theme), inspector=agree("Inspector", a.inspector, b.inspector),
-        layout=agree("Layout", a.layout, b.layout), insets=[insets(a); insets(b)], annotations=[annotations(a); annotations(b)])
+        layout=agree("Layout", a.layout, b.layout), insets=[insets(a); insets(b)])
 end
 Base.:+(a::Graphic, b::Union{AbstractAlgebraic,Result}) = a + Graphic(b)
 Base.:+(a::Union{AbstractAlgebraic,Result}, b::Graphic) = Graphic(a) + b
@@ -84,7 +83,7 @@ end
 # A shape added to a sum has no scale of its own: it takes those of the first term.
 function parts(plot::Graphic)::Vector{Graphic}
     any(line -> term(line) !== nothing, plot.lines) || return [plot]
-    bare = Accessors.setproperties(plot; insets=InsetSpec[], annotations=Any[])
+    bare = Accessors.setproperties(plot; insets=InsetSpec[])
     owner = is_sum(plot) ? first(parts(term(plot.lines[findfirst(line -> term(line) !== nothing, plot.lines)]))) : bare
     return reduce(vcat, [term(line) === nothing ? [Accessors.@set owner.lines = [line]] : line.drawn ? parts(term(line)) : Graphic[]
         for line in plot.lines])
@@ -94,9 +93,9 @@ end
 own_lines(line::PlotLine)::Vector{PlotLine} = term(line) === nothing ? [line] : own_lines(term(line))
 own_lines(plot::Graphic)::Vector{PlotLine} = reduce(vcat, map(own_lines, plot.lines); init=PlotLine[])
 
-# What the terms of a sum give the panel in `field`, which holds the insets or the annotations.
-gathered(plot::Graphic, field::Symbol) = reduce(vcat, [gathered(term(line), field) for line in plot.lines if term(line) !== nothing];
-    init=getfield(plot, field))
+# The insets that a plot gives the panel: its own, and those of its terms.
+gathered(plot::Graphic)::Vector{InsetSpec} =
+    reduce(vcat, [gathered(term(line)) for line in plot.lines if term(line) !== nothing]; init=plot.insets)
 
 # The settings of the x or the y axis that the `Axes` of `plot` give, as `:y => (; label = "Rain")`
 # and `:yticks => 1:3`. Plots with equal settings share the axis.
