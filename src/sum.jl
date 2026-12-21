@@ -108,6 +108,14 @@ function axis_settings(given::NamedTuple, theme::Union{Nothing,PlotTheme})
 end
 axis_settings(plot::Graphic) = axis_settings(panel_settings(plot), plot.theme)
 
+# The function that gives the settings of a role by its name: those of an axis, from `axes`, or those of
+# `Scales`, such as `(; scale = log10)` for `:color`.
+function role_settings(plot::Graphic, axes)
+    target(role) = get(_USER_SCALE_ROLES, role, role)
+    return role -> is_axis_name(role) ? axes(role) :
+        foldl(merge, [(; pairs(_normalize_scale_value(name, value))...) for (name, value) in plot.scales if target(name) === target(role)]; init=(;))
+end
+
 # The settings of a block, `plot`, for its line `own`. A line that describes a scale of its own, such as
 # `color`, takes nothing from the block for that scale.
 function under(plot::Graphic, own::Graphic)::Graphic

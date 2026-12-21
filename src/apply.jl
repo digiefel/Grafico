@@ -52,13 +52,15 @@ end
 """
     scaled(channel::Symbol)
 
-Access a mapped channel's value in *scale space* rather than raw data space—for example, `log10(y)`
-on a logarithmic axis, or a position inside a colormap.
+Access the value of a role of [`mapping`](@ref) after the function of its scale, such as `log10(y)` on a
+logarithmic axis. The name is that of the role: `:x`, `:y2` or `:color`, whichever column it shows.
 
-- Inside [`apply`](@ref), `apply(scaled(:y) => mean)` averages values in transformed axis space and
-  maps the result back to data space (computing the geometric mean on a `log10` axis).
-- In [`mapping`](@ref), `color = scaled(:y)` with `visual(Hist)` colors each generated bar by its
-  computed height.
+- Inside [`apply`](@ref), `apply(scaled(:y) => mean)` averages the values of `y` after the function of the
+  axis, and converts the result back: on a `log10` axis, this is the geometric mean. `scaled(:color)` does the
+  same with the `scale` of `Scales(color = ...)`. Without `scaled`, `apply(:height => mean)` averages the
+  column `height`.
+- In [`mapping`](@ref), `color = scaled(:y)` with `visual(Hist)` colors each bar by its height, and
+  `scaled(:x)` by its bin.
 - In [`Axes`](@ref), `link = (scaled(:x), scaled(:x2))` puts the two values of a row at the same place,
   such as a wavelength on `x` and its energy on `x2`.
 - For shape and mark coordinates, see `scaled(v::Real)`.
@@ -85,8 +87,8 @@ end
 """
     pixels(channel)
 
-Access a mapped channel's rendered screen value—for example, `RGBAf` for `:color` or pixel size
-for `:markersize`. For instance, `strokecolor = pixels(:color => darker)` derives each marker's
+Access the value of a role of [`mapping`](@ref) as it is drawn, such as the `RGBAf` of `:color` or the size in
+pixels of `:markersize`. For instance, `strokecolor = pixels(:color => darker)` derives each marker's
 stroke color from its resolved fill color.
 
 For screen-space lengths in shapes and marks, see `pixels(n::Real)`.
@@ -267,16 +269,35 @@ function parts(computation)
     return (source, rest, nothing)
 end
 
-# The value of a channel in the rows of a group, for `scaled`: the value its role maps, after
-# the function of its axis.
+# The value of a role in the rows of a group, for `scaled`: the value it maps, after the function of
+# its scale, and the way back.
 function channel_value(channel::Symbol, columns, rows, positional::Vector, named::Vector, axes)
     index = findfirst(==(channel), (:x, :y, :z))
     value = index !== nothing ? (index <= length(positional) ? positional[index] : nothing) :
         get(Dict(named), channel, nothing)
-    value === nothing && error("scaled(:$channel) reads the channel $channel, which the layer does not map")
-    raw = category.(Ref(value), columns[column(value)][rows])
-    scale = index === nothing ? identity : get(get(axes, channel, (;)), :scale, identity)
-    return scale_value.(Ref(scale), raw), unscaled(scale), column(value)
+    value === nothing && not_mapped(channel)
+    source = column(value)
+    raw = row_values(value, (; (name => columns[name][rows] for name in (source isa Symbol ? (source,) : source))...))
+    settings = get(axes, channel, (;))
+    scale = _unobserve(get(settings, :scale, identity))
+    return scale_value.(Ref(scale), raw), get(() -> unscaled(scale), settings, :inverse), source isa Symbol ? source : nothing
+end
+not_mapped(channel) = error("scaled(:$channel) reads the role $channel, which the `mapping` of the layer does not give")
+
+# The roles that the computations of `step` read with `scaled`.
+scaled_roles(step::Apply)::Vector{Symbol} = [first(parts(c)).channel for c in step.computations if first(parts(c)) isa Scaled]
+
+# The `step` for a layer on the axes `names`, such as `(:x, :y2)`, whose values are under `x` and `y`: there,
+# `scaled(:y2)` is `scaled(:y)`.
+function on_axes(names::Tuple{Symbol,Symbol}, step::Apply)::Apply
+    names == (:x, :y) && return step
+    return Apply(map(step.computations) do computation
+        source = first(parts(computation))
+        source isa Scaled && is_axis_name(source.channel) && source.channel !== :z || return computation
+        index = findfirst(==(source.channel), names)
+        index === nothing && (source.channel in (:x, :y) ? not_mapped(source.channel) : return computation)
+        return scaled((:x, :y)[index]) => last(computation)
+    end, step.rows)
 end
 
 # The arguments of `f` for the rows `rows` of `columns`, the function that places a value back in

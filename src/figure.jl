@@ -1119,7 +1119,7 @@ function inherit(header::Layer, line::Layer)
     own = isempty(line.positional)
     dropped_pos = Set(k for (k, v) in pairs(line.named) if v === nothing && k in (:x, :y, :z))
     positional, base_named = own ? _promote_dropped_positions(header.positional, header.named, dropped_pos) : (line.positional, header.named)
-    given = Dict(letter => length(line.positional) >= place || _gives(line.named, letter) for (place, letter) in enumerate((:x, :y)))
+    given = Dict(letter => length(line.positional) >= place || _gives(filter(!isnothing, line.named), letter) for (place, letter) in enumerate((:x, :y)))
     ## A place that a numbered argument of the line replaces stays empty.
     if own && any(!isnothing, map(numbered, collect(keys(line.named))))
         positional = Any[get(given, place == 1 ? :x : place == 2 ? :y : :z, false) ? nothing : value for (place, value) in enumerate(positional)]
@@ -1163,15 +1163,32 @@ evaluate_analysis(analysis, columns, _) = analysis(columns)
 # it. `items` are the items whose ids the rows' table holds. The result takes the rows inside the
 # limits of the x and y scales, and their settings, which `axes` gives by the name of the axis, such as
 # the function `log10` of a logarithmic axis. A layer with several values of y on one axis draws them
-# as one y, and a layer with several axes is resolved for each of them. Other layers stay as they are.
+# as one y. An `apply` computes once for all axes of a layer, unless one of them has several values of y.
+# Other layers stay as they are.
 resolve(::Union{Nothing,Bool}, _, _, _=nothing) = nothing
 function resolve(layer::Layer, items, axes, points=nothing)
     layer, items, points = formulas_first(layer, items, axes, points)
-    layer = lined_up(layer, axes)
-    resolved = [_resolve(names, part, items, axes, points) for (names, part) in told_apart(per_axis(layer))]
+    shown = lined_up(layer, axes)
+    analyses = filter(step -> step isa Apply, steps(layer.transformation))
+    parts = told_apart(per_axis(isempty(analyses) ? shown : layer))
+    if length(parts) > 1 && !isempty(analyses)
+        if any(is_list, y_value(part) for (_, part) in parts)
+            ## `scaled(:y2)` computes on that axis only.
+            read = filter(is_axis_name, scaled_roles(first(analyses)))
+            all(name -> any(part -> name in first(part), parts), read) || not_mapped(first(read))
+            filter!(part -> issubset(read, first(part)), parts)
+        else
+            names, part = first(parts)
+            others = [role => value for (role, value) in pairs(layer.named) if numbered(role) !== nothing && !(first(numbered(role)) in names)]
+            return _resolve(names, part, items, axes, points, others)
+        end
+    end
+    resolved = [_resolve(names, part, items, axes, points) for (names, part) in parts]
     return length(resolved) == 1 ? only(resolved) : foldl(+, resolved)
 end
-function _resolve(names, layer::Layer, items, axes, points)
+# The part of a layer on the axes `names`, after its first `apply`. The result also has `others`, what the layer
+# maps to its other axes, such as `:y2 => :rain`.
+function _resolve(names, layer::Layer, items, axes, points, others=Pair{Symbol,Any}[])
     named = Pair{Symbol,Any}[role => value for (role, value) in pairs(layer.named)]
     found = steps(layer.transformation)
     computes(step) = step isa Apply
@@ -1187,8 +1204,11 @@ function _resolve(names, layer::Layer, items, axes, points)
     computes(first(found)) ||
         error("An apply takes the rows of its line before any visual, as in `apply(:x => mean) * visual(VLines)`")
     layer.data isa Columns || error("An apply needs rows: data and a mapping, such as data(rows) * mapping(:x, :y)")
-    named = Pair{Symbol,Any}[role => value for (role, value) in pairs(layer.named)]
-    analysis = Analysis(first(found), layer.positional, named, (x=axes(names[1]), y=axes(names[2]), z=axes(:z)), points, layer.data.form)
+    named = Pair{Symbol,Any}[[role => value for (role, value) in pairs(layer.named)]; others]
+    step = on_axes(names, first(found))
+    settings = (; x=computing_settings(names[1], axes), y=computing_settings(names[2], axes), z=axes(:z),
+        (role => computing_settings(role, axes) for role in scaled_roles(step) if !(role in (:x, :y, :z)))...)
+    analysis = Analysis(step, layer.positional, named, settings, points, layer.data.form)
     result = points === nothing ? analysis(layer.data.columns) :
         evaluate_analysis(analysis, layer.data.columns, items)
     result = on_axes(names, result)
@@ -1197,7 +1217,7 @@ function _resolve(names, layer::Layer, items, axes, points)
     ## A later apply, as in `apply(:answer => length => :count) * apply(:count => share)`, computes on
     ## the result of the earlier one.
     rest = result * Layer(; transformation=foldl(⨟, after))
-    return computes(first(after)) ? resolve(rest, items, axes) : rest
+    return computes(first(after)) ? resolve(rest, items, axes) : lined_up(rest, axes)
 end
 
 on_axes(names, layers::Layers) = Layers([on_axes(names, layer) for layer in layers.layers])

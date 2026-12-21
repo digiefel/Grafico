@@ -433,21 +433,25 @@ function resolve(line::InputLine, input, results::Dict{Symbol,Any}, axes; header
         header isa Layer && line.layer isa Layer && isempty(line.layer.positional) && reads_input(line.layer) &&
             return resolve(joined(header, line.layer, result, input), nothing, axes)
         tabulated = line.layer isa Union{Layer,Layers} ? tabulate(line.layer, result) : nothing
-        tabulated === nothing || return over_result(result, tabulated[1], tabulated[2])
+        tabulated === nothing || return lined_up(over_result(result, tabulated[1], tabulated[2]), axes)
         return resolve(inherit(Layer(), line.layer === nothing ? result : result * line.layer), nothing, axes)
     end
-    function of_items(layer::Layer)
-        layer.data === nothing || is_item_source(layer.data) || return resolve(map_paths(column_name, layer), nothing, axes)
-        items = layer.data === nothing ? input : layer.data
-        tabulated = tabulate(layer, items)
-        tabulated === nothing && return resolve(layer, nothing, axes)
-        table, rewritten, columns = tabulated
-        ## The workspace computes the analyses of the input's items again when they change.
-        return resolve(data(table) * rewritten, items, axes, layer.data === nothing ? Points(columns) : nothing)
-    end
+    of_items(layer::Layer) = ((table, items, points) = with_rows(layer, input); resolve(table, items, axes, points))
     line.layer isa Layers && return foldl(+, map(of_items, line.layer.layers))
     line.layer isa Layer && return of_items(line.layer)
     return resolve(line.layer, nothing, axes)
+end
+
+# The layer over a table: its own, or that of the values its paths read from the items of `input` or of
+# `data(items)`. Also gives these items and, for those of `input`, the code of the points, with which the
+# workspace computes the analyses again when the items change.
+function with_rows(layer::Layer, input)
+    layer.data === nothing || is_item_source(layer.data) || return map_paths(column_name, layer), nothing, nothing
+    items = layer.data === nothing ? input : layer.data
+    tabulated = tabulate(layer, items)
+    tabulated === nothing && return layer, nothing, nothing
+    table, rewritten, columns = tabulated
+    return data(table) * rewritten, items, layer.data === nothing ? Points(columns) : nothing
 end
 
 # A line that sets no positions and reads columns of a result, such as `mapping(color = f.b)`, over
@@ -506,7 +510,12 @@ The plot drawn over `input`: its named lines run in order, then its lines read t
 results. A plot with data of its own, such as `data(df)`, has nothing to read and stays as it is.
 """
 function resolve(plot::Graphic, input, results=Dict{Symbol,Any}(); axes=nothing)
-    axes === nothing && (plot = with_places(plot); axes = axis_settings(plot))
+    if axes === nothing
+        plot = with_places(plot)
+        axes = axis_settings(plot)
+        learn_places(plot, get(panel_settings(plot), :places, SamePlaces[]), input, axes)
+    end
+    axes = role_settings(plot, axes)
     results = copy(results)
     for (name, line) in plot.steps
         results[name] = resolve(inherited(plot, line), input, results, axes)
@@ -521,6 +530,7 @@ function resolve(plot::Graphic, input, results=Dict{Symbol,Any}(); axes=nothing)
         PlotLine(resolve(inherited(plot, line.layers), input, results, axes; header=plot.header), shared_roles(plot, line.layers), line.drawn,
             line.layers.result) : line
         for line in plot.lines]
+    check_shapes([inherited(plot, line.layers).layer for line in plot.lines if line.layers isa InputLine && term(line) === nothing], axes)
     return Accessors.setproperties(plot; lines, steps=Pair{Symbol,InputLine}[], texts)
 end
 
@@ -532,7 +542,8 @@ plot that reads paths of its items takes them as `results(plot, items)`.
 """
 function results(plot::Graphic, input=nothing)
     plot = with_places(plot)
-    axes = axis_settings(plot)
+    axes = role_settings(plot, axis_settings(plot))
+    learn_places(plot, get(panel_settings(plot), :places, SamePlaces[]), input, axes)
     found = Dict{Symbol,Any}()
     for (name, line) in plot.steps
         found[name] = resolve(inherited(plot, line), input, found, axes)

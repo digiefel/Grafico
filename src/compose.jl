@@ -74,6 +74,12 @@ x2 = (; position = :top, scale = Makie.ReversibleScale(E -> 1240 / E, λ -> 1240
 
 If `x` has a scale too, the two scales give the same number for the two values of a row.
 
+A line can also have values on `x2` alone, such as `data(lamps) * mapping(x2 = :energy, y = :height)` for
+lamps measured in eV. Its points and lines are then drawn at the places of these energies. A value without a
+place, such as 0 eV, is an error, and so is a plot type that computes in the numbers of its axis, such as
+`Hist`. An [`apply`](@ref) computes in eV before its result is placed, and `scaled(:x2)` in it computes on the
+places instead.
+
 Zooming or panning in a panel moves all its axes together. `zoomlock = true` keeps an axis still while
 scrolling, `rectzoom = false` while selecting a rectangle, and `panlock = true` while panning.
 

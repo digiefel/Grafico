@@ -270,6 +270,16 @@ end
         @test in_place(axis_with(curve(:eV; table = columns, x2 = (; scale)), "eV"))
     end
 
+    ## Values on x2 alone are at the places of their energies, and a computation on them is in eV.
+    lamps(eV) = data((; eV, height = fill(1.0, length(eV)))) * mapping(; x2 = :eV, y = :height)
+    linked = data(spectrum) * mapping(:nm, :intensity; x2 = eV) * visual(Lines) * Axes(link = (scaled(:x), scaled(:x2)))
+    drawn(added) = first.(only(plots_of(figure(added + linked), Scatter))[1][])
+    average(v) = sum(v) / length(v)
+    @test drawn(lamps([2.0, 2.5]) * visual(Scatter)) ≈ [620, 496]
+    @test drawn(lamps([2.0, 3.0]) * apply([:eV, :height] => ((e, h) -> (; eV = average(e), height = average(h)))) * visual(Scatter)) ≈ [496]
+    @test_throws ArgumentError figure(linked + lamps([0.0, 2.0]) * visual(Scatter))
+    @test_throws ArgumentError figure(linked + lamps([2.0, 2.5]) * visual(Hist))
+
     ## Values that cannot be lined up are an error, instead of an axis with wrong numbers.
     @test_throws ArgumentError curve(:nm => (λ -> abs(λ - 550)))
     @test_throws ArgumentError curve(:intensity)

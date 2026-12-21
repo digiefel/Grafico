@@ -10,7 +10,8 @@
 # The axis with the lowest number, here `x`, is the *main* one: it draws the layers and has the limits and
 # the scale. Each other axis is a copy of it with other ticks: Makie gives it the same limits and scale, and
 # `PlacedTicks` chooses round values of `x2`, such as 2.5, and places each one on `x`, at 496. So `x2`
-# follows `x` in a zoom, in facets and in links between panels, and its layers need no drawing.
+# follows `x` in a zoom, in facets and in links between panels. If a layer has values on `x2` alone, such as
+# 2.4 eV, `x` draws them at their places, at 517 nm.
 
 # An axis that follows the main one: the value it shows as a function of that on the main axis, such as
 # `λ -> 1240 / λ`, and the other way round.
@@ -61,21 +62,33 @@ linked_names(link) = Vector{Symbol}[Symbol[name isa Scaled ? name.channel : name
 
 ## The values of a layer
 
-# What `mapping` gives the axis `name`, such as `:wavelength => f => "1240 / wavelength"`, or `nothing`.
-function axis_value(layer::Layer, name::Symbol)
-    place = axis_letter(name) === :x ? 1 : 2
-    axis_number(name) == 1 && length(layer.positional) >= place && return layer.positional[place]
-    return get(layer.named, name, nothing)
-end
+# The place of the arguments that hold positions, in `mapping(:x, :y)` and `mapping(:x, :lower, :upper)`.
+const _PLACES = (x=1, y=2, lower=2, upper=3)
+by_place(layer::Layer, key::Symbol)::Bool = haskey(_PLACES, key) && length(layer.positional) >= _PLACES[key]
 
-function without_axis(layer::Layer, name::Symbol)::Layer
-    place = axis_letter(name) === :x ? 1 : 2
-    if axis_number(name) == 1 && length(layer.positional) >= place
-        positional = Any[i == place ? nothing : value for (i, value) in enumerate(layer.positional)]
+# What `mapping` gives the argument `key`, such as `:wavelength => f => "1240 / wavelength"` for `:x2`, or `nothing`.
+axis_value(layer::Layer, key::Symbol) = by_place(layer, key) ? layer.positional[_PLACES[key]] : get(layer.named, key, nothing)
+
+# The layer with another value for the argument `key`, or without it for `nothing`.
+function with_axis_value(layer::Layer, key::Symbol, value)::Layer
+    if by_place(layer, key)
+        positional = Any[i == _PLACES[key] ? value : given for (i, given) in enumerate(layer.positional)]
         return Layer(layer.transformation, layer.data, positional, layer.named, true)
     end
-    return Accessors.@set layer.named = filterkeys(!=(name), layer.named)
+    value === nothing && return Accessors.@set layer.named = filterkeys(!=(key), layer.named)
+    return Accessors.@set layer.named = set!(copy(layer.named), key, value)
 end
+
+# The axes with a number, such as `y2`, on which `layer` has values.
+numbered_axes(layer::Layer)::Vector{Symbol} = unique(Symbol[first(numbered(key)) for key in keys(layer.named)
+    if key isa Symbol && numbered(key) !== nothing && layer.named[key] !== nothing])
+
+# The name of an argument on the axis `name`: `:lower` on `y2` is `:lower2`.
+on_axis(argument::Symbol, name::Symbol)::Symbol = axis_number(name) == 1 ? argument : Symbol(argument, axis_number(name))
+
+# The arguments of `layer` on the axis `name`, as `:lower2 => :lower` for `y2`.
+arguments_on(layer::Layer, name::Symbol)::Vector{Pair{Symbol,Symbol}} = [key => last(numbered(key)) for key in keys(layer.named)
+    if key isa Symbol && numbered(key) !== nothing && first(numbered(key)) === name && layer.named[key] !== nothing]
 
 # The function of a value such as `:wavelength => f => "title"`, or `identity`.
 function value_function(value)
@@ -93,27 +106,32 @@ function numbers_of(layer::Layer, name::Symbol, value)::Vector{Float64}
 end
 
 # The layer with the main axis only, for each group of axes that share their places, after adding its
-# values to the group. `axes` gives the settings of an axis by its name.
+# values to the group. Values that the layer gives on another axis alone, such as energies on `x2`, move to
+# their places on the main one. `axes` gives the settings of an axis by its name.
 function lined_up(layer::Layer, axes)::Layer
-    named = [name for name in [:x; :y; filter(key -> key isa Symbol && is_axis_name(key), collect(keys(layer.named)))] if axis_value(layer, name) !== nothing]
-    for places in unique(objectid, SamePlaces[axes(name).places for name in named if name !== :z && haskey(axes(name), :places)])
+    for places in unique(objectid, SamePlaces[axes(name).places for name in numbered_axes(layer) if haskey(axes(name), :places)])
         main = main_name(places)
-        others = filter(name -> name !== main && name in named, places.names)
-        main in named || throw(ArgumentError(
-            "`$(first(others))` shares its places with `$main`, so each `mapping` that names it has to name `$main` too."))
-        for name in others
-            follow!(places, name, layer)
-            layer = without_axis(layer, name)
+        for name in places.names[2:end], (key, argument) in arguments_on(layer, name)
+            on_main = on_axis(argument, main)
+            own, shown = axis_value(layer, key), axis_value(layer, on_main)
+            layer = with_axis_value(layer, key, nothing)
+            shown === nothing || (follow!(places, name, layer, shown, own); continue)
+            layer = with_axis_value(layer, on_main, on_main_axis(places, name, layer, own))
         end
     end
     return layer
 end
+lined_up(layers::Layers, axes) = Layers(map(layer -> lined_up(layer, axes), layers.layers))
+lined_up(other, _) = other
 
-# Add to `places` how the axis `name` follows the main one in the rows of `layer`.
-function follow!(places::SamePlaces, name::Symbol, layer::Layer)
+# The columns of a value of `mapping`, which can be a list.
+columns_of(value) = is_list(value) && !(eltype(value) <: Union{Real,Missing}) ? collect(Any, value) : Any[value]
+
+# Add to `places` how the axis `name` follows the main one, given what `layer` maps to both, `shown` on the main
+# axis and `own` on the other.
+function follow!(places::SamePlaces, name::Symbol, layer::Layer, shown, own)
     main = main_name(places)
-    values(axis) = (value = axis_value(layer, axis); is_list(value) && !(eltype(value) <: Union{Real,Missing}) ? collect(Any, value) : Any[value])
-    shown, own = values(main), values(name)
+    shown, own = columns_of(shown), columns_of(own)
     for (i, value) in enumerate(own)
         ## The value on the main axis with the same column, or else the one at the same place in its list.
         same = findfirst(other -> isequal(column(other), column(value)), shown)
@@ -134,6 +152,87 @@ function follow!(places::SamePlaces, name::Symbol, layer::Layer)
         found.functions !== nothing && found.functions === functions || check_rows(places, name, found, (main_rows, numbers_of(layer, name, value)))
     end
     return nothing
+end
+
+# The plot types that draw each row at its point, so that the point can move to another axis. The others
+# compute in the numbers of their axis, such as the bins of `Hist`, or draw from 0, as `BarPlot` does.
+const _DRAWS_POINTS = Union{Scatter, Lines, ScatterLines, Stairs, LineSegments, Makie.Text, HLines, VLines, Band, Rangebars}
+
+# The `value` that `layer` maps to the axis `name`, such as energies on `x2`, as a value of the main axis:
+# the wavelength of each energy.
+function on_main_axis(places::SamePlaces, name::Symbol, layer::Layer, value)
+    main = main_name(places)
+    is_list(value) && !(eltype(value) <: Union{Real,Missing}) && return Any[on_main_axis(places, name, layer, one) for one in value]
+    plottype = drawn_plottype(layer)
+    plottype === nothing || plottype <: _DRAWS_POINTS || throw(ArgumentError(
+        "`$plottype` computes in the numbers of its axis, so it cannot draw values of `$name` alone on `$main`. Map `$main` too."))
+    numbers = numbers_of(layer, name, value)
+    if !haskey(places.followers, name)
+        haskey(places.scales, name) || throw(ArgumentError(
+            "No `mapping` tells how `$name` follows `$main`. Give both in one `mapping`, such as `x = :wavelength, x2 = 1240 ./ :wavelength`, or give `$name` a `scale`."))
+        place = unscaled(get(places.scales, main, identity)) ∘ places.scales[name]
+        main_rows = value_at.(Ref(place), numbers)
+        places.range = extrema(filter(isfinite, main_rows); init=places.range)
+        places.followers[name] = follower(places, name, title(value), (main_rows, numbers))
+    end
+    found = places.followers[name]
+    ## Between the data and each value, the places only rise or only fall. So 0 eV and -1 eV have none.
+    ends = value_at.(Ref(found.value), finite_range(places.range))
+    for v in unique(extrema(filter(isfinite, numbers); init=(Inf, -Inf)))
+        isfinite(v) || continue
+        ## Not `==`, since close to the start the steps of `reach` are too small to tell the places apart.
+        isfinite(value_at(found.place, v)) && isapprox(reach(found.place, sum(ends) / 2, v, ends[1] > ends[2]), v; atol=1e-9abs(ends[2] - ends[1])) ||
+            throw(ArgumentError("The value $v on `$name` has no place on `$main`."))
+    end
+    to_place(v) = ismissing(v) ? missing : value_at(found.place, v)
+    source = column(value)
+    source isa AbstractVector && !(eltype(source) <: Symbol) && return map(to_place, source)
+    ## Without a title, so that the main axis keeps the one of its own values.
+    return source => (to_place ∘ value_function(value)) => ""
+end
+
+# The settings that `scaled(name)` computes with: for an axis that follows another one, the function that
+# gives the place of a value, and the way back.
+function computing_settings(name::Symbol, axes)::NamedTuple
+    settings = axes(name)
+    haskey(settings, :places) && haskey(settings.places.followers, name) || return settings
+    found, scale = settings.places.followers[name], get(settings, :scale, identity)
+    return merge(settings, (; scale=scale ∘ found.place, inverse=found.value ∘ unscaled(scale)))
+end
+
+# Throw an error if `lines` draw a shape, such as `annotate(HLines, 80)`, next to layers whose values all move
+# from another axis to the main one: the shape is on the axis of these layers, and does not move.
+function check_shapes(lines::Vector, axes)
+    layers = reduce(vcat, [_layers(line) for line in lines if line isa Union{Layer,Layers}]; init=Layer[])
+    others = filter(!fixes_all, layers)
+    length(others) < length(layers) || any(line -> line isa AbstractMark, lines) || return
+    function moves(layer, name)
+        main = haskey(axes(name), :places) ? main_name(axes(name).places) : name
+        return name !== main && all(((_, argument),) -> axis_value(layer, on_axis(argument, main)) === nothing, arguments_on(layer, name))
+    end
+    moving = [filter(name -> moves(layer, name), numbered_axes(layer)) for layer in others]
+    isempty(moving) || any(isempty, moving) || throw(ArgumentError(
+        "The plot of this shape has values on `$(first(first(moving)))` alone, which shares its places with another axis. Add the shape to a plot of the other axis, with the values of that one."))
+    return
+end
+
+# Find out how the axes in `groups` follow their main one, from the lines of `plot` that map both, before any
+# line is computed. A line can then give values on `x2` alone, also above the one that maps both.
+function learn_places(plot::Graphic, groups::Vector{SamePlaces}, input, axes)
+    for line in InputLine[last.(plot.steps); [line.layers for line in plot.lines if line.layers isa InputLine]]
+        unknown = filter(places -> any(name -> !haskey(places.followers, name), places.names[2:end]), groups)
+        isempty(unknown) && return
+        if term(line) !== nothing
+            learn_places(own_plot(plot, line), groups, input, axes)
+        elseif line.result === nothing
+            found = inherited(plot, line).layer
+            for layer in (found isa Union{Layer,Layers} ? _layers(found) : Layer[])
+                any(places -> axis_value(layer, main_name(places)) !== nothing && any(name -> axis_value(layer, name) !== nothing, places.names[2:end]), unknown) || continue
+                layer, _, _ = with_rows(layer, input)
+                lined_up(first(formulas_first(layer, nothing, axes, nothing)), axes)
+            end
+        end
+    end
 end
 
 # The range of finite `values`, a little wider if they are all equal.
@@ -236,6 +335,7 @@ function place_of(f, value::Real, range::Tuple{Float64,Float64})::Float64
     (isnan(a) || isnan(b)) && return NaN
     for _ in 1:100
         middle = (a + b) / 2
+        a < middle < b || break
         g(middle) < target ? (a = middle) : (b = middle)
     end
     return (a + b) / 2
