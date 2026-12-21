@@ -93,11 +93,17 @@ end
 # have no `scale` or `position`, those of the theme, as in `Theme(Axis = (; yscale = log10))`.
 function axis_settings(given::NamedTuple, theme::Union{Nothing,PlotTheme})
     defaults = _theme_block(theme, :Axis)
-    return function (name::Symbol)
+    function own(name::Symbol)
         letter = axis_letter(name)
         from_theme = (; (key => defaults[Symbol(letter, part)] for (key, part) in (:scale => :scale, :position => :axisposition)
             if haskey(defaults, Symbol(letter, part)))...)
         return merge(from_theme, get(given, name, (;)))
+    end
+    groups = get(given, :places, SamePlaces[])
+    isempty(groups) && return own
+    return function (name::Symbol)
+        group = findfirst(places -> name in places.names, groups)
+        return group === nothing ? own(name) : placed_settings(name, groups[group], own)
     end
 end
 axis_settings(plot::Graphic) = axis_settings(panel_settings(plot), plot.theme)
@@ -177,11 +183,14 @@ function combined(plots::Vector{Graphic}, facet_scales, panel::NamedTuple, setti
         collect(zip(lines, processed_lines(lines, settings)))
     end
     processed = [reduce(vcat, [ps for (line, ps) in lines if line.drawn]; init=Pair{ProcessedLayer,Any}[]) for lines in lines_of]
-    runs, numbers = axis_runs([p.axis_names for ps in processed for (p, _) in ps])
+    drawn_on = Tuple{Symbol,Symbol}[p.axis_names for ps in processed for (p, _) in ps]
+    ## The axes that share the places of one that a layer draws on.
+    followers = Symbol[name for places in get(panel, :places, ()) for name in keys(places.followers) if any(pair -> main_name(places) in pair, drawn_on)]
+    runs, numbers = axis_runs(drawn_on, followers)
     names = unique(Iterators.flatten(runs))
     ## A line that is not drawn still keeps the settings of its axes.
     if all(line -> line.drawn, Iterators.flatten(plot.lines for plot in plots))
-        for name in [collect(keys(panel)); collect(Iterators.flatten(_link_groups(get(panel, :link, ()))))]
+        for name in [collect(keys(panel)); collect(Iterators.flatten(linked_names(get(panel, :link, ()))))]
             is_axis_name(name) && axis_number(name) > 1 && !(name in names) && throw(ArgumentError(
                 "`Axes` sets the axis `$name`, which no `mapping` of the plot names."))
         end
@@ -232,13 +241,13 @@ function combined(plots::Vector{Graphic}, facet_scales, panel::NamedTuple, setti
     type = get(panel, :axis, :z in mapped ? Makie.Axis3 : Makie.Axis)
     type === Makie.Axis || length(runs) == 1 || throw(ArgumentError(
         "Only an `Axis` draws several x or y axes; $(nameof(type)) has one of each."))
-    link = get(panel, :link, ())
+    link = linked_names(get(panel, :link, ()))
     allowed = _axis_attributes(type)
     attributes = map(runs) do pair
         found = NamedArguments()
         give!(settings) = foreach(((key, value),) -> set!(found, key, value), pairs(settings))
         theme === nothing || give!(get(makie_theme(theme), nameof(type), Makie.Attributes()))
-        give!((; (key => value for (key, value) in pairs(panel) if !(key in (:axis, :link) || is_axis_name(key)))...))
+        give!((; (key => value for (key, value) in pairs(panel) if !(key in (:axis, :link, :places) || is_axis_name(key)))...))
         letters = type === Makie.Axis3 ? (pair..., :z) : pair
         for name in letters
             give!(axis_attributes(name, settings(name)))

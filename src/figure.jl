@@ -222,7 +222,7 @@ function panels_spec(plot::Graphic; axis=(;), legend=(;), colorbar=(;), facet=(;
         end))
         return block
     end
-    placed = place_panels(ae, runs, settings, get(panel, :link, ()), build; facet)
+    placed = place_panels(ae, runs, settings, linked_names(get(panel, :link, ())), build; facet)
     cells = placed.cells
     isempty(inset_axes) || _append_inset_axes!(cells, placed.cell(first(inset_axes)), reduce(vcat, map(drawn_plots, inset_axes)), insets)
 
@@ -1167,6 +1167,7 @@ evaluate_analysis(analysis, columns, _) = analysis(columns)
 resolve(::Union{Nothing,Bool}, _, _, _=nothing) = nothing
 function resolve(layer::Layer, items, axes, points=nothing)
     layer, items, points = formulas_first(layer, items, axes, points)
+    layer = lined_up(layer, axes)
     resolved = [_resolve(names, part, items, axes, points) for (names, part) in told_apart(per_axis(layer))]
     return length(resolved) == 1 ? only(resolved) : foldl(+, resolved)
 end
@@ -1246,18 +1247,23 @@ function told_apart(parts)
     end
 end
 
-# The layer after the formulas of a mapping with several y, such as `[:air, :air - :feels]` or
-# `y = :air, y2 = :rain / 10`, have computed their columns, which the y then take like those of the table.
+# The layer after the formulas of a mapping with several x or y, such as `[:air, :air - :feels]` or
+# `y = :air, y2 = :rain / 10`, have computed their columns, which the axes then take like those of the table.
 function formulas_first(layer::Layer, items, axes, points)
     found = steps(layer.transformation)
     !isempty(found) && first(found) isa Apply && first(found).rows && layer.data isa Columns || return layer, items, points
-    parts = last.(per_axis(layer))
-    ys = [value for part in parts for value in (is_list(y_value(part)) ? y_value(part) : [y_value(part)])]
+    ## The values on all axes with the letter `:x` or `:y`.
+    function given(letter)
+        names = [letter; filter(key -> key isa Symbol && is_axis_name(key) && axis_letter(key) === letter && axis_number(key) > 1, collect(keys(layer.named)))]
+        return [value for name in names for value in (is_list(axis_value(layer, name)) ? axis_value(layer, name) : [axis_value(layer, name)]) if value !== nothing]
+    end
     known = Tables.columnnames(layer.data.columns)
-    length(ys) > 1 && any(y -> column(y) isa Symbol && !(column(y) in known), ys) || return layer, items, points
-    x = x_value(first(parts))
-    roles = Pair{Symbol,Any}[role => value for (role, value) in pairs(first(parts).named) if !(role in (:x, :y))]
-    analysis = Analysis(first(found), Any[x], roles, (x=axes(:x), y=axes(:y), z=axes(:z)), points, layer.data.form)
+    computed(values) = length(values) > 1 && any(value -> column(value) isa Symbol && !(column(value) in known), values)
+    xs, ys = given(:x), given(:y)
+    computed(xs) || computed(ys) || return layer, items, points
+    roles = Pair{Symbol,Any}[role => value for (role, value) in pairs(layer.named) if !(role in (:x, :y)) && numbered(role) === nothing]
+    others = computed(ys) ? xs : ys
+    analysis = Analysis(first(found), Any[value for value in others[1:min(end, 1)]], roles, (x=axes(:x), y=axes(:y), z=axes(:z)), points, layer.data.form)
     result = points === nothing ? analysis(layer.data.columns) : evaluate_analysis(analysis, layer.data.columns, items)
     rest = foldl(⨟, found[2:end]; init=identity)
     return Layer(rest, Columns(getfield(result, :table)), layer.positional, layer.named, layer.inherited), nothing, nothing

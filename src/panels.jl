@@ -25,13 +25,17 @@ offset(name::Symbol, settings) = get(settings(name), :offset, nothing)
 axis_names(axes, letter::Symbol)::Vector{Symbol} = sort(unique(pair[letter === :x ? 1 : 2] for pair in axes); by=axis_number)
 
 # The pair of axes of each Makie axis of a panel, and the number of the Makie axis that draws each layer,
-# given the pair of each layer in drawing order.
-function axis_runs(pairs::Vector{Tuple{Symbol,Symbol}})
+# given the pair of each layer in drawing order. The axes `followers`, which share the places of another
+# one, have no layers. Each needs a Makie axis too.
+function axis_runs(pairs::Vector{Tuple{Symbol,Symbol}}, followers::Vector{Symbol}=Symbol[])
     isempty(pairs) && return [(:x, :y)], Int[]
     runs = [(first(axis_names(pairs, :x)), first(axis_names(pairs, :y)))]
     numbers = map(pairs) do pair
         last(runs) == pair || push!(runs, pair)
         length(runs)
+    end
+    for name in followers
+        any(pair -> name in pair, runs) || push!(runs, axis_letter(name) === :x ? (name, first(runs)[2]) : (first(runs)[1], name))
     end
     return runs, numbers
 end
@@ -44,7 +48,7 @@ function axis_attributes(name::Symbol, settings::NamedTuple)::Dict{Symbol,Any}
         foreach(part -> found[Symbol(letter, part)] = settings.color, (:labelcolor, :ticklabelcolor, :tickcolor, :minortickcolor))
     end
     for (key, value) in pairs(settings)
-        key in (:color, :limits, :categories, :unit, :offset, :label, :ticks, :tickformat, :spinecolor, :spinevisible) && continue
+        key in (:color, :limits, :categories, :unit, :offset, :label, :ticks, :tickformat, :spinecolor, :spinevisible, :places) && continue
         found[Symbol(letter, key === :position ? :axisposition : key)] = value
     end
     return found
@@ -88,7 +92,8 @@ function place_panels(grid::Array{AxisSpecEntries,3}, runs, settings, link, buil
     is2d = isaxis2d(first(grid))
 
     ## Which axes each panel draws in. A wrapped grid leaves out the panels without data.
-    uses(name, panel) = any(k -> name in runs[k] && !isempty(grid[panel, k].entries), eachindex(runs))
+    draws(name, panel) = any(k -> name in runs[k] && !isempty(grid[panel, k].entries), eachindex(runs))
+    uses(name, panel) = draws(name, panel) || draws(main_axis(name, settings), panel)
     present = [wraps === nothing || any(k -> !isempty(grid[panel, k].entries), eachindex(runs)) for panel in panels]
     first_run(name, panel) = something(findfirst(k -> name in runs[k] && !isempty(grid[panel, k].entries), eachindex(runs)),
         findfirst(k -> name in runs[k], eachindex(runs)))
@@ -138,7 +143,7 @@ function place_panels(grid::Array{AxisSpecEntries,3}, runs, settings, link, buil
 
     ## What each Makie axis shows. The first one that has an axis shows it, if it stands at the edge.
     kept = [present[panel] && (k == 1 || !isempty(grid[panel, k].entries) ||
-        any(name -> used(name, panel) && !uses(name, panel) && first_run(name, panel) == k, runs[k])) for panel in panels, k in eachindex(runs)]
+        any(name -> used(name, panel) && !draws(name, panel) && first_run(name, panel) == k, runs[k])) for panel in panels, k in eachindex(runs)]
     grid_axis(letter, panel) = names[findfirst(name -> axis_letter(name) === letter && used(name, panel), names)]
     owner(name, panel) = findfirst(k -> kept[panel, k] && name in runs[k], eachindex(runs))
     further = Dict{Tuple{Symbol,CartesianIndex{2}},Tuple{AxisSpec,Tuple{Int,Int}}}()

@@ -148,6 +148,24 @@ Layout(linkyaxes = :all) *
 Theme(Legend = (; position = :bottom))
 #-
 #
+# ## One Axis in Two Units
+#
+# `link = (scaled(:x), scaled(:x2))` puts each wavelength and its energy at the same place, so the curve
+# is drawn once and `x2` follows `x` in a zoom.
+#
+#-
+spectrum = (; wavelength = 400:5:700, intensity = [exp(-((λ - 540) / 60)^2) for λ in 400:5:700])
+
+@plot data(spectrum) * mapping(
+    x = :wavelength => "Wavelength (nm)",
+    x2 = 1240 ./ :wavelength => "Photon energy (eV)",
+    y = :intensity => "Intensity",
+) begin
+    visual(Lines; linewidth = 2)
+    Axes(link = (scaled(:x), scaled(:x2)), x2 = (; position = :top))
+end
+#-
+#
 # ## Multi-Panel Dashboards with Custom Column Ratios
 #
 # Combine panels with `|`, `/`, or `[a b; c d]`. Multiply the resulting `ComposedFigure` by

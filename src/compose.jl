@@ -52,6 +52,28 @@ Each axis has limits of its own. `link = (:y, :y2)` gives these axes the same li
 Several groups are a list, `link = [(:y, :y2), (:y3, :y4)]`. To link the axes of different panels, see
 `linkxaxes` and `linkyaxes` of [`Layout`](@ref).
 
+To show the same values in two units, link the axes with [`scaled`](@ref): the two values of a row are
+then at the same place, such as 500 nm on `x` and 2.48 eV on `x2`. The plot draws each point once, and
+`x2` follows `x` when you set limits, zoom, or give `x` a `scale`.
+
+```julia
+@plot data(spectrum) * mapping(x = :wavelength, x2 = 1240 ./ :wavelength, y = :intensity) begin
+    visual(Lines)
+    Axes(link = (scaled(:x), scaled(:x2)), x2 = (; position = :top))
+end
+```
+
+`x2` has to be a formula of the column that `x` shows, and has to only rise or only fall as that column
+rises. Grafico computes the inverse of the formula to place the ticks. If this fails, or if `x2` is a
+column of its own, give `x2` a `scale`. It takes a number on `x2` to its place on `x`, and a
+`Makie.ReversibleScale` also has the way back:
+
+```julia
+x2 = (; position = :top, scale = Makie.ReversibleScale(E -> 1240 / E, λ -> 1240 / λ))
+```
+
+If `x` has a scale too, the two scales give the same number for the two values of a row.
+
 Zooming or panning in a panel moves all its axes together. `zoomlock = true` keeps an axis still while
 scrolling, `rectzoom = false` while selecting a rectangle, and `panlock = true` while panning.
 
@@ -139,8 +161,11 @@ function _validate_axes(step)
         if key in (:points, :axis)
             continue
         elseif key === :link
-            foreach(group -> all(is_axis_name, group) && allequal(axis_letter.(group)) || throw(ArgumentError(
-                "`link` takes the names of x axes or of y axes, such as `(:y, :y2)`, not $(repr(group)).")), _link_groups(value))
+            for group in _link_groups(value)
+                names = [name isa Scaled ? name.channel : name for name in group]
+                all(name -> name isa Symbol && is_axis_name(name), names) && allequal(axis_letter.(names)) && allequal(name -> name isa Scaled, group) || throw(ArgumentError(
+                    "`link` takes the names of x axes or of y axes, such as `(:y, :y2)` or `(scaled(:y), scaled(:y2))`, not $(repr(group))."))
+            end
         elseif is_axis_name(key)
             value isa NamedTuple || throw(ArgumentError(
                 "Axes($key = ...) expects a NamedTuple of per-axis settings such as `(; limits = (0, 10), scale = log10)`."))
@@ -161,7 +186,7 @@ function _validate_axes(step)
 end
 
 # The groups of `link = (:y, :y2)` or `link = [(:y, :y2), (:y3, :y4)]`.
-_link_groups(link) = link isa AbstractVector && !(eltype(link) <: Symbol) ? link : isempty(link) ? () : (link,)
+_link_groups(link) = link isa AbstractVector && !(eltype(link) <: Union{Symbol,Scaled}) ? link : isempty(link) ? () : (link,)
 
 # A Makie theme multiplies a plot, as `plot * Theme(fontsize = 18)`, and sets its appearance and
 # default Legend / Colorbar settings. Multiple `Theme`s merge recursively.

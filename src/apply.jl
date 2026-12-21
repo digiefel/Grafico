@@ -59,6 +59,8 @@ on a logarithmic axis, or a position inside a colormap.
   maps the result back to data space (computing the geometric mean on a `log10` axis).
 - In [`mapping`](@ref), `color = scaled(:y)` with `visual(Hist)` colors each generated bar by its
   computed height.
+- In [`Axes`](@ref), `link = (scaled(:x), scaled(:x2))` puts the two values of a row at the same place,
+  such as a wavelength on `x` and its energy on `x2`.
 - For shape and mark coordinates, see `scaled(v::Real)`.
 """
 scaled(channel::Symbol) = Scaled(channel)

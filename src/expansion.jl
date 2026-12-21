@@ -505,7 +505,8 @@ The plot drawn over `input`: its named lines run in order, then its lines read t
 `input`, or of the results of the named lines, and its legend texts and annotations take those
 results. A plot with data of its own, such as `data(df)`, has nothing to read and stays as it is.
 """
-function resolve(plot::Graphic, input, results=Dict{Symbol,Any}(); axes=axis_settings(plot))
+function resolve(plot::Graphic, input, results=Dict{Symbol,Any}(); axes=nothing)
+    axes === nothing && (plot = with_places(plot); axes = axis_settings(plot))
     results = copy(results)
     for (name, line) in plot.steps
         results[name] = resolve(inherited(plot, line), input, results, axes)
@@ -530,6 +531,7 @@ The tables that the named lines of `plot` compute, such as `f` in `f = apply(...
 plot that reads paths of its items takes them as `results(plot, items)`.
 """
 function results(plot::Graphic, input=nothing)
+    plot = with_places(plot)
     axes = axis_settings(plot)
     found = Dict{Symbol,Any}()
     for (name, line) in plot.steps

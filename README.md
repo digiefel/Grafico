@@ -221,7 +221,8 @@ two_axes
 ![](docs/readme/README-16.png)
 
 Each axis has its own limits. Zooming moves all axes of a panel together, and `Axes(link = (:y, :y2))`
-gives two axes the same limits.
+gives two axes the same limits. To show the same values in two units, such as °C and °F, use
+`link = (scaled(:y), scaled(:y2))`, as in the [gallery](examples/gallery/README.md).
 
 ## Computing on Groups with `apply`
 
