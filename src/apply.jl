@@ -299,6 +299,8 @@ function group_table(step::Apply, columns, rows::Vector{Int}, key::NamedTuple, p
         value = f(args...)
         table = own_columns(value)
         table === nothing || return table
+        value isa AbstractArray && !(value isa AbstractVector) && throw(ArgumentError(
+            "`$(something(name, sprint(code_of_computation, computation)))` gives a $(join(size(value), "×")) $(value isa AbstractMatrix ? "matrix" : "array") instead of a column."))
         per_row |= value isa AbstractVector
         target = something(name, default, Some(nothing))
         target === nothing && error("Name the value of $(sprint(code_of_computation, computation)), as `=> :name`: its source has several columns")

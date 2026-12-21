@@ -237,6 +237,10 @@ of them in the legend:
 
     mapping(:gap, [:Rp => "V > 0", :Rm => "V < 0"]; y2=:current, color=ydims())
 
+A mapping can also compute with columns, as Julia does with vectors: `:air / 2`, `:air - :feels`,
+`:air ./ maximum(:air)`. If each call has a dot, as in `log.(:air)`, it computes for each row. Any other
+formula gets the columns of each group, as [`apply`](@ref) does.
+
 With a header and a block, each line of the block is a layer of the header, and the layers are
 drawn in order. A line that evaluates to `nothing` or `false` is left out. A block of settings
 alone, such as `Theme(fontsize = 20)`, draws the header; a line `nothing` before the settings makes a
@@ -285,69 +289,71 @@ macro plot(header, block)
     return esc(wrap_data(:(let; $plot end)))
 end
 
-# A mapped value that computes with columns, such as `:count / :total` or `bin(:diameter)`, as the
-# function of columns it writes: `[:count, :total] => ((count, total) -> count / total) =>
-# "count / total"`, or `:diameter => (diameter -> bin(diameter)) => "bin(diameter)"` for one column.
-# Grafico's own functions, such as `scaled(:y)`, paths, such as `:data.V`, and other values stay as
-# they are.
-function column_formula(value)
-    Meta.isexpr(value, :call) && value.args[1] isa Symbol && value.args[1] !== :(=>) &&
-        !(value.args[1] in names(@__MODULE__)) || return value
-    found = Symbol[]
-    gather(e) = e isa QuoteNode && e.value isa Symbol ? (e.value in found || push!(found, e.value)) :
-        Meta.isexpr(e, :.) ? nothing : e isa Expr ? foreach(gather, e.args) : nothing
-    gather(value)
-    isempty(found) && return value
-    bare = Symbol[]
-    gather_bare(e) = e isa Symbol ? push!(bare, e) : e isa Expr ? foreach(gather_bare, e.args) : nothing
-    gather_bare(value)
-    arguments = [name in bare ? gensym(name) : name for name in found]
-    replaced(e, by) = e isa QuoteNode && e.value in found ? by[findfirst(==(e.value), found)] :
-        Meta.isexpr(e, :.) ? e : e isa Expr ? Expr(e.head, map(a -> replaced(a, by), e.args)...) : e
-    source = length(found) == 1 ? QuoteNode(only(found)) : Expr(:vect, QuoteNode.(found)...)
-    return :($source => (($(arguments...),) -> $(replaced(value, arguments))) => $(string(replaced(value, found))))
+# The columns that a mapped value computes with, such as `[:count, :total]` for `:count ./ :total`. A path,
+# such as `:data.V`, is no column.
+function columns_in(@nospecialize(value))::Vector{Symbol}
+    value isa QuoteNode && value.value isa Symbol && return [value.value]
+    value isa Expr && value.head !== :-> && !(value.head === :. && !Meta.isexpr(value.args[2], :tuple)) || return Symbol[]
+    return unique(Symbol[column for part in value.args for column in columns_in(part)])
 end
 
-# A dotted call on columns, such as `bin.(:diameter)` or `:count ./ :total`, as the call without the
-# dot, or `nothing` for any other value.
+# A mapped value that computes with columns, as in Julia: `:air / 2`, `mean(:air)` or `log.(:air ./ :feels)`.
+# Grafico's own functions, such as `binned(:x)` and `scaled(:y)`, and a `=>` are no computation.
+function is_formula(@nospecialize(value))::Bool
+    own(e) = Meta.isexpr(e, :call) && (e.args[1] in (:(=>), :apply, :data) || e.args[1] in names(@__MODULE__)) ||
+        e isa Expr && any(own, e.args)
+    return (Meta.isexpr(value, :call) || Meta.isexpr(value, :., 2) && Meta.isexpr(value.args[2], :tuple)) &&
+        !isempty(columns_in(value)) && all(path -> length(path) == 1, paths(value)) && !own(value)
+end
+
+# The formula of one row, such as `:count / :total` for `:count ./ :total`, or `nothing` if a call on columns
+# has no dot.
 function undotted(value)
-    Meta.isexpr(value, :., 2) && Meta.isexpr(value.args[2], :tuple) && return Expr(:call, value.args[1], value.args[2].args...)
-    Meta.isexpr(value, :call) && value.args[1] isa Symbol && startswith(String(value.args[1]), ".") &&
-        Base.isoperator(Symbol(String(value.args[1])[2:end])) && return Expr(:call, Symbol(String(value.args[1])[2:end]), value.args[2:end]...)
-    return nothing
+    value isa Expr && !isempty(columns_in(value)) || return value
+    f, arguments = Meta.isexpr(value, :., 2) ? (value.args[1], value.args[2].args) :
+        Meta.isexpr(value, :call) && startswith(string(value.args[1]), ".") ? (Symbol(string(value.args[1])[2:end]), value.args[2:end]) : return nothing
+    plain = map(undotted, arguments)
+    return any(isnothing, plain) ? nothing : Expr(:call, f, plain...)
 end
 
-# The mapped values of each `mapping(...)` in `expression`. A dotted call on columns, such as
-# `bin.(:diameter)`, computes a value for each row. A call without the dot, such as
-# `length(:answer)`, gets the whole columns of each group, as `apply` does.
+# A formula as a source, a function of its columns and its title: `:count / :total` is `[:count, :total]`,
+# `(count, total) -> count / total` and `"count / total"`. A function stays itself, as `mean` does in `mean(:air)`.
+function formula_parts(value)
+    found = columns_in(value)
+    source = length(found) == 1 ? QuoteNode(only(found)) : Expr(:vect, QuoteNode.(found)...)
+    title = replace(string(value), r":(?=[[:alpha:]_])" => "")
+    Meta.isexpr(value, :call) && all(a -> a isa QuoteNode, value.args[2:end]) && allunique(value.args[2:end]) && return source, value.args[1], title
+    ## A variable of the user with the name of a column stays that variable.
+    is_used(name, e) = e === name || e isa Expr && any(a -> is_used(name, a), e.args)
+    arguments = [is_used(name, value) ? gensym(name) : name for name in found]
+    replaced(e) = e isa QuoteNode && e.value in found ? arguments[findfirst(==(e.value), found)] : e isa Expr ? Expr(e.head, map(replaced, e.args)...) : e
+    f = Expr(:->, length(arguments) == 1 ? only(arguments) : Expr(:tuple, arguments...), replaced(value))
+    return source, :($_coded($f, $(QuoteNode(f)))), title
+end
+
+# The mapped values of each `mapping(...)` in `expression`, where a formula works as in Julia. If each of
+# its calls on columns has a dot, as in `:count ./ :total`, it computes a value for each row, and
+# is the pair `[:count, :total] => f => "count / total"`. Any other formula, such as `:air / 2` or
+# `mean(:air)`, gets the whole columns of each group, as `apply` does.
 function column_formulas(expression)
     expression isa Expr || return expression
     if Meta.isexpr(expression, :call) && expression.args[1] === :mapping
         computations = Expr[]
-        function per_group(value, title)
-            parts = sugar_parts(value)
-            (parts === nothing || parts[2] in names(@__MODULE__)) && return nothing
-            source, f = parts
-            name = title isa QuoteNode ? title : QuoteNode(Symbol(replace(string(value), ":" => "")))
+        ## `title` is what follows a formula: a title, or the name of its column.
+        function formula(value, title)
+            per_row = undotted(value)
+            source, f, own_title = formula_parts(something(per_row, value))
+            per_row === nothing || return :($source => $f => $(something(title, own_title)))
+            name = title isa QuoteNode ? title : QuoteNode(Symbol(own_title))
             push!(computations, :($source => $f => $name))
-            return title isa QuoteNode ? name : title === nothing ? name : :($name => $title)
+            return title === nothing || title isa QuoteNode ? name : :($name => $title)
         end
         function mapped(value)
-            if Meta.isexpr(value, :call) && value.args[1] === :(=>)
-                found = per_group(value.args[2], length(value.args) == 3 ? value.args[3] : nothing)
-                found === nothing || return found
-                plain = undotted(value.args[2])
-                if plain !== nothing
-                    formula = column_formula(plain)
-                    return Expr(:call, :(=>), formula.args[2], Expr(:call, :(=>), formula.args[3].args[2], value.args[3]))
-                end
-                return Expr(:call, :(=>), mapped(value.args[2]), value.args[3:end]...)
-            end
+            is_formula(value) && return formula(value, nothing)
             Meta.isexpr(value, :vect) && return Expr(:vect, map(mapped, value.args)...)
-            plain = undotted(value)
-            plain === nothing || return column_formula(plain)
-            found = per_group(value, nothing)
-            return found === nothing ? value : found
+            Meta.isexpr(value, :call, 3) && value.args[1] === :(=>) || return value
+            is_formula(value.args[2]) && return formula(value.args[2], value.args[3])
+            return Expr(:call, :(=>), mapped(value.args[2]), value.args[3])
         end
         argument(a) = Meta.isexpr(a, :kw) ? Expr(:kw, a.args[1], mapped(a.args[2])) :
             Meta.isexpr(a, :parameters) ? Expr(:parameters, map(argument, a.args)...) : mapped(a)
@@ -356,17 +362,6 @@ function column_formulas(expression)
         return :($rewritten * $(GlobalRef(@__MODULE__, :apply))($(computations...); rows = true))
     end
     return Expr(expression.head, map(column_formulas, expression.args)...)
-end
-
-# The source and the function of a call on columns in a mapping, such as `(:diameter, :mean)` for
-# `mean(:diameter)`, or `nothing` for any other value.
-function sugar_parts(value)
-    Meta.isexpr(value, :call) && length(value.args) >= 2 || return nothing
-    f, arguments = value.args[1], value.args[2:end]
-    f in (:apply, :mapping, :data, :visual, :scaled, :pixels, :*, :(=>)) && return nothing
-    is_column(a) = a isa QuoteNode && a.value isa Symbol || Meta.isexpr(a, :call) && a.args[1] === :scaled
-    all(is_column, arguments) || return nothing
-    return (length(arguments) == 1 ? only(arguments) : Expr(:vect, arguments...)), f
 end
 
 # The plot with its lines over their own data, after their computations, as it is drawn; a plot
