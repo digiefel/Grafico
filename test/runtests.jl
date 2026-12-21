@@ -396,6 +396,13 @@ end
     unmerged = figure(Graphic([Graphic([p1 p2]); p3]))
     @test count(b -> b isa Legend, unmerged.content) == 3
     merged = figure(Graphic([Graphic([p1 p2]); p3]) * Layout(sharelegend = true) * Theme(Legend = (; position = :bottom)))
+    ## The shared legend stands beside the plots, which alone have sizes, and `Layout` places it over `Theme`.
+    beside = figure(Graphic([p1 p2]) * Layout(sharelegend = true, colsizes = [200, Auto()], legendposition = :top) * Theme(Legend = (; position = :bottom)))
+    Makie.update_state_before_display!(beside)
+    box(block) = block.layoutobservables.computedbbox[]
+    first_axis, legend_box = box(first(filter(b -> b isa Axis, beside.content))), box(only(filter(b -> b isa Legend, beside.content)))
+    @test first_axis.widths[1] ≈ 200
+    @test legend_box.origin[2] > first_axis.origin[2] + first_axis.widths[2]
     @test count(b -> b isa Legend, merged.content) == 1
     leg_m = only(filter(b -> b isa Legend, merged.content))
     @test length(only(leg_m.entrygroups[])[2]) == 3

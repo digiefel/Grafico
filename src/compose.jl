@@ -352,8 +352,12 @@ grid_settings(plot::Graphic, layout) =
 
 # The grid `plot`, whose plots are drawn as `cells`. Makie's `S.GridLayout` places them, and Grafico adds what its
 # plots share: the legend, and the limits, ticks and labels of the axes.
-grid_spec(plot::Graphic, cells, settings::NamedTuple) =
-    _layout_spec(_apply_grid_guides(S.GridLayout(cells), plot.theme, shares_legend(settings)), settings)
+function grid_spec(plot::Graphic, cells, settings::NamedTuple)
+    legend = legend_settings(plot.theme, settings)
+    grid, beside = _apply_grid_guides(S.GridLayout(cells), plot.theme, legend, shares_legend(settings))
+    grid = _layout_spec(grid, settings)
+    return beside === nothing ? grid : beside_grid(grid, beside, get(legend, :position, :right))
+end
 
 # A plot that has all it needs to draw displays as its Makie figure: in the REPL, in a notebook and
 # in documents. A plot that reads paths of an input, such as `:data.day`, still needs its items, as

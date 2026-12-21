@@ -468,7 +468,7 @@ end
 #
 # `Graphic([a b; c d])` draws plots or shapes in a grid, which is a plot too, so grids can hold grids. To
 # let a plot span several cells, give its rows and columns. `Layout(sharelegend = true)` draws one legend
-# for all plots, and `Theme(Legend = ...)` sets its place and style:
+# for all plots, `legendposition` says where, and `Theme(Legend = ...)` sets its style:
 #
 #-
 left_panel =
@@ -494,8 +494,7 @@ bottom_bar =
     visual(BarPlot)
 
 Graphic([(1, 1) => left_panel, (1, 2) => right_panel, (2, 1:2) => bottom_bar]) *
-    Layout(sharelegend = true) *
-    Theme(Legend = (; position = :bottom))
+    Layout(sharelegend = true, legendposition = :bottom)
 #-
 #
 # ## Reactive Figures and `@manipulate`

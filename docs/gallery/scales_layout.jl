@@ -187,7 +187,7 @@ rain_panel =
     Axes(title = "Annual Mean Rainfall")
 
 Graphic([temp_panel rain_panel]) *
-    Layout(colsizes = [Auto(1.6), Auto(1.0), Auto()], colgaps = 20, sharelegend = true)
+    Layout(colsizes = [Auto(1.6), Auto(1.0)], colgaps = 20, sharelegend = true)
 #-
 #
 # ## Annotations

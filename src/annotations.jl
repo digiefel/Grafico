@@ -136,6 +136,11 @@ Forwarded to Makie's `GridLayout`:
 - `sharelegend`: `true` draws one legend for several plots, as in `Graphic([a b]) * Layout(sharelegend = true)`. The
   sections with the same title become one. By default, each plot has its own. The panels of a plot with facets
   always share a legend.
+- `legendposition`: where the legend of a plot, or the shared legend of a grid, stands. `:right`, the default,
+  `:left`, `:top` and `:bottom` put it beside the panels, and `:inside` over the first one. A cell such as `(2, 2)`
+  or `(2, 1:2)` puts it in that cell of the grid: over a panel, or in an empty cell. It takes the place of the
+  `position` of `Theme(Legend = ...)`, which gives the default. Beside the panels, the legend takes no part of
+  `colsizes` and `rowsizes`.
 
 These settings hold for the panels of a plot with facets, and for the plots of a grid. If
 several axes of the plots in a grid have labels on the same side, such as `y2` and `y3` on the right, `:all` draws
