@@ -114,7 +114,14 @@ Forwarded to Makie's `GridLayout`:
 
 ## Axis linking and decoration hiding
 
-- `linkxaxes`, `linkyaxes`: Axis linking mode (`:none`, `:all`, `:colwise`, `:rowwise`, or `true`/`false`).
+- `linkxaxes`, `linkyaxes`: Which panels of a plot with facets have the same limits, also after a zoom. An
+  axis links to the one with the same name in the other panels: `y` to `y`, `y2` to `y2`. To link `y` to `y2`
+  in one panel, see `link` of [`Axes`](@ref).
+  - `:all` or `true`: all panels.
+  - `:rowwise` for `linkyaxes`, `:colwise` for `linkxaxes`: the panels of a row, or of a column.
+  - `:minimal`: the panels of a row or column if their axes show the same variable, and none otherwise.
+  - `:none` or `false`: no panels, so each one has its own numbers.
+  - `automatic`, the default: all panels if they show the same variable, otherwise as `:minimal`.
 - `hidexdecorations`, `hideydecorations`: Hide inner panel tick labels/ticks (`automatic`, `true`, or `false`).
 - `singlexlabel`, `singleylabel`: Collapse repeated facet axis labels into one spanning label (`automatic`, `true`, or `false`).
 

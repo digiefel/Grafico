@@ -3,19 +3,22 @@ import Makie.SpecApi as S
 
 # Non-macro composition of settings, layers, and multi-panel figures.
 
-const _AXIS_CHANNEL_KEYS = (:label, :limits, :scale, :reversed, :ticks, :tickformat, :categories, :unit, :position)
+# The settings of one axis that Grafico defines. The others are those of Makie's axis without the
+# letter in front, such as `ticksize` for `xticksize`.
+const AXIS_SETTINGS = (:label, :limits, :scale, :reversed, :ticks, :tickformat, :categories, :unit, :position, :color, :offset)
 
 """
-    Axes([f]; x=(;), y=(;), z=(;), title=..., aspect=..., kwargs...)
+    Axes([f]; x=(;), y=(;), y2=(;), ..., link=(), title=..., aspect=..., kwargs...)
     Axes(axis_type; kwargs...)
 
 Configure the coordinate system, axes, and viewport of a plot. Use `Axes(...)` as a line inside
 [`@plot`](@ref) or multiply it with a plot (`plot * Axes(...)`). Multiple `Axes` modifiers are
 merged in order.
 
-## Per-axis settings
+## Settings of one axis
 
-The `x`, `y` and `z` keywords each accept a `NamedTuple` with any of:
+A panel has as many axes as its [`mapping`](@ref) names: `y`, `y2`, `y3`, ... and `x`, `x2`, .... Each
+of them takes a `NamedTuple` with any of:
 
 - `label`: Axis label string (or `rich` text).
 - `limits`: Viewport limits `(lo, hi)`. `limits` is always a non-destructive zoom and never drops
@@ -26,19 +29,38 @@ The `x`, `y` and `z` keywords each accept a `NamedTuple` with any of:
 - `tickformat`: Tick label formatter function or format string.
 - `categories`: Explicit category order or subset for categorical axes.
 - `unit`: Axis unit annotation.
-- `position`: Axis placement (e.g. `:bottom`, `:top`, `:left`, `:right`).
+- `color`: Color of the label, numbers, ticks and spine (the line of the axis).
+- `position`: Side of the panel, `:left` or `:right` for `y`, `:bottom` or `:top` for `x`.
+- `offset`: Distance from the edge of the panel in pixels. Without it, the first axis of a side stands
+  at the edge, and each further one leaves room for the numbers and label of the one before it. With
+  `offset = 0`, an axis stands at the edge, on top of the other one.
+- any setting of a Makie `Axis` that exists for both `x` and `y`, without that letter, such as
+  `ticksize`, `ticklabelrotation`, `gridvisible` or `zoomlock`.
 
-To draw plots over each other with a y axis each, give one of them its own `Axes` and add them, as in
-`a + b * Axes(y = (; label = "Rainfall (mm)"))`. Its axis stands on the right, unless `position` places it.
-Plots with equal settings share the axis, and the same holds for `x`.
+```julia
+Axes(
+    y = (; label = "Temperature (°C)", color = :firebrick),
+    y2 = (; label = "Rainfall (mm)", color = :steelblue, position = :right, limits = (0, 150)),
+)
+```
+
+`yticksize = 3` is the same as `y = (; ticksize = 3)`.
+
+## Linked axes of one panel
+
+Each axis has limits of its own. `link = (:y, :y2)` gives these axes the same limits, also after a zoom.
+Several groups are a list, `link = [(:y, :y2), (:y3, :y4)]`. To link the axes of different panels, see
+`linkxaxes` and `linkyaxes` of [`Layout`](@ref).
+
+Zooming or panning in a panel moves all its axes together. `zoomlock = true` keeps an axis still while
+scrolling, `rectzoom = false` while selecting a rectangle, and `panlock = true` while panning.
 
 ## Axis type and forwarded Makie attributes
 
 Passing `Axis`, `Axis3`, or `PolarAxis` as the first argument selects the Makie axis type. All
 remaining keyword arguments are validated and forwarded directly to that axis, including common
-options such as `title`, `aspect` (e.g. `DataAspect()`), `xgridvisible`, `ygridvisible`,
-`rlimits` / `radius_at_origin` / `theta_0` / `direction` for `PolarAxis`, and `azimuth` /
-`elevation` for `Axis3`.
+options such as `title`, `aspect` (e.g. `DataAspect()`), `rlimits` / `radius_at_origin` / `theta_0` /
+`direction` for `PolarAxis`, and `azimuth` / `elevation` for `Axis3`.
 
 ## Coordinate transform
 
@@ -52,48 +74,85 @@ struct Axes
     Axes(step::NamedTuple) = new(step)
 end
 
-Axes(; kwargs...) = Axes(_axes_step(; kwargs...))
-Axes(points::Union{Function,Makie.Observable}; kwargs...) = Axes(_axes_step(points; kwargs...))
-Axes(axis::Type{<:Makie.Block}; kwargs...) = Axes(_axes_step(axis; kwargs...))
+Axes(args...; kwargs...) = Axes(_axes_step(args...; kwargs...))
 
-function _normalize_axes_kwargs(kwargs)
-    out = Pair{Symbol,Any}[]
-    for (k, v) in pairs(kwargs)
-        key = k === :y1 ? :y : k
-        push!(out, key => v)
-    end
-    return (; out...)
-end
+# Whether `key` names an axis: `:x`, `:y2` or `:z`, but not `:y1`, which is `:y`.
+is_axis_name(key::Symbol) = occursin(r"^([xy]([2-9]|[1-9]\d+)?|z)$", String(key))
+axis_letter(name::Symbol) = Symbol(first(String(name)))
+axis_number(name::Symbol) = length(String(name)) == 1 ? 1 : parse(Int, String(name)[2:end])
 
-_axes_step(; kwargs...) = _validated_axes(_normalize_axes_kwargs(kwargs))
-_axes_step(::Nothing; kwargs...) = _validated_axes(_normalize_axes_kwargs(kwargs))
-_axes_step(points; kwargs...) = _validated_axes((; points, _normalize_axes_kwargs(kwargs)...))
-_axes_step(axis::Type{<:Makie.Block}; kwargs...) = _validated_axes((; axis, _normalize_axes_kwargs(kwargs)...))
-_validated_axes(step) = (_validate_axes(step); step)
-
-_is_axis_dim_key(key::Symbol) = key in (:x, :y, :z)
-
-function _allowed_axis_attrs(axis::Type{<:Makie.Block})
-    axis in (Makie.Axis, Makie.Axis3, Makie.PolarAxis) ||
-        throw(ArgumentError("Axes takes the axis types Axis, Axis3 and PolarAxis, not $axis."))
+function _axis_attributes(axis::Type{<:Makie.Block})
+    axis in (Makie.Axis, Makie.Axis3, Makie.PolarAxis) || invoke(_axis_attributes, Tuple{Type}, axis)
     return keys(Makie.default_attribute_values(axis, nothing))
 end
-_allowed_axis_attrs(axis::Type) =
-    throw(ArgumentError("Axes takes the axis types Axis, Axis3 and PolarAxis, not $axis."))
+_axis_attributes(axis::Type) = throw(ArgumentError("Axes takes the axis types Axis, Axis3 and PolarAxis, not $axis."))
+
+# Whether each axis of an axis type has the setting `key`, such as `ticksize`.
+function _is_axis_setting(axis::Type, key::Symbol)
+    attributes = _axis_attributes(axis)
+    key in AXIS_SETTINGS && return true
+    axis === Makie.Axis && key in (:spinevisible, :spinecolor) && return true
+    key === :axisposition && return false
+    letters = axis === Makie.PolarAxis ? (:theta, :r) : axis === Makie.Axis3 ? (:x, :y, :z) : (:x, :y)
+    return all(letter -> Symbol(letter, key) in attributes, letters)
+end
+
+# The axis and the setting that a keyword of `Axes` such as `yticksize` or `y2label` sets, as `(:y, :ticksize)`,
+# or `nothing` for one of the panel, such as `title`.
+function _axis_and_setting(axis::Type, key::Symbol)
+    found = match(r"^([xy](?:[2-9]|[1-9]\d+)?|z)(\D.*)$", String(key))
+    found === nothing && return nothing
+    setting = found[2] == "axisposition" ? :position : Symbol(found[2])
+    return _is_axis_setting(axis, setting) ? (Symbol(found[1]), setting) : nothing
+end
+
+# The settings of an `Axes(...)`, each axis with its own in one `NamedTuple`.
+function _axes_step(args...; kwargs...)
+    first_argument = isempty(args) || only(args) === nothing ? (;) : only(args) isa Type ? (; axis=only(args)) : (; points=only(args))
+    type = get(first_argument, :axis, Makie.Axis)
+    step = Dict{Symbol,Any}(pairs(first_argument))
+    order = Symbol[keys(first_argument)...]
+    function give!(key, value)
+        key in order || push!(order, key)
+        step[key] = value isa NamedTuple ? merge(get(step, key, (;)), value) : value
+    end
+    for (key, value) in pairs(kwargs)
+        found = _axis_and_setting(type, key)
+        if found !== nothing
+            give!(found[1], (; found[2] => value))
+        elseif key === :limits && type === Makie.Axis && value isa Tuple
+            x, y = length(value) == 4 ? (value[1:2], value[3:4]) : value
+            x === nothing || give!(:x, (; limits=x))
+            y === nothing || give!(:y, (; limits=y))
+        else
+            give!(key, value)
+        end
+    end
+    settings = (; (key => step[key] for key in order)...)
+    _validate_axes(settings)
+    return settings
+end
 
 function _validate_axes(step)
     axis_type = get(step, :axis, Makie.Axis)
-    allowed = _allowed_axis_attrs(axis_type)
+    allowed = _axis_attributes(axis_type)
     for (key, value) in pairs(step)
-        key in (:points, :axis) && continue
-        if _is_axis_dim_key(key)
+        if key in (:points, :axis)
+            continue
+        elseif key === :link
+            foreach(group -> all(is_axis_name, group) && allequal(axis_letter.(group)) || throw(ArgumentError(
+                "`link` takes the names of x axes or of y axes, such as `(:y, :y2)`, not $(repr(group)).")), _link_groups(value))
+        elseif is_axis_name(key)
             value isa NamedTuple || throw(ArgumentError(
                 "Axes($key = ...) expects a NamedTuple of per-axis settings such as `(; limits = (0, 10), scale = log10)`."))
             for setting in keys(value)
-                setting in _AXIS_CHANNEL_KEYS && continue
-                throw(ArgumentError(
-                    "Axes does not recognize `$key.$setting`; available per-axis settings are $(join(_AXIS_CHANNEL_KEYS, ", "))."))
+                _is_axis_setting(axis_type, setting) || throw(ArgumentError("Axes($key = ...) does not recognize `$setting`."))
             end
+            get(value, :limits, nothing) isa Symbol && throw(ArgumentError(
+                "The limits of `$key` are two values, such as `(0, 10)`, not $(repr(value.limits))."))
+            sides = axis_letter(key) === :x ? (:bottom, :top) : (:left, :right)
+            get(value, :position, first(sides)) in sides || throw(ArgumentError(
+                "The position of `$key` is one of $(join(repr.(sides), " and ")), not $(repr(value.position))."))
         elseif !(key in allowed)
             throw(ArgumentError(
                 "Axes with $axis_type does not recognize attribute `$key`."))
@@ -101,6 +160,9 @@ function _validate_axes(step)
     end
     return nothing
 end
+
+# The groups of `link = (:y, :y2)` or `link = [(:y, :y2), (:y3, :y4)]`.
+_link_groups(link) = link isa AbstractVector && !(eltype(link) <: Symbol) ? link : isempty(link) ? () : (link,)
 
 # A Makie theme multiplies a plot, as `plot * Theme(fontsize = 18)`, and sets its appearance and
 # default Legend / Colorbar settings. Multiple `Theme`s merge recursively.
@@ -189,7 +251,7 @@ function apply_modifier(plot::Graphic, s::Scales)
     return Accessors.setproperties(plot; scales = scales_vec, texts)
 end
 
-# The panel of a sum takes the settings of the panel, such as `title`, and its terms those of the scales.
+# The panel of a sum takes the settings of the panel, such as `title`, and its terms those of their axes.
 function apply_modifier(plot::Graphic, a::Axes)
     scales = scale_part(a.step)
     isempty(scales) || (plot = on_terms(plot, Axes(scales)))

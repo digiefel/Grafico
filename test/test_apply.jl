@@ -215,7 +215,7 @@ end
     @test results(ungrouped).top.max_h == [25.0]
     @test length(_plots(figure(ungrouped), HLines)) == 1
     chained = data(_trees) * mapping(binned(:species), :height) * mapping(x = nothing) * apply(:height => maximum => :max_h)
-    @test Grafico.resolve(chained, nothing, (;)).max_h == [25.0]
+    @test Grafico.resolve(chained, nothing, _ -> (;)).max_h == [25.0]
 end
 
 @testset "apply groups rows in the order of their first rows, and missing is a group of its own" begin

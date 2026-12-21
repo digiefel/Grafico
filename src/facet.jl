@@ -87,12 +87,6 @@ function consistent_attribute(channel, attr)
     return all(axis -> Makie.to_value(getproperty(axis, attr)) == Makie.to_value(getproperty(ax, attr)), axes)
 end
 
-# An axis given as a spec holds only the settings given to it; the others are the defaults.
-function consistent_attribute(channel::AbstractArray{<:Union{Nothing, Pair{Tuple{Int64, Int64}, Makie.BlockSpec}}}, attr)
-    values = [get(axis.kwargs, attr, nothing) for axis in nonemptyaxes(channel)]
-    return all(v -> isequal(Makie.to_value(v), Makie.to_value(first(values))), values)
-end
-
 consistent_xlabels(channel) = consistent_attribute(channel, :xlabel)
 consistent_ylabels(channel) = consistent_attribute(channel, :ylabel)
 consistent_xaxis(channel) = consistent_xlabels(channel) && (any(!isaxis2d, nonemptyaxes(channel)) || consistent_attribute(channel, :xscale)) # TODO: remove special case once Axis3 supports scales
@@ -212,7 +206,6 @@ end
 ## Layout helpers
 
 isaxis2d(::Axis) = true
-isaxis2d(b::Makie.BlockSpec) = b.type === :Axis
 isaxis2d(::Axis3) = false
 isaxis2d(ax::AxisSpec) = ax.type <: Axis
 isaxis2d(ae::AxisEntries) = isaxis2d(ae.axis)
@@ -325,7 +318,6 @@ end
 (g::GetAttr)(collection, args...) = getproperty(collection, Symbol(g.var, args...))
 
 nonemptyaxes(channel) = (ae.axis for ae in channel if !isempty(ae.entries))
-nonemptyaxes(channel::AbstractArray{<:Union{Nothing, Pair{Tuple{Int64, Int64}, Makie.BlockSpec}}}) = (a[2] for a in channel if a !== nothing)
 
 """
     deleteemptyaxes!(grid::AbstractArray{AxisEntries})

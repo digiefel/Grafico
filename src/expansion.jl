@@ -35,7 +35,7 @@ has_data(@nospecialize(expression)) = Meta.isexpr(expression, :call) && expressi
 function map_mapped(f, expression; chosen=value -> !isempty(paths(value)))
     expression isa Expr || return expression
     if Meta.isexpr(expression, :call) && expression.args[1] === :mapping
-        ## A list of values, as `y` and `y2` give, has each of them.
+        ## A list of values, such as `[:air, :feels]`, has each of them.
         function mapped(value)
             if Meta.isexpr(value, :call) && value.args[1] === :(=>)
                 return Expr(:call, :(=>), mapped(value.args[2]), value.args[3:end]...)
@@ -254,39 +254,9 @@ function call_arguments(call)
     return positional, named
 end
 
-# The expression with each `mapping` whose `y` takes several values: `y2`, `y3` and so on add values
-# to `y`, which `y1` also names, so that `y` is their list, `[y, y2]`, and `ydims()` maps which of them
-# a point comes from, as `dims(1)`. A `y` by place is the first value.
-function positions_named(@nospecialize(expression))
-    expression isa Expr || return expression
-    expression = Expr(expression.head, Any[positions_named(a) for a in expression.args]...)
-    Meta.isexpr(expression, :call) && expression.args[1] === :mapping || return expression
-    positional, named = call_arguments(expression)
-    number(name) = (found = match(r"^y(\d*)$", String(name))) === nothing ? nothing : isempty(found[1]) ? 1 : parse(Int, found[1])
-    ys = sort([(number(name), value) for (name, value) in named if number(name) !== nothing]; by = first)
-    rest = [Expr(:kw, name, dimension_selector(value)) for (name, value) in named if number(name) === nothing]
-    several = length(ys) > 1 || length(ys) == 1 && ys[1][1] > 1
-    several || return Expr(:call, :mapping, Expr(:parameters, rest..., (Expr(:kw, name, value) for (name, value) in named if number(name) !== nothing)...), positional...)
-    allunique(first.(ys)) || error("`mapping` has the same y twice, such as y and y1")
-    values = last.(ys)
-    if length(positional) >= 2
-        pushfirst!(values, positional[2])
-        positional = positional[[1; 3:end]]
-    end
-    return Expr(:call, :mapping, Expr(:parameters, rest..., Expr(:kw, :y, Expr(:vect, values...))), positional...)
-end
-
 function uses(@nospecialize(expression), name::Symbol)
     expression === name && return true
     return expression isa Expr && any(e -> uses(e, name), expression.args)
-end
-
-# Resolve the grammar's y-series selector before lifting runtime inputs. The
-# marker also occurs inside labels and transformed mappings.
-function dimension_selector(@nospecialize(e))
-    Meta.isexpr(e, :call) && e.args == [:ydims] && return :(dims(1))
-    e isa Expr || return e
-    return Expr(e.head, Any[dimension_selector(a) for a in e.args]...)
 end
 
 # Evaluate the structural inputs of a complete @plot block together. Named
@@ -306,7 +276,6 @@ function bind_plot_inputs(expressions,names=Symbol[])
     reads_result(@nospecialize(e))=any(name -> uses(e,name),names)
     function selector(@nospecialize(e))
         reads_result(e) && return e
-        e = dimension_selector(e)
         Meta.isexpr(e, :parameters) && return Expr(:parameters, Any[selector(a) for a in e.args]...)
         Meta.isexpr(e, :kw) && return Expr(:kw, e.args[1], selector(e.args[2]))
         if (e isa Symbol || e isa Expr) && isempty(paths(e))
@@ -355,8 +324,8 @@ path. `nothing` when `input` gives no columns. Downstream packages may add metho
 sample_columns(_) = nothing
 
 # `layer` with each value of its mapping that reads paths, a `Path` or a `Formula`, replaced by
-# `f(value)`. A title or a function after `=>` stays, and a list of values, as `y` and `y2` give, has
-# each of them replaced.
+# `f(value)`. A title or a function after `=>` stays, and a list of values, such as
+# `[:air, :feels]`, has each of them replaced.
 function map_paths(f, layer::Layer)
     mapped(value::Pair) = mapped(first(value)) => last(value)
     mapped(value::AbstractVector) = any(v -> v isa Union{Pair,Path,Formula}, value) ? map(mapped, value) : value
@@ -467,8 +436,8 @@ end
 # The layers of the line over `input`, after their computations. A layer without data reads
 # its paths from the input's items, and a layer of `data(items)` from those items; a layer of a
 # table names its columns. A line that reads a result in `results` takes its values from the result's
-# groups. `axes` are the settings of the x and y scales, which the analyses take.
-function resolve(line::InputLine, input, results::Dict{Symbol,Any}, axes::NamedTuple; header=nothing)
+# groups. `axes` gives the settings of an axis by its name, which the analyses take.
+function resolve(line::InputLine, input, results::Dict{Symbol,Any}, axes; header=nothing)
     if line.result !== nothing
         result = results[line.result]
         line.layer isa ResultShape && return _resolve_result_shape(line.layer, result)
@@ -547,46 +516,22 @@ The plot drawn over `input`: its named lines run in order, then its lines read t
 `input`, or of the results of the named lines, and its legend texts and annotations take those
 results. A plot with data of its own, such as `data(df)`, has nothing to read and stays as it is.
 """
-function resolve(plot::Graphic, input, results=Dict{Symbol,Any}())
-    axes = axis_settings(plot)
+function resolve(plot::Graphic, input, results=Dict{Symbol,Any}(); axes=axis_settings(plot))
     results = copy(results)
     for (name, line) in plot.steps
         results[name] = resolve(inherited(plot, line), input, results, axes)
     end
     rows = IdDict{Any,Any}()
     texts = Pair{Symbol,Any}[role => (text isa LegendText ? resolve(text, input, results, rows) : text) for (role, text) in plot.texts]
-    ## A line with settings of its own computes with them, and takes the others from the block.
+    ## A line with settings of its own computes with them, and takes the others from the block. The
+    ## settings of an axis are those of all lines, which share it.
     block = Accessors.@set plot.texts = texts
     lines = [term(line) !== nothing && line.layers isa InputLine ?
-        PlotLine(resolve(under(block, own_plot(plot, line.layers)), input, results), Symbol[], line.drawn) : line.layers isa InputLine ?
+        PlotLine(resolve(under(block, own_plot(plot, line.layers)), input, results; axes), Symbol[], line.drawn) : line.layers isa InputLine ?
         PlotLine(resolve(inherited(plot, line.layers), input, results, axes; header=plot.header), shared_roles(plot, line.layers), line.drawn,
             line.layers.result) : line
         for line in plot.lines]
     return Accessors.setproperties(plot; lines, steps=Pair{Symbol,InputLine}[], texts)
-end
-
-# The settings of the x and y axes of `plot` that its computations take, from `Theme(Axis = ...)`
-# defaults overridden by its `Axes(...)` lines. Limits never filter rows before `apply`.
-function axis_settings(plot::Graphic)
-    settings = Dict{Symbol,Any}()
-    if plot.theme !== nothing
-        ax_theme = _theme_block(plot.theme, :Axis)
-        for (ax_key, role) in ((:xscale, :x), (:yscale, :y))
-            if haskey(ax_theme, ax_key) && ax_theme[ax_key] !== identity
-                settings[role] = (; scale = ax_theme[ax_key])
-            end
-        end
-    end
-    for step in plot.axes, (key, value) in pairs(step)
-        if key in (:x, :y) && value isa NamedTuple
-            settings[key] = merge(get(settings, key, (;)), value)
-        elseif key === :xscale
-            settings[:x] = merge(get(settings, :x, (;)), (; scale = value))
-        elseif key === :yscale
-            settings[:y] = merge(get(settings, :y, (;)), (; scale = value))
-        end
-    end
-    return (; settings...)
 end
 
 """

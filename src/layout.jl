@@ -17,21 +17,17 @@ function _copy_layout(grid::Makie.GridLayoutSpec, copies)
         xaxislinks = links(grid.xaxislinks), yaxislinks = links(grid.yaxislinks))
 end
 
-# One ordinary panel belongs directly in the parent grid. This lets Makie align
+# The axes of one ordinary panel belong directly in the parent grid. This lets Makie align
 # its plotting area with its neighbours, including their different decorations.
 function _panel_content(grid::Makie.GridLayoutSpec)
-    if length(grid.content) == 1 && grid.colsizes == [Makie.Auto()] &&
-            grid.rowsizes == [Makie.Auto()] && grid.alignmode == Makie.Inside() &&
-            grid.tellheight && grid.tellwidth
-        position, child = only(grid.content)
-        if position == (1:1, 1:1, Makie.GridLayoutBase.Inner()) &&
-                child isa Makie.BlockSpec && child.type in (:Axis, :Axis3)
-            return child
-        end
-    end
-    grid
+    alone = !isempty(grid.content) && grid.colsizes == [Makie.Auto()] &&
+        grid.rowsizes == [Makie.Auto()] && grid.alignmode == Makie.Inside() &&
+        grid.tellheight && grid.tellwidth
+    in_panel((position, child)) = position == (1:1, 1:1, Makie.GridLayoutBase.Inner()) &&
+        child isa Makie.BlockSpec && child.type in (:Axis, :Axis3)
+    return alone && all(in_panel, grid.content) ? last.(grid.content) : [grid]
 end
-_panel_content(block) = block
+_panel_content(block) = [block]
 
 function _layout_axes(block::Makie.BlockSpec)
     block.type === :Axis ? [block] : Makie.BlockSpec[]
@@ -106,6 +102,7 @@ function _labels_in_empty_cells!(records, cells, grid)
                 for (pos, _) in cells if pos[3] isa Makie.GridLayoutBase.Inner]
     for record in records
         haskey(record.axis.kwargs, :alignmode) && continue
+        any(isnothing, axis_name.(Ref(record.axis), (:x, :y))) && continue
         sides = Pair{Symbol,Any}[]
         for dimension in (:x, :y)
             side = get(record.axis.kwargs, Symbol(dimension, :axisposition),
@@ -151,30 +148,37 @@ function _merge_layout_links(groups)
     merged
 end
 
+# The settings of a `Layout` that place panels and axes. The others are those of Makie's grid.
+const _PANEL_LAYOUT_KEYS = (:linkxaxes, :linkyaxes, :hidexdecorations, :hideydecorations,
+    :cols, :rows, :by_col, :wrap, :col, :row, :singlexlabel, :singleylabel, :size)
+
 function _layout_spec(original::Makie.GridLayoutSpec, settings)
-    isempty(settings) && return original
+    isempty(settings) && isempty(_layout_links(original, :x)) && isempty(_layout_links(original, :y)) && return original
+    ## Makie links axes only as the outermost grid says, so the links of the grids inside move to it.
     settings = _unobserve((; settings...))
     copies = IdDict{Any,Any}()
     grid = _copy_layout(original, copies)
-    cells = [position => _panel_content(child) for (position, child) in grid.content]
+    cells = [position => content for (position, child) in grid.content for content in _panel_content(child)]
     records = [(; rows = position[1], cols = position[2], axis)
                for (position, child) in cells for axis in _layout_axes(child)]
     xlinks, ylinks = _layout_links(grid, :x), _layout_links(grid, :y)
     for (dimension, links) in ((:x, xlinks), (:y, ylinks))
         directional = dimension === :x ? :colwise : :rowwise
-        directional_groups = _layout_groups(records, dimension, directional)
-        mode = normalize_link(get(settings, Symbol(:link, dimension, :axes), :none),
-            dimension, _consistent_layout_axis(records, dimension),
-            all(group -> _consistent_layout_axis(group, dimension), directional_groups))
-        groups = _layout_groups(records, dimension, mode)
-        append!(links, [[record.axis for record in group] for group in groups])
-        if normalize_hide(get(settings, Symbol(:hide, dimension, :decorations), Makie.automatic), mode, dimension)
-            _hide_layout_decorations!(mode === :none ? directional_groups : groups, dimension)
+        ## The axes with the same name link, such as the `y2` of two plots.
+        for name in filter(!isnothing, unique(axis_name(record.axis, dimension) for record in records))
+            named = filter(record -> axis_name(record.axis, dimension) === name, records)
+            directional_groups = _layout_groups(named, dimension, directional)
+            mode = normalize_link(get(settings, Symbol(:link, dimension, :axes), :none),
+                dimension, _consistent_layout_axis(named, dimension),
+                all(group -> _consistent_layout_axis(group, dimension), directional_groups))
+            groups = _layout_groups(named, dimension, mode)
+            append!(links, [[record.axis for record in group] for group in groups])
+            if normalize_hide(get(settings, Symbol(:hide, dimension, :decorations), Makie.automatic), mode, dimension)
+                _hide_layout_decorations!(mode === :none ? directional_groups : groups, dimension)
+            end
         end
     end
     _labels_in_empty_cells!(records, cells, grid)
-    controls = (:linkxaxes, :linkyaxes, :hidexdecorations, :hideydecorations,
-                :cols, :rows, :by_col, :wrap, :col, :row, :singlexlabel, :singleylabel, :size)
     native_value(key, value) = if key in (:rowgaps, :colgaps) && value isa Real
         Makie.Fixed(value)
     elseif key in (:rowsizes, :colsizes) && value isa AbstractVector
@@ -183,7 +187,7 @@ function _layout_spec(original::Makie.GridLayoutSpec, settings)
         value
     end
     native = (; (key => native_value(key, value)
-                 for (key, value) in pairs(settings) if key ∉ controls)...)
+                 for (key, value) in pairs(settings) if key ∉ _PANEL_LAYOUT_KEYS)...)
     isempty(native) && isempty(xlinks) && isempty(ylinks) && all(k -> !haskey(settings, k), (:linkxaxes, :linkyaxes, :hidexdecorations, :hideydecorations)) && return original
     S.GridLayout(cells;
         grid.colsizes, grid.rowsizes, grid.colgaps, grid.rowgaps,

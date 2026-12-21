@@ -118,8 +118,9 @@ Multiply a `Graphic` by [`Axes`](@ref), [`Scales`](@ref), [`Layout`](@ref), [`In
 [`annotate`](@ref), [`inset`](@ref), or a Makie `Theme` to customize the whole plot.
 
 Add plots to draw them in one panel, as in `a * Scales(color = :thermal) + b * Scales(color = :blues)`.
-Each keeps its settings: plots with equal settings share a scale, and the others have a legend, colorbar
-or axis of their own. A setting of the whole panel, such as `title`, must be the same in both.
+Plots with equal `Scales` share a scale, and the others have a legend or colorbar of their own. Plots share
+the axes that they both name: two plots with `y` draw on one axis, while `y2` is another one. It is an
+error if they give conflicting settings to one axis or to the panel, such as two titles.
 """
 struct Graphic
     ## The layer that each line takes its data and mapping from, such as `data(df) * mapping(:x, :y)`
@@ -230,11 +231,11 @@ mapping. A `y` without `x` draws its values against the vertical axis: `mapping(
 visual(Hist)` is a histogram whose bars grow to the right, unless the `visual` sets `direction`. A
 line with only `y` takes the header's `x`.
 
-A mapping can draw several values on the vertical axis: `y2`, `y3` and so on are drawn as well as
-`y`, which can also be named `y1`. `ydims()` maps which of them a point shows, and each title after
-`=>` names one of them in the legend:
+A list draws several columns on one axis, and `y2`, `y3`, ... or `x2`, `x3`, ... draw a column on an axis of its
+own, which [`Axes`](@ref) sets. [`ydims()`](@ref ydims) tells the columns apart, and a title after `=>` names one
+of them in the legend:
 
-    mapping(; x=:gap, y=:Rp => "V > 0", y2=:Rm => "V < 0", marker=ydims(), linestyle=ydims())
+    mapping(:gap, [:Rp => "V > 0", :Rm => "V < 0"]; y2=:current, color=ydims())
 
 With a header and a block, each line of the block is a layer of the header, and the layers are
 drawn in order. A line that evaluates to `nothing` or `false` is left out. A block of settings
@@ -256,7 +257,6 @@ macro plot(header, block)
     header, block = keep_function_code(header, assigned), keep_function_code(block, assigned)
     header, block = column_formulas(header), column_formulas(block)
     (header,block),wrap_data=bind_plot_inputs((header,block),assigned)
-    header, block = positions_named(header), positions_named(block)
     lines = filter(line -> !(line isa LineNumberNode), block.args)
     invisible = [Meta.isexpr(line, :macrocall) && line.args[1] === Symbol("@invisible") for line in lines]
     lines = [hidden ? last(line.args) : line for (line, hidden) in zip(lines, invisible)]
@@ -385,7 +385,7 @@ end
 
 macro plot(declaration)
     (declaration,),wrap_data=bind_plot_inputs((column_formulas(keep_function_code(declaration)),))
-    line = :($PlotLine($InputLine($(map_mapped(path_value, positions_named(declaration))), nothing), Symbol[], true))
+    line = :($PlotLine($InputLine($(map_mapped(path_value, declaration)), nothing), Symbol[], true))
     return esc(wrap_data(:($Graphic($PlotLine[$line]))))
 end
 

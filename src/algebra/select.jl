@@ -49,6 +49,19 @@ in such scenarios could be `row = dims(1), col = dims(2)`, for example.
 """
 dims(args...) = DimsSelector(args)
 
+"""
+    ydims()
+
+The y column that a point shows, for a role such as `color`, `linestyle`, `row` or `dodge`. It tells apart
+the columns of a list and those on other axes, and each has the title after its `=>`, or the name of its
+column:
+
+```julia
+mapping(:month, [:air, :feels => "feels like"]; y2 = :rain, color = ydims())
+```
+"""
+ydims() = dims(1)
+
 function (d::DimsSelector)(c::CartesianIndex{N}) where {N}
     t = ntuple(N) do n
         return n in d.dims ? c[n] : 1
@@ -150,10 +163,12 @@ function _order_bins(data, raw_bins::AbstractVector, by, rev::Bool)
         for (i, item) in enumerate(by)
             pos_map[unwrap(item)] = i
         end
-        known = sort(filter(c -> haskey(pos_map, unwrap(c)), cats); by = c -> pos_map[unwrap(c)])
+        ## A listed category keeps its place in the list, also in data without the others, so that all
+        ## layers that share a scale agree on the order.
         rest = sort(filter(c -> !haskey(pos_map, unwrap(c)), cats); lt = natural_lt)
-        combined = vcat(known, rest)
-        rev ? reverse(combined) : combined
+        foreach(((i, c),) -> pos_map[unwrap(c)] = length(by) + i, enumerate(rest))
+        place(c) = rev ? length(by) + length(rest) + 1 - pos_map[unwrap(c)] : pos_map[unwrap(c)]
+        return Dict{Any,UInt16}(c => UInt16(place(c)) for c in cats)
     else
         throw(ArgumentError("Unsupported `by` specification in `binned`: $(repr(by)). Use `:col => fn`, `:count`, `:data`, a function, or a list of categories."))
     end

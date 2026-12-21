@@ -237,7 +237,7 @@ end
     @test sort([maximum(last.(line[1][])) for line in plots_of(figure(two), Lines)]) ≈ [2.0, 20.0]
     scaled = @plot data(rows) * mapping(:x, :I) begin
         visual(Lines)
-        mapping(:x, :I => v -> 10v) * visual(Lines) * Axes(y = (; scale = log10))
+        mapping(:x; y2 = :I => v -> 10v) * visual(Lines) * Axes(y2 = (; scale = log10, position = :right))
     end
     @test sort([axis.yaxisposition[] for axis in axes_of(figure(scaled))]) == [:left, :right]
 end
