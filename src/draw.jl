@@ -255,7 +255,7 @@ end
     draw!(fig, d::AbstractDrawable, scales::Scales = _internal_scales(); [axis, facet])
 
 Draw an `AbstractDrawable` (`Layer` or `Layers`) onto an existing Makie `fig`, grid position, or
-axis. For reactive or composed plots, prefer [`figure`](@ref).
+axis. For reactive plots and grids of plots, prefer [`figure`](@ref).
 """
 function draw!(
         fig, d::AbstractDrawable, scales::Scales = _internal_scales();

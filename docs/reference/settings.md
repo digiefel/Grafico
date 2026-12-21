@@ -1,7 +1,7 @@
 # Axes, Scales, Layout, Theme & Annotations
 
-Plot-wide modifiers can be placed inside a [`@plot`](@ref) block or multiplied onto any plot or
-[`ComposedFigure`](@ref) in any order:
+Plot-wide modifiers can be placed inside a [`@plot`](@ref) block or multiplied onto any plot in any
+order. A grid of plots, such as [`Graphic([a b])`](@ref Graphic), takes `Layout` and `Theme`:
 
 ```julia
 plt *
@@ -26,7 +26,6 @@ Scales
 
 ```@docs
 Layout
-ComposedFigure
 wrapped
 clipped
 FacetSize

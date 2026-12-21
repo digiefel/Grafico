@@ -285,7 +285,7 @@ Base.:+(plot::AbstractAlgebraic, m::AbstractMark) =
 Base.:+(m::AbstractMark, plot::AbstractAlgebraic) =
     _contains_plot(m) ? m + MarkTransform() * plot : mark_layers(m) + plot
 function Base.:+(plot::Graphic, m::AbstractMark)
-    _contains_plot(m) && return _PlotOverlay(plot, m)
+    (is_grid(plot) || _contains_plot(m)) && return _PlotOverlay(plot, m)
     return Accessors.@set plot.lines = [plot.lines; PlotLine(InputLine(m, nothing), Symbol[], true)]
 end
 

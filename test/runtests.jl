@@ -78,7 +78,7 @@ end
     window=Observable((0.,4.))
     graph=data((x=[1.,2.,3.],y=[2.,3.,4.]))*mapping(:x,:y)*counted*visual(Lines;color=colour)
     graph=graph*Axes(x=(;limits=window))
-    fig=figure(graph|graph)
+    fig=figure([graph graph])
     before=calls[]
     original=plots_of(fig,Lines)
     window[]=(.5,2.5)
@@ -119,11 +119,11 @@ end
     @test calls[] == initial
 
     live=Observable(base)
-    @test length(axes_of(figure(live|base))) == 2
-    @test length(axes_of(figure(live/base))) == 2
+    @test length(axes_of(figure([live base]))) == 2
+    @test length(axes_of(figure([live; base]))) == 2
     @test length(axes_of(figure([base live; live base]))) == 4
-    @test length(axes_of(figure(nothing|base))) == 1
-    @test length(axes_of(figure(base/nothing))) == 1
+    @test length(axes_of(figure([nothing base]))) == 1
+    @test length(axes_of(figure([base; nothing]))) == 1
     @test_throws ArgumentError figure([1 2;3 4])
     @test hcat(Observable(1),Observable(2)) isa Matrix
     @test vcat(Observable(1),Observable(2)) isa Vector
@@ -168,7 +168,7 @@ end
     window=Observable((0.,4.))
     sibling=data(rows)*mapping(:x,:y)*visual(Lines)*Axes(x=(limits=window,))
     child=Observable{Any}(data(rows)*mapping(:x,:y)*visual(Scatter))
-    fig=figure(child|sibling)
+    fig=figure([child sibling])
     axis=axes_of(fig)[2]
     line=only(plots_of(fig,Lines))
     window[]=(.5,2.5)
@@ -177,8 +177,8 @@ end
     @test axis in axes_of(fig)
     @test axis.limits[][1] == (.5,2.5)
     @test only(plots_of(fig,Lines)) === line
-    @test length(axes_of(figure(sibling|Observable{Any}(nothing)))) == 1
-    @test length(axes_of(figure(Observable{Any}(nothing)/sibling))) == 1
+    @test length(axes_of(figure([sibling Observable{Any}(nothing)]))) == 1
+    @test length(axes_of(figure([Observable{Any}(nothing); sibling]))) == 1
 
     empty=figure([nothing sibling];figure_kw=(size=(800,400),))
     colorbuffer(empty)
@@ -337,7 +337,7 @@ end
     @test_throws ArgumentError Axes(x = (; bogus = 1))
 end
 
-@testset "Scales, Theme, Layout, and composed legend merging" begin
+@testset "Scales, Theme, Layout, and shared legends of a grid" begin
     rows = [(month = m, temp = base + m, rain = 10.0 * m, city = c)
             for (c, base) in (("Oslo", 5.0), ("Rome", 15.0), ("Lima", 18.0)) for m in 1:3]
     ## Scales rejects axis and facet roles.
@@ -393,9 +393,9 @@ end
     p1 = data(rows) * mapping(:month, :temp; color = binned(:city)) * visual(Lines)
     p2 = data(rows) * mapping(:month, :rain; color = binned(:city)) * visual(Lines)
     p3 = data(rows) * mapping(binned(:city), :rain; color = binned(:city)) * apply(:rain => sum) * visual(BarPlot)
-    unmerged = figure((p1 | p2) / p3)
+    unmerged = figure(Graphic([Graphic([p1 p2]); p3]))
     @test count(b -> b isa Legend, unmerged.content) == 3
-    merged = figure(((p1 | p2) / p3) * Layout(sharelegend = true) * Theme(Legend = (; position = :bottom)))
+    merged = figure(Graphic([Graphic([p1 p2]); p3]) * Layout(sharelegend = true) * Theme(Legend = (; position = :bottom)))
     @test count(b -> b isa Legend, merged.content) == 1
     leg_m = only(filter(b -> b isa Legend, merged.content))
     @test length(only(leg_m.entrygroups[])[2]) == 3
@@ -409,7 +409,7 @@ end
     rows = [(; x, y = x * k, col, row) for x in 1:3 for (k, col) in ((1, "a"), (2, "b")) for row in ("c", "d")]
     panel = data(rows) * mapping(:x => "X", :y => "Y") * visual(Scatter)
     facets = data(rows) * mapping(:x => "X", :y => "Y"; col = :col, row = :row) * visual(Scatter)
-    grid = [panel panel; panel panel] * Layout(linkyaxes = :all)
+    grid = Graphic([panel panel; panel panel]) * Layout(linkyaxes = :all)
     ## The number of panels with a y label and with numbers on y, and of labels that several panels share.
     function drawn(plot; settings...)
         fig = figure(plot * Layout(; settings...))
@@ -425,10 +425,10 @@ end
         @test drawn(plot; shareylabel = false, shareyticks = false) == (4, 4, 0)
     end
     ## Combined plots with facets have one label too, and different labels cannot be shared.
-    @test drawn([facets; facets]; shareylabel = true)[[1, 3]] == (0, 1)
+    @test drawn(Graphic([facets; facets]); shareylabel = true)[[1, 3]] == (0, 1)
     other = data(rows) * mapping(:x => "X", :y => "Z") * visual(Scatter)
-    @test drawn([panel other]; linkyaxes = :all) == (2, 1, 0)
-    @test_throws ArgumentError figure([panel; other] * Layout(shareylabel = true))
+    @test drawn(Graphic([panel other]); linkyaxes = :all) == (2, 1, 0)
+    @test_throws ArgumentError figure(Graphic([panel; other]) * Layout(shareylabel = true))
     @test_throws ArgumentError Layout(shareylabels = true)
 end
 

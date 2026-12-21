@@ -8,7 +8,7 @@ using PrecompileTools: @compile_workload, @setup_workload
 
 export Smooth
 export @plot, @invisible, @manipulate, manipulate, figure, spec, ydims, apply, scaled, pixels, results
-export Graphic, Axes, Scales, Layout, Inspector, ComposedFigure
+export Graphic, Axes, Scales, Layout, Inspector
 export annotate, Callout, LabelBox, inset
 public mark_handles
 public graphic, evaluate_code, graphic_input, sample_columns, has_data, set_line, set_visual, set_plottype, set_visible, add_line, remove_line, move_line

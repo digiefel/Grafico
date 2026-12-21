@@ -78,14 +78,14 @@ _snapshot(m::CompositeMark) = CompositeMark(AbstractMark[_snapshot(child) for ch
 Base.:+(plot::Makie.Observable, m::AbstractMark) =
     _contains_plot(m) ? _PlotOverlay(plot, m) : _lift_call(+, plot, m)
 function Base.:+(m::AbstractMark, plot::Graphic)
-    _contains_plot(m) && return m + MarkTransform() * plot
+    (is_grid(plot) || _contains_plot(m)) && return m + MarkTransform() * plot
     return Accessors.@set plot.lines = [PlotLine(InputLine(m, nothing), Symbol[], true); plot.lines]
 end
 Base.:+(m::AbstractMark, plot::Makie.Observable) =
     _contains_plot(m) ? m + MarkTransform() * plot : _lift_call((value, annotation) -> annotation + value, plot, m)
 Base.:+(plot::_PlotOverlay, m::AbstractMark) = _PlotOverlay(plot.base, plot.graphic + m)
 Base.:+(m::AbstractMark, plot::_PlotOverlay) = m + MarkTransform() * plot
-Base.:+(plot::Union{ComposedFigure,Makie.GridLayoutSpec}, m::AbstractMark) = _PlotOverlay(plot, m)
+Base.:+(plot::Makie.GridLayoutSpec, m::AbstractMark) = _PlotOverlay(plot, m)
 
 # Lower graphic leaves only after retaining the transform tree. The same chart
 # declaration used twice gets two native instances, with independent layouts.

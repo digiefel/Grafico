@@ -169,8 +169,8 @@ end
 #
 # ## Multi-Panel Dashboards with Custom Column Ratios
 #
-# Combine panels with `|`, `/`, or `[a b; c d]`. Multiply the resulting `ComposedFigure` by
-# `Layout(...)` for relative widths, and for one legend with `sharelegend = true`.
+# `Graphic([a b; c d])` draws plots in a grid. Multiply it by `Layout(...)` for relative widths, and for one
+# legend with `sharelegend = true`.
 #
 #-
 temp_panel =
@@ -186,7 +186,7 @@ rain_panel =
     visual(BarPlot) *
     Axes(title = "Annual Mean Rainfall")
 
-(temp_panel | rain_panel) *
+Graphic([temp_panel rain_panel]) *
     Layout(colsizes = [Auto(1.6), Auto(1.0), Auto()], colgaps = 20, sharelegend = true)
 #-
 #
