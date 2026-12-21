@@ -74,6 +74,18 @@ function continuous_colorbar(colorscale::ContinuousScale)
 
     scale = something(colorscale.props.channelprops.scale, identity)
 
+    if _is_smart_log_scale(scale)
+        return (;
+            label,
+            limits,
+            colormap,
+            lowclip,
+            highclip,
+            scale,
+            ticks = SmartLogTicks(),
+        )
+    end
+
     return (;
         label,
         limits,

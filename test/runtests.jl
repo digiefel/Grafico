@@ -588,3 +588,205 @@ end
     ## `scale` is no longer exported.
     @test !isdefined(Grafico, :scale)
 end
+
+@testset "Smart log ticks" begin
+    t = Grafico.SmartLogTicks()
+    mt = Grafico.SmartLogMinorTicks()
+
+    ## Narrow log10 range (like tree heights 6..32 m): 1-2-5 falls back to 1..9 plain integers.
+    vals_n, lbls_n = Makie.get_ticks(t, log10, Makie.automatic, 6.0, 32.0)
+    @test vals_n == [6.0, 7.0, 8.0, 9.0, 10.0, 20.0, 30.0]
+    @test lbls_n == ["6", "7", "8", "9", "10", "20", "30"]
+    @test isempty(Makie.get_minor_tickvalues(mt, log10, vals_n, 6.0, 32.0))
+
+    ## Exactly 1 decade (1..10): powers of 10 + 2..9 minor ticks.
+    vals_1d, lbls_1d = Makie.get_ticks(t, log10, Makie.automatic, 1.0, 10.0)
+    @test vals_1d == [1.0, 10.0]
+    @test lbls_1d == ["1", "10"]
+    @test Makie.get_minor_tickvalues(mt, log10, vals_1d, 1.0, 10.0) == Float64.(2:9)
+
+    ## Moderate multi-decade (0.1..1000): plain powers of 10 (max 4 chars) + 2..9 minor ticks.
+    vals_m, lbls_m = Makie.get_ticks(t, log10, Makie.automatic, 0.1, 1000.0)
+    @test vals_m == [0.1, 1.0, 10.0, 100.0, 1000.0]
+    @test lbls_m == ["0.1", "1", "10", "100", "1000"]
+    minor_m = Makie.get_minor_tickvalues(mt, log10, vals_m, 0.1, 1000.0)
+    @test !isempty(minor_m)
+    @test length(minor_m) == 4 * 8
+    @test 0.2 in minor_m && 900.0 in minor_m
+
+    ## 7 decades (1e-2..1e5): every decade, all RichText 10^k (since "10000" > 4 chars).
+    vals_7, lbls_7 = Makie.get_ticks(t, log10, Makie.automatic, 1e-2, 1e5)
+    @test [round(Int, log10(v)) for v in vals_7] == collect(-2:5)
+    @test all(l -> l isa Makie.RichText, lbls_7)
+    @test isempty(Makie.get_minor_tickvalues(mt, log10, vals_7, 1e-2, 1e5))
+
+    ## 9 decades (1e-3..1e6): still every decade (no skipping below 10 decades), no minor ticks.
+    vals_9, lbls_9 = Makie.get_ticks(t, log10, Makie.automatic, 1e-3, 1e6)
+    @test [round(Int, log10(v)) for v in vals_9] == collect(-3:6)
+    @test all(l -> l isa Makie.RichText, lbls_9)
+    @test isempty(Makie.get_minor_tickvalues(mt, log10, vals_9, 1e-3, 1e6))
+
+    ## Extreme 12 decades (1e-5..1e7): stride 2 powers of 10 with RichText superscripts, no minor ticks.
+    vals_w, lbls_w = Makie.get_ticks(t, log10, Makie.automatic, 1e-5, 1e7)
+    @test [round(Int, log10(v)) for v in vals_w] == collect(-4:2:6)
+    @test all(l -> l isa Makie.RichText, lbls_w)
+    @test isempty(Makie.get_minor_tickvalues(mt, log10, vals_w, 1e-5, 1e7))
+
+    ## Narrow tiny range (2e-6..9e-6): scientific RichText labels (plain > 4 chars).
+    vals_tiny, lbls_tiny = Makie.get_ticks(t, log10, Makie.automatic, 2e-6, 9e-6)
+    @test length(vals_tiny) >= 3
+    @test all(l -> l isa Makie.RichText, lbls_tiny)
+
+    ## Ultra-narrow zoom (10.5..14.5): linear ticks in data space.
+    vals_u, lbls_u = Makie.get_ticks(t, log10, Makie.automatic, 10.5, 14.5)
+    @test length(vals_u) >= 3
+    @test all(v -> 10.5 <= v <= 14.5, vals_u)
+    @test all(l -> l isa String, lbls_u)
+
+    ## log2 scale (1..64): powers of 2 as plain numbers.
+    vals_2, lbls_2 = Makie.get_ticks(t, log2, Makie.automatic, 1.0, 64.0)
+    @test vals_2 == [1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0]
+    @test lbls_2 == ["1", "2", "4", "8", "16", "32", "64"]
+
+    ## Custom formatter callback is respected (Makie passes the vector of tick values).
+    vals_f, lbls_f = Makie.get_ticks(t, log10, vs -> ["$(Int(round(v)))m" for v in vs], 1.0, 100.0)
+    @test vals_f == [1.0, 10.0, 100.0]
+    @test lbls_f == ["1m", "10m", "100m"]
+
+    ## Configurable SmartLogTicks API: target count, stride, explicit values, minus sign.
+    vals_t4a, lbls_t4a = Makie.get_ticks(SmartLogTicks(4), log10, Makie.automatic, 1e-2, 1e4)
+    @test [round(Int, log10(v)) for v in vals_t4a] == [-2, 0, 2, 4]
+    @test all(l -> l isa Makie.RichText, lbls_t4a)
+
+    vals_t4b, lbls_t4b = Makie.get_ticks(SmartLogTicks(4), log10, Makie.automatic, 1e-3, 1e6)
+    @test [round(Int, log10(v)) for v in vals_t4b] == [-3, 0, 3, 6]
+    @test all(l -> l isa Makie.RichText, lbls_t4b)
+
+    vals_str, _ = Makie.get_ticks(SmartLogTicks(; stride = 2), log10, Makie.automatic, 1e-2, 1e4)
+    @test [round(Int, log10(v)) for v in vals_str] == [-2, 0, 2, 4]
+
+    vals_vec, lbls_vec = Makie.get_ticks(SmartLogTicks([1e-2, 1.0, 1e2, 1e4]), log10, Makie.automatic, 1e-2, 1e4)
+    @test vals_vec == [1e-2, 1.0, 1e2, 1e4]
+    @test all(l -> l isa Makie.RichText, lbls_vec)
+
+    ## Orthogonal tickformat symbols (:powers, :plain, :E, :e).
+    fmt_pow = Grafico._resolve_tickformat(:powers)
+    @test all(l -> l isa Makie.RichText, fmt_pow([0.1, 1.0, 10.0, 100.0, 1000.0]))
+    @test Grafico._resolve_tickformat(:plain)([0.01, 0.1, 1.0, 10.0, 100.0, 1000.0, 10000.0]) ==
+        ["0.01", "0.1", "1", "10", "100", "1000", "10000"]
+    @test Grafico._resolve_tickformat(:E)([1e-2, 1e-1, 1.0, 1e1, 1e2]) ==
+        ["1E−2", "1E−1", "1E+0", "1E+1", "1E+2"]
+    @test Grafico._resolve_tickformat(:E)([1e1, 1e2, 1e3, 1e4]) ==
+        ["1E1", "1E2", "1E3", "1E4"]
+    @test Grafico._resolve_tickformat(:e)([1e-2, 1.0, 1e1]) ==
+        ["1e−2", "1e+0", "1e+1"]
+    @test_throws ArgumentError Grafico._resolve_tickformat(:bogus)
+
+    ## Default minus is ASCII "-", customizable via `minus = "−"`.
+    _, lbls_def_m = Makie.get_ticks(SmartLogTicks(), log10, Makie.automatic, 1e-3, 1e4)
+    _, lbls_uni_m = Makie.get_ticks(SmartLogTicks(; minus = "−"), log10, Makie.automatic, 1e-3, 1e4)
+    @test occursin("-3", sprint(show, lbls_def_m[1]))
+    @test occursin("−3", sprint(show, lbls_uni_m[1]))
+
+    ## 12 decades use consistent stride 2 on both unpadded colorbar and padded axis.
+    vals_12_cb, _ = Makie.get_ticks(t, log10, Makie.automatic, 1e-5, 1e7)
+    vals_12_ax, _ = Makie.get_ticks(t, log10, Makie.automatic, 10.0^-5.6, 10.0^7.6)
+    @test vals_12_cb == vals_12_ax == 10.0 .^ (-4:2:6)
+
+    ## End-to-end orthogonal tickformat on log, explicit-tick, and linear axes.
+    rows = [(x = Float64(i), y = 10.0^(0.8 + 0.1i), z = 10.0^(i - 2)) for i in 1:6]
+    fig_pow = figure(data(rows) * mapping(:x, :y) * visual(Scatter) *
+        Axes(y = (; scale = log10, tickformat = :powers)))
+    ax_pow = only(axes_of(fig_pow))
+    @test ax_pow.yminorticks[] === mt
+    @test ax_pow.yminorticksvisible[] == true
+    _, ax_pow_lbls = Makie.get_ticks(ax_pow.yticks[], ax_pow.yscale[], ax_pow.ytickformat[], 0.1, 1000.0)
+    @test all(l -> l isa Makie.RichText, ax_pow_lbls)
+
+    fig_plain = figure(data(rows) * mapping(:x, :y) * visual(Scatter) *
+        Axes(y = (; scale = log10, tickformat = :plain)))
+    ax_plain = only(axes_of(fig_plain))
+    _, ax_plain_lbls = Makie.get_ticks(ax_plain.yticks[], ax_plain.yscale[], ax_plain.ytickformat[], 0.01, 10000.0)
+    @test ax_plain_lbls == ["0.01", "0.1", "1", "10", "100", "1000", "10000"]
+
+    fig_orth = figure(data(rows) * mapping(:x, :y) * visual(Scatter) *
+        Axes(y = (; scale = log10, ticks = [1e-2, 1.0, 1e2, 1e4], tickformat = :powers)))
+    ax_orth = only(axes_of(fig_orth))
+    orth_vals, orth_lbls = Makie.get_ticks(ax_orth.yticks[], ax_orth.yscale[], ax_orth.ytickformat[], 1e-2, 1e4)
+    @test orth_vals == [1e-2, 1.0, 1e2, 1e4]
+    @test all(l -> l isa Makie.RichText, orth_lbls)
+
+    fig_lin_E = figure(data(rows) * mapping(:x, :y) * visual(Scatter) *
+        Axes(y = (; tickformat = :E)))
+    ax_lin_E = only(axes_of(fig_lin_E))
+    _, lin_E_lbls = Makie.get_ticks([10.0, 100.0], ax_lin_E.yscale[], ax_lin_E.ytickformat[], 10.0, 100.0)
+    @test lin_E_lbls == ["1E1", "1E2"]
+
+    fig_ax_E = figure(data(rows) * mapping(:x, :y) * visual(Scatter) *
+        Axes(y = (; scale = log10), ytickformat = :E))
+    ax_ax_E = only(axes_of(fig_ax_E))
+    _, ax_E_lbls = Makie.get_ticks(ax_ax_E.yticks[], ax_ax_E.yscale[], ax_ax_E.ytickformat[], 1e-2, 1e2)
+    @test ax_E_lbls == ["1E−2", "1E−1", "1E+0", "1E+1", "1E+2"]
+    p_log = data(rows) * mapping(:x, :y; color = :z) * visual(Scatter) *
+        Axes(y = (; scale = log10)) * Scales(color = (; scale = log10))
+    fig_log = figure(p_log)
+    ax_log = only(axes_of(fig_log))
+    @test ax_log.yticks[] == t
+    @test ax_log.yminorticks[] === mt
+    @test ax_log.yminorticksvisible[] == true
+    cb_log = only(filter(b -> b isa Colorbar, fig_log.content))
+    @test cb_log.ticks[] == t
+    @test cb_log.scale[] === log10
+
+    ## Explicit ticks and minor tick visibility overrides.
+    fig_ovr = figure(data(rows) * mapping(:x, :y) * visual(Scatter) *
+        Axes(y = (; scale = log10, ticks = [10.0, 20.0, 30.0]), yminorticksvisible = false))
+    ax_ovr = only(axes_of(fig_ovr))
+    @test ax_ovr.yticks[] == [10.0, 20.0, 30.0]
+    @test ax_ovr.yminorticksvisible[] == false
+
+    fig_th_ovr = figure(data(rows) * mapping(:x, :y) * visual(Scatter) *
+        Axes(y = (; scale = log10)) * Theme(Axis = (; yminorticksvisible = false)))
+    ax_th_ovr = only(axes_of(fig_th_ovr))
+    @test ax_th_ovr.yminorticksvisible[] == false
+
+    ## pseudolog10 and Symlog10 support.
+    pl_vals, pl_lbls = Makie.get_ticks(t, Makie.pseudolog10, Makie.automatic, -100.0, 100.0)
+    @test pl_vals == [-100.0, -10.0, 0.0, 10.0, 100.0]
+    @test pl_lbls == ["-100", "-10", "0", "10", "100"]
+    pl_minors = Makie.get_minor_tickvalues(mt, Makie.pseudolog10, pl_vals, -100.0, 100.0)
+    @test !isempty(pl_minors) && all(v -> abs(v) > 1.0, pl_minors)
+
+    pl_w_vals, pl_w_lbls = Makie.get_ticks(t, Makie.pseudolog10, Makie.automatic, -1e4, 1e4)
+    @test 0.0 in pl_w_vals && -1e4 in pl_w_vals && 1e4 in pl_w_vals
+    @test pl_w_lbls[findfirst(==(0.0), pl_w_vals)] == "0"
+    @test pl_w_lbls[1] isa Makie.RichText
+
+    pl_sm_vals, pl_sm_lbls = Makie.get_ticks(t, Makie.pseudolog10, Makie.automatic, -5.0, 5.0)
+    @test length(pl_sm_vals) >= 3 && all(v -> -5.0 <= v <= 5.0, pl_sm_vals)
+    @test all(l -> l isa String, pl_sm_lbls)
+
+    pl_1s_vals, _ = Makie.get_ticks(t, Makie.pseudolog10, Makie.automatic, 0.0, 50.0)
+    @test pl_1s_vals == [0.0, 1.0, 10.0]
+    pl_1s_minors = Makie.get_minor_tickvalues(mt, Makie.pseudolog10, pl_1s_vals, 0.0, 50.0)
+    @test 2.0 in pl_1s_minors && 20.0 in pl_1s_minors
+
+    sl = Makie.Symlog10(1.0)
+    sl_vals, sl_lbls = Makie.get_ticks(t, sl, Makie.automatic, -100.0, 100.0)
+    @test sl_vals == [-100.0, -10.0, -1.0, 0.0, 1.0, 10.0, 100.0]
+    @test sl_lbls == ["-100", "-10", "-1", "0", "1", "10", "100"]
+    sl_minors = Makie.get_minor_tickvalues(mt, sl, sl_vals, -100.0, 100.0)
+    @test !isempty(sl_minors) && all(v -> abs(v) > 1.0, sl_minors)
+
+    sl_pow_rows = [(x = x, y = x) for x in range(-100.0, 100.0; length = 21)]
+    fig_sl = figure(data(sl_pow_rows) * mapping(:x, :y) * visual(Lines) *
+        Axes(x = (; scale = sl, tickformat = :powers), y = (; scale = sl, tickformat = :E)))
+    ax_sl = only(axes_of(fig_sl))
+    @test ax_sl.xticks[] == t
+    @test ax_sl.xminorticks[] === mt
+    @test ax_sl.xminorticksvisible[] == true
+    _, sl_x_lbls = Makie.get_ticks(ax_sl.xticks[], ax_sl.xscale[], ax_sl.xtickformat[], -100.0, 100.0)
+    _, sl_y_lbls = Makie.get_ticks(ax_sl.yticks[], ax_sl.yscale[], ax_sl.ytickformat[], -100.0, 100.0)
+    @test any(l -> l isa Makie.RichText, sl_x_lbls)
+    @test sl_y_lbls == ["-1E2", "-1E1", "-1E0", "0", "1E0", "1E1", "1E2"]
+end

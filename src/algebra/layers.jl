@@ -585,7 +585,8 @@ function compute_axes_grid(d::AbstractDrawable, scales::Scales = _internal_scale
                     if _ticks !== automatic
                         get!(ae.axis.attributes, Symbol(var, "ticks"), _ticks)
                         if only_scale isa ContinuousScale && !(only_scale.extrema isa NTuple{2, TimeType})
-                            get!(ae.axis.attributes, Symbol(var, "tickformat"), only_scale.props.channelprops.tickformat)
+                            _minus = only_scale.props.channelprops.ticks isa SmartLogTicks ? only_scale.props.channelprops.ticks.minus : "-"
+                            get!(ae.axis.attributes, Symbol(var, "tickformat"), _resolve_tickformat(only_scale.props.channelprops.tickformat; minus = _minus))
                         end
                     end
                 elseif length(all_scales) > 1
@@ -628,8 +629,21 @@ function compute_axes_grid(d::AbstractDrawable, scales::Scales = _internal_scale
             if scale isa ContinuousScale
                 # Only set attribute if it was not present beforehand
                 ndims == 2 && get!(ae.axis.attributes, Symbol(var, "scale"), scale.props.channelprops.scale) # TODO: remove ndims == 2 when Axis3 supports scales
+                fmt_key = Symbol(var, "tickformat")
                 if !(scale.extrema isa NTuple{2, TimeType})
-                    get!(ae.axis.attributes, Symbol(var, "tickformat"), scale.props.channelprops.tickformat)
+                    _minus = scale.props.channelprops.ticks isa SmartLogTicks ? scale.props.channelprops.ticks.minus : "-"
+                    if haskey(ae.axis.attributes, fmt_key) && ae.axis.attributes[fmt_key] isa Symbol
+                        ae.axis.attributes[fmt_key] = _resolve_tickformat(ae.axis.attributes[fmt_key]; minus = _minus)
+                    else
+                        get!(ae.axis.attributes, fmt_key, _resolve_tickformat(scale.props.channelprops.tickformat; minus = _minus))
+                    end
+                end
+                if ndims == 2 && scale.props.channelprops isa XYZContinuousProps &&
+                        _is_smart_log10_minor_scale(scale.props.channelprops.scale) &&
+                        (scale.props.channelprops.ticks === nothing || scale.props.channelprops.ticks isa SmartLogTicks) &&
+                        !haskey(ae.axis.attributes, Symbol(var, "ticks"))
+                    get!(ae.axis.attributes, Symbol(var, "minorticks"), SmartLogMinorTicks())
+                    get!(ae.axis.attributes, Symbol(var, "minorticksvisible"), true)
                 end
             end
             for (k, v) in pairs((label = label, ticks = ticks(scale)))

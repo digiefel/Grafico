@@ -962,6 +962,12 @@ function ticks(scale::CategoricalScale)
     return (positions, labels)
 end
 
+_is_smart_log_scale(sc) =
+    sc === log10 || sc === log2 || sc === Makie.pseudolog10 || sc isa Makie.Symlog10
+
+_is_smart_log10_minor_scale(sc) =
+    sc === log10 || sc === Makie.pseudolog10 || sc isa Makie.Symlog10
+
 function ticks(scale::ContinuousScale)
     _ticks = scale.props.channelprops.ticks
     _fmt = scale.props.channelprops.tickformat
@@ -977,10 +983,412 @@ function ticks(scale::ContinuousScale)
             return DateTicksWrapper{T}(_ticks, _fmt)
         end
     end
+    if _ticks === nothing && scale.props.channelprops isa XYZContinuousProps
+        _is_smart_log_scale(scale.props.channelprops.scale) && return SmartLogTicks()
+    end
     return _ticks === nothing ? ticks(scale.extrema) : _ticks
 end
 
 ticks((min, max)::NTuple{2, Any}) = automatic
+
+"""
+    SmartLogTicks([target]; stride = nothing, max_digits = 4, minus = "-")
+
+Automatic logarithmic tick locator used by default on `log10` and `log2` axes and colorbars.
+
+- `target`: Optional target maximum tick count (`Int >= 2`) or explicit vector of tick values.
+- `stride`: Optional integer exponent step (e.g. `stride = 2` for every other decade).
+- `max_digits`: Maximum character length for plain default labels when `tickformat = automatic` (default `4`).
+- `minus`: Minus sign string for negative exponents (default `"-"`; pass `"−"` for Unicode minus).
+
+To override label formatting independently of tick placement, set `tickformat` on `Axes(...)`
+to `:powers`, `:plain`, `:E`, `:e`, a Makie format string, or a formatter function.
+"""
+struct SmartLogTicks
+    target::Union{Nothing, Int, Vector{Float64}}
+    stride::Union{Nothing, Int}
+    max_digits::Int
+    minus::String
+end
+
+function SmartLogTicks(
+    target::Union{Nothing, Int, AbstractVector{<:Real}} = nothing;
+    stride::Union{Nothing, Int} = nothing,
+    max_digits::Int = 4,
+    minus::AbstractString = "-",
+)
+    target isa Int && target < 2 &&
+        throw(ArgumentError("SmartLogTicks target tick count must be >= 2, got $target"))
+    stride !== nothing && stride < 1 &&
+        throw(ArgumentError("SmartLogTicks `stride` must be >= 1, got $stride"))
+    t = target isa AbstractVector ? Float64.(target) : target
+    return SmartLogTicks(t, stride, max_digits, String(minus))
+end
+
+Base.:(==)(a::SmartLogTicks, b::SmartLogTicks) =
+    a.target == b.target &&
+    a.stride == b.stride &&
+    a.max_digits == b.max_digits &&
+    a.minus == b.minus
+
+struct SmartLogMinorTicks end
+
+function _format_plain_number(v::Real)
+    fv = Float64(v)
+    if abs(fv - round(fv)) < 1e-9 * max(1.0, abs(fv)) && abs(fv) < 1e15
+        return string(round(Int64, fv))
+    end
+    s = string(round(fv; sigdigits = 4))
+    if occursin('.', s) && !occursin('e', s) && !occursin('E', s)
+        s = rstrip(s, '0')
+        s = rstrip(s, '.')
+    end
+    return s
+end
+
+function _format_log_power(base::AbstractString, k::Int; minus::AbstractString = "-")
+    sup = k < 0 ? string(minus, abs(k)) : string(k)
+    return Makie.rich(base, Makie.superscript(sup; offset = Makie.Vec2f(0.0f0, 0.0f0)))
+end
+
+function _stride_exponents(k_lo::Int, k_hi::Int, stride::Int)
+    first_k = fld(k_lo + stride - 1, stride) * stride
+    ks = collect(first_k:stride:k_hi)
+    return length(ks) < 2 ? collect(k_lo:stride:k_hi) : ks
+end
+
+function _log10_tickvalues(t::SmartLogTicks, vmin::Real, vmax::Real)
+    t.target isa Vector{Float64} && return t.target
+    e_min = log10(vmin)
+    e_max = log10(vmax)
+    span = e_max - e_min
+    k_lo = ceil(Int, e_min - 1e-9)
+    k_hi = floor(Int, e_max + 1e-9)
+    n_decades = max(0, k_hi - k_lo + 1)
+
+    if t.stride !== nothing
+        return Float64[10.0^k for k in _stride_exponents(k_lo, k_hi, t.stride)]
+    end
+
+    max_ticks = t.target isa Int ? t.target : 10
+    if n_decades > max_ticks
+        chosen = nothing
+        for s in (2, 3, 4, 5, 10)
+            ks = _stride_exponents(k_lo, k_hi, s)
+            if length(ks) <= max_ticks
+                chosen = ks
+                break
+            end
+        end
+        if chosen === nothing
+            s = ceil(Int, n_decades / max_ticks)
+            chosen = _stride_exponents(k_lo, k_hi, s)
+        end
+        return Float64[10.0^k for k in chosen]
+    elseif n_decades >= 2
+        return Float64[10.0^k for k in k_lo:k_hi]
+    else
+        # Less than a decade visible: promote 1..9 integer mantissas to major ticks,
+        # falling back to linear WilkinsonTicks on very tight zooms.
+        lo_exp = floor(Int, e_min)
+        hi_exp = ceil(Int, e_max)
+        tol_lo = vmin * (1.0 - 1e-9)
+        tol_hi = vmax * (1.0 + 1e-9)
+        cap_19 = t.target isa Int ? t.target : 9
+        candidates = Float64[m * 10.0^k for k in lo_exp:hi_exp for m in 1.0:9.0]
+        vals = filter(v -> tol_lo <= v <= tol_hi, candidates)
+        if 3 <= length(vals) <= cap_19
+            return vals
+        end
+        wt = t.target isa Int ? t.target : 5
+        fallback = Float64.(Makie.get_tickvalues(Makie.WilkinsonTicks(wt; k_min = min(3, wt)), vmin, vmax))
+        return filter(v -> tol_lo <= v <= tol_hi, fallback)
+    end
+end
+
+function _log2_tickvalues(t::SmartLogTicks, vmin::Real, vmax::Real)
+    t.target isa Vector{Float64} && return t.target
+    e_min = log2(vmin)
+    e_max = log2(vmax)
+    span = e_max - e_min
+    k_lo = ceil(Int, e_min - 1e-9)
+    k_hi = floor(Int, e_max + 1e-9)
+    n_oct = max(0, k_hi - k_lo + 1)
+
+    if t.stride !== nothing
+        return Float64[2.0^k for k in _stride_exponents(k_lo, k_hi, t.stride)]
+    end
+
+    max_ticks = t.target isa Int ? t.target : 10
+    if n_oct > max_ticks
+        chosen = nothing
+        for s in (2, 3, 4, 5, 8, 10)
+            ks = _stride_exponents(k_lo, k_hi, s)
+            if length(ks) <= max_ticks
+                chosen = ks
+                break
+            end
+        end
+        if chosen === nothing
+            s = ceil(Int, n_oct / max_ticks)
+            chosen = _stride_exponents(k_lo, k_hi, s)
+        end
+        return Float64[2.0^k for k in chosen]
+    elseif n_oct >= 3 && span >= 2.0
+        return Float64[2.0^k for k in k_lo:k_hi]
+    else
+        tol_lo = vmin * (1.0 - 1e-9)
+        tol_hi = vmax * (1.0 + 1e-9)
+        wt = t.target isa Int ? t.target : 5
+        fallback = Float64.(Makie.get_tickvalues(Makie.WilkinsonTicks(wt; k_min = min(3, wt)), vmin, vmax))
+        return filter(v -> tol_lo <= v <= tol_hi, fallback)
+    end
+end
+
+function _format_powers_labels(vals, minus::AbstractString = "-")
+    return map(vals) do v
+        fv = Float64(v)
+        fv == 0.0 && return "0"
+        !isfinite(fv) && return string(v)
+        sign_str = fv < 0 ? minus : ""
+        av = abs(fv)
+        k = floor(Int, log10(av))
+        m = av / 10.0^k
+        if m >= 10.0 - 1e-9
+            m = 1.0
+            k += 1
+        end
+        if abs(m - 1.0) < 1e-6
+            isempty(sign_str) ? _format_log_power("10", k; minus) :
+                Makie.rich(sign_str, _format_log_power("10", k; minus))
+        else
+            sup = k < 0 ? string(minus, abs(k)) : string(k)
+            Makie.rich(sign_str, _format_plain_number(m), "×10", Makie.superscript(sup; offset = Makie.Vec2f(0.0f0, 0.0f0)))
+        end
+    end
+end
+
+function _format_exp_labels(vals, letter::AbstractString, minus::AbstractString = "-")
+    has_neg = any(vals) do v
+        fv = Float64(v)
+        if !isfinite(fv) || fv == 0.0
+            return false
+        end
+        av = abs(fv)
+        k = floor(Int, log10(av))
+        av / 10.0^k >= 10.0 - 1e-9 && (k += 1)
+        return k < 0
+    end
+    exp_minus = has_neg && minus == "-" ? "−" : minus
+    return map(vals) do v
+        fv = Float64(v)
+        if fv == 0.0
+            "0"
+        elseif !isfinite(fv)
+            string(v)
+        else
+            sign_str = fv < 0 ? minus : ""
+            av = abs(fv)
+            k = floor(Int, log10(av))
+            m = av / 10.0^k
+            if m >= 10.0 - 1e-9
+                m = 1.0
+                k += 1
+            end
+            exp_str = k < 0 ? string(exp_minus, abs(k)) : (has_neg ? string("+", k) : string(k))
+            string(sign_str, _format_plain_number(m), letter, exp_str)
+        end
+    end
+end
+
+function _resolve_tickformat(fmt; minus::AbstractString = "-")
+    fmt isa Symbol || return fmt
+    if fmt === :powers
+        return vs -> _format_powers_labels(vs, minus)
+    elseif fmt === :plain
+        return vs -> String[_format_plain_number(v) for v in vs]
+    elseif fmt === :E
+        return vs -> _format_exp_labels(vs, "E", minus)
+    elseif fmt === :e
+        return vs -> _format_exp_labels(vs, "e", minus)
+    else
+        throw(ArgumentError("Unknown tickformat symbol :$fmt; expected :powers, :plain, :E, or :e."))
+    end
+end
+
+function _symlog10_side_ticks(t::SmartLogTicks, vmin::Real, vmax::Real)
+    if vmin > 0
+        return _log10_tickvalues(t, vmin, vmax)
+    elseif vmax < 0
+        return reverse(-_log10_tickvalues(t, -vmax, -vmin))
+    else
+        return nothing
+    end
+end
+
+function _symlog10_tickvalues(t::SmartLogTicks, scale, vmin::Real, vmax::Real)
+    t.target isa Vector{Float64} && return t.target
+    if vmin > 0 || vmax < 0
+        return _symlog10_side_ticks(t, vmin, vmax)
+    end
+
+    if scale === Makie.pseudolog10
+        kmin_pos = 1
+        kmin_neg = 1
+    else
+        # Makie.Symlog10: include ±10^0 only when the linear region has enough room (`linscale >= 0.5`).
+        kmin_pos = max(scale.linscale >= 0.5 ? 0 : 1, ceil(Int, log10(scale.upper)))
+        kmin_neg = max(scale.linscale >= 0.5 ? 0 : 1, ceil(Int, log10(-scale.lower)))
+    end
+
+    kmax_pos = vmax >= 10.0^kmin_pos * (1.0 - 1e-9) ? floor(Int, log10(vmax) + 1e-9) : kmin_pos - 1
+    kmax_neg = vmin <= -10.0^kmin_neg * (1.0 - 1e-9) ? floor(Int, log10(-vmin) + 1e-9) : kmin_neg - 1
+    n_pos = max(0, kmax_pos - kmin_pos + 1)
+    n_neg = max(0, kmax_neg - kmin_neg + 1)
+
+    # Small or narrow zero-spanning window
+    if n_pos + n_neg < 2 && t.stride === nothing
+        if max(abs(vmin), abs(vmax)) < 10.0
+            wt = t.target isa Int ? t.target : 5
+            fallback = Float64.(Makie.get_tickvalues(Makie.WilkinsonTicks(wt; k_min = min(3, wt)), vmin, vmax))
+            return filter(v -> vmin <= v <= vmax, fallback)
+        else
+            ticks = Float64[0.0]
+            hi_pos = vmax >= 1.0 - 1e-9 ? floor(Int, log10(vmax) + 1e-9) : -1
+            hi_neg = vmin <= -1.0 + 1e-9 ? floor(Int, log10(-vmin) + 1e-9) : -1
+            for k in 0:hi_pos
+                push!(ticks, 10.0^k)
+            end
+            for k in 0:hi_neg
+                push!(ticks, -10.0^k)
+            end
+            return sort!(ticks)
+        end
+    end
+
+    max_ticks = t.target isa Int ? t.target : 10
+    side_ks(kmin, kmax, s) = kmax < kmin ? Int[] :
+        collect(max(kmin, s == 1 ? kmin : fld(kmin + s - 1, s) * s):s:kmax)
+
+    chosen_s = if t.stride !== nothing
+        t.stride
+    elseif 1 + n_pos + n_neg <= max_ticks
+        1
+    else
+        best = nothing
+        for s in (2, 3, 4, 5, 10)
+            cnt = 1 + length(side_ks(kmin_pos, kmax_pos, s)) + length(side_ks(kmin_neg, kmax_neg, s))
+            if cnt <= max_ticks
+                best = s
+                break
+            end
+        end
+        best === nothing ? ceil(Int, (n_pos + n_neg) / max(1, max_ticks - 1)) : best
+    end
+
+    pos_ks = side_ks(kmin_pos, kmax_pos, chosen_s)
+    neg_ks = side_ks(kmin_neg, kmax_neg, chosen_s)
+    ticks = Float64[0.0]
+    for k in pos_ks
+        push!(ticks, 10.0^k)
+    end
+    for k in neg_ks
+        push!(ticks, -10.0^k)
+    end
+    return sort!(ticks)
+end
+
+function Makie.get_ticks(t::SmartLogTicks, scale, formatter, vmin, vmax)
+    if scale === Makie.pseudolog10 || scale isa Makie.Symlog10
+        if !(isfinite(vmin) && isfinite(vmax) && vmax > vmin)
+            return Makie.get_ticks(Makie.automatic, identity, formatter, vmin, vmax)
+        end
+        vals = _symlog10_tickvalues(t, scale, vmin, vmax)
+        formatter !== Makie.automatic && return vals, Makie.get_ticklabels(formatter, vals)
+        plain = String[_format_plain_number(v) for v in vals]
+        if all(s -> length(s) <= t.max_digits && !occursin('e', s) && !occursin('E', s), plain)
+            return vals, plain
+        end
+        return vals, _format_powers_labels(vals, t.minus)
+    end
+    if !(isfinite(vmin) && isfinite(vmax) && vmin > 0 && vmax > vmin)
+        return Makie.get_ticks(Makie.automatic, scale, formatter, vmin, vmax)
+    end
+    if scale === log10
+        vals = _log10_tickvalues(t, vmin, vmax)
+        formatter !== Makie.automatic && return vals, Makie.get_ticklabels(formatter, vals)
+        plain = String[_format_plain_number(v) for v in vals]
+        if all(s -> length(s) <= t.max_digits && !occursin('e', s) && !occursin('E', s), plain)
+            return vals, plain
+        end
+        return vals, _format_powers_labels(vals, t.minus)
+    elseif scale === log2
+        vals = _log2_tickvalues(t, vmin, vmax)
+        formatter !== Makie.automatic && return vals, Makie.get_ticklabels(formatter, vals)
+        all_pow2 = !isempty(vals) && all(v -> v > 0 && abs(log2(v) - round(log2(v))) < 1e-9, vals)
+        plain = String[_format_plain_number(v) for v in vals]
+        if !all_pow2 || all(s -> length(s) <= t.max_digits && !occursin('e', s) && !occursin('E', s), plain)
+            return vals, plain
+        end
+        ks = Int[round(Int, log2(v)) for v in vals]
+        return vals, [_format_log_power("2", k; minus = t.minus) for k in ks]
+    else
+        return Makie.get_ticks(Makie.automatic, scale, formatter, vmin, vmax)
+    end
+end
+
+function _is_consecutive_pow10(vs)
+    length(vs) < 2 && return false
+    all(v -> v > 0 && abs(log10(v) - round(log10(v))) < 1e-9, vs) || return false
+    exps = sort!(Int[round(Int, log10(v)) for v in vs])
+    return all(i -> exps[i + 1] - exps[i] == 1, 1:(length(exps) - 1))
+end
+
+function Makie.get_minor_tickvalues(::SmartLogMinorTicks, scale, tickvalues, vmin, vmax)
+    if scale === log10 && isfinite(vmin) && isfinite(vmax) && vmin > 0 && vmax > vmin
+        log10(vmax) - log10(vmin) <= 6.5 || return Float64[]
+        _is_consecutive_pow10(tickvalues) || return Float64[]
+        return Float64[m * 10.0^k for k in floor(Int, log10(vmin)):ceil(Int, log10(vmax)) for m in 2:9 if vmin < m * 10.0^k < vmax]
+    elseif (scale === Makie.pseudolog10 || scale isa Makie.Symlog10) && isfinite(vmin) && isfinite(vmax) && vmax > vmin
+        is_side_ok(vs) = if length(vs) == 1
+            v = only(vs)
+            v > 0 && abs(log10(v) - round(log10(v))) < 1e-9
+        else
+            _is_consecutive_pow10(vs)
+        end
+        pos_ticks = filter(>(0), tickvalues)
+        neg_ticks = filter(>(0), -filter(<(0), tickvalues))
+        pos_ok = is_side_ok(pos_ticks)
+        neg_ok = is_side_ok(neg_ticks)
+        (pos_ok || neg_ok) || return Float64[]
+        # Only skip minors if either side has stride > 1.
+        (isempty(pos_ticks) || pos_ok) && (isempty(neg_ticks) || neg_ok) || return Float64[]
+        lo_pos = scale isa Makie.Symlog10 ? scale.upper : 1.0
+        hi_neg = scale isa Makie.Symlog10 ? scale.lower : -1.0
+        pos_span = vmax > lo_pos ? log10(vmax) - log10(lo_pos) : 0.0
+        neg_span = vmin < hi_neg ? log10(-vmin) - log10(-hi_neg) : 0.0
+        pos_span + neg_span <= 7.0 || return Float64[]
+        minors = Float64[]
+        if vmax > lo_pos && (pos_ok || neg_ok)
+            k0 = floor(Int, log10(lo_pos))
+            k1 = ceil(Int, log10(vmax))
+            for k in k0:k1, m in 2:9
+                v = m * 10.0^k
+                max(vmin, lo_pos) < v < vmax && push!(minors, v)
+            end
+        end
+        if vmin < hi_neg && (pos_ok || neg_ok)
+            k0 = floor(Int, log10(-hi_neg))
+            k1 = ceil(Int, log10(-vmin))
+            for k in k0:k1, m in 2:9
+                v = -m * 10.0^k
+                vmin < v < min(vmax, hi_neg) && push!(minors, v)
+            end
+        end
+        return sort!(minors)
+    end
+    return Float64[]
+end
 
 struct DateTicksWrapper{T <: TimeType, Ticks, Format}
     ticks::Ticks
