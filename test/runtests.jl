@@ -242,6 +242,40 @@ end
     @test sort([axis.yaxisposition[] for axis in axes_of(figure(scaled))]) == [:left, :right]
 end
 
+@testset "Two axes linked by their places show one curve in two units" begin
+    spectrum = (; nm = 400.0:50:700, intensity = [1, 3, 6, 7, 5, 2, 1])
+    curve(x2; table = spectrum, settings...) = figure(data(table) * mapping(:nm => "nm", :intensity; x2) * visual(Lines) *
+        Axes(link = (scaled(:x), scaled(:x2)), x2 = (; label = "eV", position = :top)) * Axes(; settings...))
+    eV = :nm => (λ -> 1240 / λ)
+    axis_with(fig, label) = only(axis for axis in axes_of(fig) if axis.xlabel[] == label)
+    x_limits(axis) = extrema(axis.finallimits[])[1][1], extrema(axis.finallimits[])[2][1]
+    ## Each number on x2 stands where x shows the wavelength of that energy.
+    in_place(axis) = !isempty(axis.xaxis.tickvalues[]) &&
+        all(((place, number),) -> isapprox(place, 1240 / parse(Float64, number); rtol = 1e-6), zip(axis.xaxis.tickvalues[], axis.xaxis.ticklabels[]))
+
+    fig = curve(eV)
+    @test length(plots_of(fig, Lines)) == 1
+    @test in_place(axis_with(fig, "eV"))
+
+    ## Limits on either axis hold for both.
+    for settings in ((; x = (; limits = (496, 620))), (; x2 = (; limits = (2, 2.5))))
+        fig = curve(eV; settings...)
+        @test all(axis -> all(isapprox.(x_limits(axis), (496, 620))), axes_of(fig))
+        @test in_place(axis_with(fig, "eV"))
+    end
+
+    ## A scale places a column of its own, with or without its inverse.
+    columns = merge(spectrum, (; eV = 1240 ./ spectrum.nm))
+    for scale in (E -> 1240 / E, Makie.ReversibleScale(E -> 1240 / E, λ -> 1240 / λ))
+        @test in_place(axis_with(curve(:eV; table = columns, x2 = (; scale)), "eV"))
+    end
+
+    ## Values that cannot be lined up are an error, instead of an axis with wrong numbers.
+    @test_throws ArgumentError curve(:nm => (λ -> abs(λ - 550)))
+    @test_throws ArgumentError curve(:intensity)
+    @test_throws ArgumentError curve(eV; x2 = (; scale = E -> 1000 / E))
+end
+
 @testset "Marks with units drawn per row have a legend" begin
     rows = (x = [1.0, 2.0], y = [1.0, 2.0], group = ["a", "b"])
     fig = figure(data(rows) * mapping(:x, :y; color = binned(:group)) * visual(CircleMark; r = Grafico.pixels(10)))
