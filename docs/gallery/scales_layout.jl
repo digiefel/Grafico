@@ -70,30 +70,6 @@ Scales(
 )
 #-
 #
-# ## Separate Legends with `scale(:id)`
-#
-# By default, layers sharing the same visual channel share a single scale. Passing `scale(:id)` in
-# `mapping` assigns a separate scale and legend section—useful when overlaying two distinct groups
-# or metrics.
-#
-#-
-north = filter(r -> r.site == "north", trees)
-south = filter(r -> r.site == "south", trees)
-
-@plot mapping() begin
-    data(north) *
-    mapping(:diameter => "Diameter (cm)", :height => "Height (m)"; color = binned(:species) => scale(:north)) *
-    visual(Scatter; marker = :circle, markersize = 9)
-    data(south) *
-    mapping(:diameter => "Diameter (cm)", :height => "Height (m)"; color = binned(:species) => scale(:south)) *
-    visual(Scatter; marker = :utriangle, markersize = 10)
-    Scales(
-        north = (; palette = ["#1d4ed8", "#3b82f6", "#93c5fd"], title = "North site"),
-        south = (; palette = ["#b91c1c", "#ef4444", "#fca5a5"], title = "South site"),
-    )
-end
-#-
-#
 # ## Deriving Stroke Color from Mapped Fill Color
 #
 # `pixels(:color => f)` transforms each point's resolved fill color after the color scale runs.
@@ -154,21 +130,33 @@ rain_panel =
     Theme(Legend = (; merge = true, position = :right))
 #-
 #
-# ## Declarative Annotations
+# ## Annotations
 #
-# `annotate` attaches reference lines, shaded regions, arrows, callouts, and summary boxes without
-# writing custom shape geometry.
+# `annotate(PlotType, ...)` places non-data overlays (`VSpan`, `HLines`, `Makie.Text`,
+# `Callout`, `LabelBox`, and more) with mixed data/pixel/relative/scaled coordinates. Unlike
+# `visual`, annotations never inherit header mappings or grouping, stay out of legends, and leave
+# axis autolimits unchanged by default. They can also read named `apply` results directly.
 #
 #-
 t = range(0, 10; length = 200)
 damped = (; t = collect(t), y = exp.(-0.35 .* t) .* sin.(3 .* t))
 
 @plot data(damped) * mapping(:t => "Time (s)", :y => "Amplitude") begin
+    annotate(VSpan, 0.0, 2.5; color = (:gold, 0.16))
+    annotate(Makie.Text, 0.12, relative(0.04); text = "Transient", align = (:left, :bottom))
+    annotate(HLines, 0.0; linestyle = :dash, color = :gray45)
+    annotate(Makie.Text, 9.9, 0.0 + pixels(5); text = "Zero", color = :gray45, align = (:right, :bottom))
     visual(Lines; color = :navy, linewidth = 2)
-    annotate(:vspan, "Transient"; xmin = 0.0, xmax = 2.5, color = (:gold, 0.16), y = 0.94)
-    annotate(:hline, "Zero"; y = 0.0, x = 9.9, linestyle = :dash, color = :gray45, align = (:right, :bottom))
-    annotate(:callout, "Peak response"; x = 0.48, y = 0.84, tx = 3.2, ty = 0.72, color = :crimson)
-    Axes(y = (; limits = (-0.7, 1.0)))
+
+    peak = apply([:t, :y] => (t, y) -> (; t = t[argmax(y)], y = maximum(y)))
+    annotate(
+        Callout,
+        peak.t,
+        peak.y;
+        text = "Peak: $(round(peak.y; digits = 2))",
+        offset = (pixels(65), pixels(-18)),
+        color = :crimson,
+    )
 end
 #-
 #

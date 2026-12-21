@@ -8,7 +8,7 @@ documented from its source docstring.
 - **[Grouping & Data Transforms](transforms.md)** — `apply`, `results`, `scaled`, `pixels`, and
   `transformation`.
 - **[Axes, Scales, Layout, Theme & Annotations](settings.md)** — `Axes`, `Scales`, `Layout`,
-  `Theme` guide options, `Inspector`, `annotate`, `inset`, and multi-panel figures.
+  `Theme` guide options, `Inspector`, `annotate`, `Callout`, `LabelBox`, `inset`, and multi-panel figures.
 - **[Shapes, Marks, Units & Channels](marks.md)** — geometric primitives, transforms (`T`, `U`,
   `R`), layout combinators, coordinate units, and mark channel types.
 - **[Rendering, Interactivity, Export & Editing](rendering.md)** — `figure`, `spec`, `@manipulate`,

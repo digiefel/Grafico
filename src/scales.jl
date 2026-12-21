@@ -163,22 +163,6 @@ Return the internal scale key for `channel` (its type name without the `Channel`
 """
 scale_key(channel::Type{<:VisualChannel}) = Symbol(chopsuffix(string(nameof(channel)), "Channel"))
 
-# helper to dissociate scales belonging to the same VisualChannel type
-struct ScaleID
-    id::Symbol
-end
-
-"""
-    scale(id::Symbol)
-
-Create a `ScaleID` object that can be used in a [`mapping`](@ref) to assign a custom id
-to the mapped variable. This variable will then not be merged into the default scale
-for its channel type, but instead be handled separately, leading to a separate legend entry.
-"""
-scale(id::Symbol) = ScaleID(id)
-
-Base.broadcastable(s::ScaleID) = Ref(s)
-
 struct Scales
     dict::Dictionary{Symbol, Dictionary{Symbol, Any}}
 end
@@ -215,7 +199,7 @@ end
     Scales(; kwargs...)
 
 Configure non-spatial visual channel scales: `color`, `marker`, `linestyle`, `size` (alias
-`markersize`), `linewidth`, or a custom named scale created with [`scale`](@ref).
+`markersize`), and `linewidth`.
 
 ## Shorthand values
 

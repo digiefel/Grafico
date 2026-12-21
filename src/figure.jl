@@ -28,15 +28,6 @@ function figure(
     _reactive_figure(specification, args...; legend, texts, groups, options...)
 end
 
-function _annotation_plotspecs(annotations::AbstractVector)::Vector{Makie.PlotSpec}
-    specs = Makie.PlotSpec[]
-    for ann in annotations
-        arg = ann isa Makie.Observable ? _ReactiveAnnotationRef(ann) : ann
-        push!(specs, Makie.PlotSpec(LiveAnnotation, arg))
-    end
-    return specs
-end
-
 function _inset_box_plotspecs(insets::AbstractVector{InsetSpec})::Vector{Makie.PlotSpec}
     specs = Makie.PlotSpec[]
     for ins in insets
@@ -90,25 +81,48 @@ function _append_inset_axes!(cells::Vector, pos::Tuple{Int,Int},
     return cells
 end
 
-function _legend_block_spec(sections, legend::NamedTuple)
+_grid_range(i::Int, ::Int) = i:i
+_grid_range(r::AbstractUnitRange{Int}, ::Int) = first(r):last(r)
+_grid_range(::Colon, n::Int) = 1:n
+
+_grid_pos(i::Int, ::Int) = i
+_grid_pos(r::AbstractUnitRange{Int}, ::Int) = first(r) == last(r) ? first(r) : (first(r):last(r))
+_grid_pos(::Colon, n::Int) = n == 1 ? 1 : (1:n)
+
+_ranges_overlap(a::AbstractUnitRange, b::AbstractUnitRange) = max(first(a), first(b)) <= min(last(a), last(b))
+
+function _legend_block_spec(sections, legend::NamedTuple;
+        mode::Union{Nothing,Symbol}=nothing, default_orient::Union{Nothing,Symbol}=nothing)
     position = get(legend, :position, :right)
+    resolved_mode = mode !== nothing ? mode : (position === :inside ? :inside : :outside)
     shown = get(legend, :titlevisible, true)
     titles = [shown && !isempty(something(s.title, "")) ? s.title : nothing for s in sections]
-    if position === :inside
+    if resolved_mode === :inside
         kwargs = (k => v for (k, v) in pairs(legend)
-            if k ∉ (:show, :position, :merge, :orientation, :halign, :valign, :backgroundcolor))
+            if k ∉ (:show, :position, :merge, :orientation, :halign, :valign, :backgroundcolor, :tellwidth, :tellheight))
         return S.Legend([s.samples for s in sections], [s.texts for s in sections], titles;
-            orientation=get(legend, :orientation, :vertical),
-            tellwidth=false,
-            tellheight=false,
+            orientation=get(legend, :orientation, something(default_orient, :vertical)),
+            tellwidth=get(legend, :tellwidth, false),
+            tellheight=get(legend, :tellheight, false),
             halign=get(legend, :halign, 0.95),
             valign=get(legend, :valign, 0.95),
             backgroundcolor=get(legend, :backgroundcolor, (:white, 0.92)),
             kwargs...)
+    elseif resolved_mode === :empty_cell
+        kwargs = (k => v for (k, v) in pairs(legend)
+            if k ∉ (:show, :position, :merge, :orientation, :halign, :valign, :tellwidth, :tellheight))
+        return S.Legend([s.samples for s in sections], [s.texts for s in sections], titles;
+            orientation=get(legend, :orientation, something(default_orient, :vertical)),
+            tellwidth=get(legend, :tellwidth, false),
+            tellheight=get(legend, :tellheight, false),
+            halign=get(legend, :halign, :center),
+            valign=get(legend, :valign, :center),
+            kwargs...)
     end
+    orient = something(default_orient, position isa Symbol ? default_orientation(position) : :vertical)
     kwargs = (k => v for (k, v) in pairs(legend) if k ∉ (:show, :position, :merge, :orientation))
     return S.Legend([s.samples for s in sections], [s.texts for s in sections], titles;
-        orientation=get(legend, :orientation, default_orientation(position)), kwargs...)
+        orientation=get(legend, :orientation, orient), kwargs...)
 end
 
 # The line of the plot that drew each Makie plot of a figure, such as `:f` or `Symbol("line 1")`, as a
@@ -180,7 +194,6 @@ function spec(
     colorbar=(;),
     header_labels=Dict{Type{<:VisualChannel},Any}(),
     inspector_spec::Union{Nothing,Inspector}=nothing,
-    annotations::AbstractVector=Any[],
     insets::AbstractVector{InsetSpec}=InsetSpec[],
     layout::Union{Nothing,Layout}=nothing,
     _trace=nothing,
@@ -202,8 +215,8 @@ function spec(
         _trace === nothing || push!(_trace, ase)
         is_wrapped && isempty(ase.entries) && continue
         base_plots = Makie.PlotSpec[_entry_spec(_resolve_entry_measures(entry, ase)) for entry in ase.entries]
-        plots = if first_pos === nothing && (!isempty(annotations) || !isempty(insets))
-            vcat(base_plots, _annotation_plotspecs(annotations), _inset_box_plotspecs(insets))
+        plots = if first_pos === nothing && !isempty(insets)
+            vcat(base_plots, _inset_box_plotspecs(insets))
         else
             base_plots
         end
@@ -248,26 +261,56 @@ function spec(
         sections = legend_sections(ae, texts, get(legend, :merge, nothing), groups)
         if !isempty(sections)
             position = get(legend, :position, :right)
-            leg_spec = _legend_block_spec(sections, legend)
-            leg_spec.then(_LegendBindHook(leg_spec, sections, plot_slots))
             rows, cols = size(ae)
-            row_span = rows == 1 ? 1 : (1:rows)
-            col_span = cols == 1 ? 1 : (1:cols)
-            shift(i::Int) = i + 1
-            shift(r::AbstractUnitRange{Int}) = (first(r) + 1):(last(r) + 1)
-            shift(c::Colon) = c
-            if position === :inside
-                push!(cells, (1, 1) => leg_spec)
-            elseif position === :top
-                cells = [(shift(p[1]), Base.tail(p)...) => s for (p, s) in cells]
-                push!(cells, (1, col_span) => leg_spec)
-            elseif position === :left
-                cells = [(p[1], shift(p[2]), p[3:end]...) => s for (p, s) in cells]
-                push!(cells, (row_span, 1) => leg_spec)
-            elseif position === :bottom
-                push!(cells, (rows + 1, col_span) => leg_spec)
+            if position isa Tuple{Any,Any}
+                rr, cc = _grid_range(position[1], rows), _grid_range(position[2], cols)
+                overlaps_axis = any(cells) do (p, s)
+                    s isa Makie.BlockSpec && s.type in (:Axis, :Axis3, :PolarAxis) && p isa Tuple{Int,Int} &&
+                        (p[1] in rr && p[2] in cc)
+                end
+                in_grid = first(rr) >= 1 && last(rr) <= rows && first(cc) >= 1 && last(cc) <= cols
+                mode = overlaps_axis ? :inside : in_grid ? :empty_cell : :outside
+                default_orient = if mode === :inside
+                    :vertical
+                elseif mode === :empty_cell
+                    length(cc) > length(rr) ? :horizontal : :vertical
+                else
+                    (last(rr) > rows || first(rr) < 1) ? :horizontal : :vertical
+                end
+                if mode === :empty_cell
+                    # Don't let an axis above the legend protrude into this now-occupied cell.
+                    for (p, s) in cells
+                        if s isa Makie.BlockSpec && s.type === :Axis && p isa Tuple{Int,Int} &&
+                                p[1] == first(rr) - 1 && p[2] in cc &&
+                                get(s.kwargs, :alignmode, nothing) == Makie.Mixed(bottom = Makie.GridLayoutBase.Protrusion(0))
+                            delete!(s.kwargs, :alignmode)
+                        end
+                    end
+                end
+                leg_spec = _legend_block_spec(sections, legend; mode, default_orient)
+                leg_spec.then(_LegendBindHook(leg_spec, sections, plot_slots))
+                push!(cells, (_grid_pos(position[1], rows), _grid_pos(position[2], cols)) => leg_spec)
             else
-                push!(cells, (row_span, cols + 1) => leg_spec)
+                leg_spec = _legend_block_spec(sections, legend)
+                leg_spec.then(_LegendBindHook(leg_spec, sections, plot_slots))
+                row_span = rows == 1 ? 1 : (1:rows)
+                col_span = cols == 1 ? 1 : (1:cols)
+                shift(i::Int) = i + 1
+                shift(r::AbstractUnitRange{Int}) = (first(r) + 1):(last(r) + 1)
+                shift(c::Colon) = c
+                if position === :inside
+                    push!(cells, (1, 1) => leg_spec)
+                elseif position === :top
+                    cells = [(shift(p[1]), Base.tail(p)...) => s for (p, s) in cells]
+                    push!(cells, (1, col_span) => leg_spec)
+                elseif position === :left
+                    cells = [(p[1], shift(p[2]), p[3:end]...) => s for (p, s) in cells]
+                    push!(cells, (row_span, 1) => leg_spec)
+                elseif position === :bottom
+                    push!(cells, (rows + 1, col_span) => leg_spec)
+                else
+                    push!(cells, (row_span, cols + 1) => leg_spec)
+                end
             end
         end
     end
@@ -471,7 +514,7 @@ function spec(lines::Vector{PlotLine}, args...; yscales=Dict{Symbol,Any}(), opti
 end
 
 function scaled_y_spec(lines::Vector{PlotLine}, yscales, args...; legend=(;), texts=Pair{Symbol,Function}[], axis=(;), facet=(;),
-        inspector_spec::Union{Nothing,Inspector}=nothing, annotations::AbstractVector=Any[],
+        inspector_spec::Union{Nothing,Inspector}=nothing,
         insets::AbstractVector{InsetSpec}=InsetSpec[], layout::Union{Nothing,Layout}=nothing, options...)
     settings = !isempty(args) && first(args) isa Scales ? first(args) : _internal_scales()
     primarysettings = get(yscales, :y, (;))
@@ -511,8 +554,8 @@ function scaled_y_spec(lines::Vector{PlotLine}, yscales, args...; legend=(;), te
     size(ae_primary) == (1, 1) || error("Independent y scales currently require one panel")
     ase_primary = only(ae_primary)
     primary_plots = Makie.PlotSpec[_entry_spec(_resolve_entry_measures(e, ase_primary)) for e in ase_primary.entries]
-    full_primary_plots = (!isempty(annotations) || !isempty(insets)) ?
-        vcat(primary_plots, _annotation_plotspecs(annotations), _inset_box_plotspecs(insets)) :
+    full_primary_plots = !isempty(insets) ?
+        vcat(primary_plots, _inset_box_plotspecs(insets)) :
         primary_plots
     primary_spec = S.Axis(; plots=full_primary_plots, pairs(ase_primary.axis.attributes)...)
     sec_ases = Any[]
@@ -874,7 +917,8 @@ function _strip_composed_blocks(grid::Makie.GridLayoutSpec, target::Symbol, coll
         xaxislinks = links(grid.xaxislinks), yaxislinks = links(grid.yaxislinks))
 end
 
-function _merge_legend_specs(legends::Vector{Makie.BlockSpec}, leg_settings::NamedTuple)
+function _merge_legend_specs(legends::Vector{Makie.BlockSpec}, leg_settings::NamedTuple;
+        mode::Union{Nothing,Symbol}=nothing, default_orient::Union{Nothing,Symbol}=nothing)
     slot_groups, section_order = Any[], Any[]
     section_entries = Dict{Any, Tuple{Vector{String}, Dict{String, Any}}}()
     for block in legends, hook in block.then_funcs
@@ -909,7 +953,7 @@ function _merge_legend_specs(legends::Vector{Makie.BlockSpec}, leg_settings::Nam
         (; samples = [entries[txt].samples for txt in order], texts = order, title = t,
            indices = [entries[txt].refs for txt in order])
     end
-    leg_spec = _legend_block_spec(merged_sections, leg_settings)
+    leg_spec = _legend_block_spec(merged_sections, leg_settings; mode, default_orient)
     leg_spec.then(_LegendBindHook(leg_spec, merged_sections, slot_groups))
     return leg_spec
 end
@@ -923,25 +967,45 @@ function _apply_composed_guides(grid::Makie.GridLayoutSpec, theme::Union{Nothing
 
     collected = Makie.BlockSpec[]
     stripped = _strip_composed_blocks(grid, :Legend, collected, IdDict{Any,Any}())
-    leg_spec = isempty(collected) ? nothing : _merge_legend_specs(collected, leg)
-    leg_spec === nothing && return stripped
+    isempty(collected) && return stripped
     cells = copy(stripped.content)
     max_r = isempty(cells) ? 1 : maximum(last(pos[1]) for (pos, _) in cells)
     max_c = isempty(cells) ? 1 : maximum(last(pos[2]) for (pos, _) in cells)
     inner = Makie.GridLayoutBase.Inner()
     pos = get(leg, :position, :right)
-    if pos === :inside
-        push!(cells, (1:1, 1:1, inner) => leg_spec)
-    elseif pos === :top
-        cells = [((p[1] .+ 1), p[2], p[3]) => s for (p, s) in cells]
-        push!(cells, (1:1, 1:max_c, inner) => leg_spec)
-    elseif pos === :left
-        cells = [(p[1], (p[2] .+ 1), p[3]) => s for (p, s) in cells]
-        push!(cells, (1:max_r, 1:1, inner) => leg_spec)
-    elseif pos === :bottom
-        push!(cells, ((max_r + 1):(max_r + 1), 1:max_c, inner) => leg_spec)
+    if pos isa Tuple{Any,Any}
+        rr, cc = _grid_range(pos[1], max_r), _grid_range(pos[2], max_c)
+        overlaps_block = any(cells) do (p, _)
+            p[3] isa Makie.GridLayoutBase.Inner && _ranges_overlap(p[1], rr) && _ranges_overlap(p[2], cc)
+        end
+        in_grid = first(rr) >= 1 && last(rr) <= max_r && first(cc) >= 1 && last(cc) <= max_c
+        mode = overlaps_block ? :inside : in_grid ? :empty_cell : :outside
+        default_orient = if mode === :inside
+            :vertical
+        elseif mode === :empty_cell
+            length(cc) > length(rr) ? :horizontal : :vertical
+        else
+            (last(rr) > max_r || first(rr) < 1) ? :horizontal : :vertical
+        end
+        leg_spec = _merge_legend_specs(collected, leg; mode, default_orient)
+        leg_spec === nothing && return stripped
+        push!(cells, (rr, cc, inner) => leg_spec)
     else
-        push!(cells, (1:max_r, (max_c + 1):(max_c + 1), inner) => leg_spec)
+        leg_spec = _merge_legend_specs(collected, leg)
+        leg_spec === nothing && return stripped
+        if pos === :inside
+            push!(cells, (1:1, 1:1, inner) => leg_spec)
+        elseif pos === :top
+            cells = [((p[1] .+ 1), p[2], p[3]) => s for (p, s) in cells]
+            push!(cells, (1:1, 1:max_c, inner) => leg_spec)
+        elseif pos === :left
+            cells = [(p[1], (p[2] .+ 1), p[3]) => s for (p, s) in cells]
+            push!(cells, (1:max_r, 1:1, inner) => leg_spec)
+        elseif pos === :bottom
+            push!(cells, ((max_r + 1):(max_r + 1), 1:max_c, inner) => leg_spec)
+        else
+            push!(cells, (1:max_r, (max_c + 1):(max_c + 1), inner) => leg_spec)
+        end
     end
     return S.GridLayout(cells;
         stripped.alignmode, stripped.tellheight, stripped.tellwidth, stripped.halign, stripped.valign,
@@ -1195,7 +1259,7 @@ function spec(plot::Graphic, args...; options...)
     hlabels = _header_labels(plot.header)
     build_spec() = spec(lines, settings, args...; options..., axis=axis_kw, facet=facet_kw, header_labels=hlabels,
         texts=Pair{Symbol,Function}[role => (text isa Function ? text : _ -> string(text)) for (role, text) in plot.texts], legend, colorbar, inspector_spec=plot.inspector,
-        annotations=plot.annotations, insets=plot.insets, layout=plot.layout, yscales)
+        insets=plot.insets, layout=plot.layout, yscales)
     return plot.theme === nothing ? build_spec() : Makie.with_theme(build_spec, makie_theme(plot.theme))
 end
 

@@ -47,11 +47,11 @@ following guide-placement keys inside `Theme`:
 | Block | Key | Values / Meaning |
 | --- | --- | --- |
 | `Legend` | `show` | `true` (default) or `false` to hide the legend. |
-| `Legend` | `position` | `:right` (default), `:left`, `:top`, `:bottom`, or `:inside`. |
+| `Legend` | `position` | `:right` (default), `:left`, `:top`, `:bottom`, `:inside`, or a grid cell `(row, col)` (supports ranges such as `(2, 2:3)`—centers in an empty facet cell, or overlays inside an occupied panel). |
 | `Legend` | `merge` | `false`, `true` (merge legends across panels or roles), or a vector of role symbols. |
 | `Legend` | `orientation` | `:vertical` or `:horizontal` (defaults to match `position`). |
-| `Legend` | `halign`, `valign` | Fractions in `[0, 1]` used when `position = :inside` (default `0.95`). |
-| `Legend` | `backgroundcolor` | Panel fill when `position = :inside` (default `(:white, 0.92)`). |
+| `Legend` | `halign`, `valign` | Alignment inside a panel or cell (`0.95` when inside a panel, `:center` in an empty grid cell). |
+| `Legend` | `backgroundcolor` | Panel fill when overlaid inside a panel (default `(:white, 0.92)`). |
 | `Legend` | `titlevisible` | `true` (default) or `false` to hide legend section titles. |
 | `Colorbar` | `show` | `true` (default) or `false` to hide the colorbar. |
 | `Colorbar` | `position` | `:right` (default), `:left`, `:top`, or `:bottom`. |
@@ -61,6 +61,9 @@ following guide-placement keys inside `Theme`:
 
 ```@docs
 annotate
+Grafico.AnnotationMark
+Callout
+LabelBox
 inset
 Inspector
 ```
