@@ -114,22 +114,23 @@ struct _LegendBindHook{F} <: Function
     plot_slots::Any
 end
 (h::_LegendBindHook)(leg) = h.apply(leg)
-function _LegendBindHook(spec::Makie.BlockSpec, sections, plot_slots)
-    function values(attributes)
+function _LegendBindHook(spec::Makie.BlockSpec, sections::AbstractVector, plot_slots)
+    function values(attributes::Makie.Attributes)
         found = Dict{Symbol,Any}()
         for (k, v) in attributes
             found[k] = _unobserve(v)
         end
         return found
     end
+    ## The entries come from the sections, whose types Grafico knows, rather than from the spec, in which
+    ## Makie keeps them as values of any type.
     entries = Any[]
-    for (title, group) in spec.kwargs[:entrygroups]
-        of_group = Any[]
-        for entry in group
-            elements = Any[(typeof(e), values(e.attributes)) for e in entry.elements]
-            push!(of_group, (elements, values(entry.attributes)))
+    for section in sections
+        of_section = Any[]
+        for (samples, text) in zip(section.samples, section.texts)
+            push!(of_section, (Any[(typeof(e), values(getfield(e, :attributes)::Makie.Attributes)) for e in samples], text))
         end
-        push!(entries, (title, of_group))
+        push!(entries, (section.title, of_section))
     end
     kwargs = copy(spec.kwargs)
     delete!(kwargs, :entrygroups)
