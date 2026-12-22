@@ -351,7 +351,7 @@ function _resolve_lazy_layout!(categoricalscales::MultiChannelScaleDict{Categori
         plot = scale.plot
         !isempty(plot) && all(value -> value isa Integer, plot) || continue  # already resolved
         new_plot = resolve_lazy_wrap(map(identity, plot), length(plot), aspect)
-        scaledict[key] = CategoricalScale(scale.data, new_plot, scale.label, scale.props, scale.channel)
+        scaledict[key] = CategoricalScale(scale.data, new_plot, scale.label, scale.settings, scale.channel)
     end
     return
 end
@@ -487,9 +487,9 @@ function compute_axes_grid(d::AbstractDrawable, scales::Scales = _internal_scale
                 # TODO: requires a nicer mechanism that takes into account axis linking
                 scale = merged::ContinuousScale
                 # Only set attribute if it was not present beforehand
-                isaxis2d(ae) && get!(ae.axis.attributes, Symbol(var, "scale"), scale.props.channelprops.scale) # TODO: remove ndims == 2 when Axis3 supports scales
+                isaxis2d(ae) && get!(ae.axis.attributes, Symbol(var, "scale"), scale.settings[:scale]) # TODO: remove ndims == 2 when Axis3 supports scales
                 if !(scale.extrema isa NTuple{2, TimeType})
-                    get!(ae.axis.attributes, Symbol(var, "tickformat"), scale.props.channelprops.tickformat)
+                    get!(ae.axis.attributes, Symbol(var, "tickformat"), scale.settings[:tickformat])
                 end
             end
             for (k, v) in pairs((label = label, ticks = ticks(scale)))
@@ -622,8 +622,7 @@ end
 full_rescale(data, channel, scale::CategoricalScale) = rescale(data, scale)
 
 function nonsingular_colorrange(scale::ContinuousScale)
-    props = scale.props.channelprops::ColorContinuousProps
-    cr = @something(props.colorrange, scale.extrema)
+    cr = @something(scale.settings[:colorrange], scale.extrema)
     return nonsingular_limits(cr)
 end
 
@@ -650,20 +649,18 @@ end
 # `markersize` and `linewidth`. Positions and the other roles reach the plot type as they are.
 function full_rescale(data, role::Symbol, scale::ContinuousScale)
     if role === :color
-        props = scale.props.channelprops::ColorContinuousProps
-        colormap = Makie.to_colormap(@something(props.colormap, default_colormap()))
+        props = scale.settings
+        colormap = Makie.to_colormap(@something(props[:colormap], default_colormap()))
         colorrange = Makie.Vec2(nonsingular_colorrange(scale))
-        lowclip = Makie.to_color(@something(props.lowclip, first(colormap)))
-        highclip = Makie.to_color(@something(props.highclip, last(colormap)))
-        nan_color = Makie.to_color(@something(props.nan_color, RGBAf(0, 0, 0, 0)))
-        return Makie.numbers_to_colors(Makie.convert_single_argument(collect(data)), colormap, props.scale, colorrange,
+        lowclip = Makie.to_color(@something(props[:lowclip], first(colormap)))
+        highclip = Makie.to_color(@something(props[:highclip], last(colormap)))
+        nan_color = Makie.to_color(@something(props[:nan_color], RGBAf(0, 0, 0, 0)))
+        return Makie.numbers_to_colors(Makie.convert_single_argument(collect(data)), colormap, props[:scale], colorrange,
             lowclip, highclip, nan_color, true)
     elseif role === :markersize
-        props = scale.props.channelprops::SizeContinuousProps
-        return values_to_markersizes(data, props.sizerange, nonsingular_limits(scale.extrema))
+        return values_to_markersizes(data, scale.settings[:sizerange]::Tuple{Float64,Float64}, nonsingular_limits(scale.extrema))
     elseif role === :linewidth
-        props = scale.props.channelprops::LineWidthContinuousProps
-        return values_to_linewidth(data, props.sizerange, nonsingular_limits(scale.extrema))
+        return values_to_linewidth(data, scale.settings[:sizerange]::Tuple{Float64,Float64}, nonsingular_limits(scale.extrema))
     end
     return data
 end
@@ -729,12 +726,12 @@ function to_entry(P::Type{Heatmap}, p::ProcessedLayer, categoricalscales::Abstra
     else
         color_attributes = NamedArguments(
             [
-                :colormap => @something(scale.props.channelprops.colormap, default_colormap()),
+                :colormap => @something(scale.settings[:colormap], default_colormap()),
                 :colorrange => nonsingular_colorrange(scale),
-                :colorscale => @something(scale.props.channelprops.scale, identity),
-                :nan_color => @something(scale.props.channelprops.nan_color, :transparent),
-                :lowclip => @something(scale.props.channelprops.lowclip, Makie.automatic),
-                :highclip => @something(scale.props.channelprops.highclip, Makie.automatic),
+                :colorscale => @something(scale.settings[:scale], identity),
+                :nan_color => @something(scale.settings[:nan_color], :transparent),
+                :lowclip => @something(scale.settings[:lowclip], Makie.automatic),
+                :highclip => @something(scale.settings[:highclip], Makie.automatic),
             ]
         )
     end
@@ -799,11 +796,10 @@ function compute_dodge(data, key::Symbol, dodgevalues, scale_mapping, categorica
 
     indices = rescale(dodgevalues isa AbstractArray ? dodgevalues : [dodgevalues], scale)
 
-    props = scale.props.channelprops
     n = length(datavalues(scale))
     n == 1 && return data
-    width = if props.width !== nothing
-        props.width
+    width = if scale.settings[:width] !== nothing
+        scale.settings[:width]::Float64
     else
         error("Tried to compute dodging offsets but the `width` attribute of the dodging scale was `nothing`. This happens if only plots participate in the dodge that do not have an inherent width. For example, a scatter plot has no width but a barplot does. You can pass a width manually like `Scales($(scale_setting_name(scale_id, dodge_channel)) = (; width = 0.6))`.")
     end
@@ -817,8 +813,7 @@ function set_dodge_width_default!(categoricalscales, processedlayers)
         haskey(categoricalscales, dodgetype) || continue
         scales = categoricalscales[dodgetype]
         for (scale_id, scale) in pairs(scales)
-            props = scale.props.channelprops
-            props.width === nothing || continue
+            scale.settings[:width] === nothing || continue
             n_dodge = length(datavalues(scale))
             width::Union{Float64, Nothing} = nothing
             for p in processedlayers
@@ -838,7 +833,9 @@ function set_dodge_width_default!(categoricalscales, processedlayers)
 end
 
 function update_width(scale::CategoricalScale, width)
-    return Accessors.@set scale.props.channelprops.width = width
+    settings = copy(scale.settings)
+    settings[:width] = Float64(width)
+    return CategoricalScale(scale.data, scale.plot, scale.label, settings, scale.channel)
 end
 
 function determine_dodge_width(p::ProcessedLayer, dodgetype, n_dodge)::Union{Float64, Nothing}

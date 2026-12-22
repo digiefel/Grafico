@@ -421,70 +421,79 @@ inner bins then pick their colors from the wrapped palette.
 """
 clipped(palette; high = nothing, low = nothing) = Clipped(palette, high === nothing ? nothing : Makie.to_color(high), low === nothing ? nothing : Makie.to_color(low))
 
-abstract type CategoricalChannelProps end
-struct CategoricalScaleProps
-    channelprops::CategoricalChannelProps
-    label # nothing or any type workable as a label
-    legend::Bool
-    hide_unused_legend::Bool
-    categories::Union{Nothing, Function, Vector}
-    palette # nothing or any type workable as a palette
-    dim_labels::Union{Nothing, Dict{DimsIndex, Any}} # labels for dims selectors, indexed by DimsIndex
-end
+## The settings of a scale
 
-function Base.:(==)(a::CategoricalScaleProps, b::CategoricalScaleProps)
-    return a.channelprops == b.channelprops &&
-        a.label == b.label &&
-        a.legend == b.legend &&
-        a.hide_unused_legend == b.hide_unused_legend &&
-        a.categories == b.categories &&
-        a.palette == b.palette # &&
-    # TODO: currently this fails with rich text, need to wait for equality implementation in Makie before adding this back, it's just a guard rail anyway so disabling this field for now
-    # a.dim_labels == b.dim_labels
-end
+const _default_markersize_ticks = WilkinsonTicks(5; k_min = 4, k_max = 6)
 
-struct EmptyCategoricalProps <: CategoricalChannelProps end
-
-
-categorical_channel_props(type::Symbol, props_dict::OrderedDict{Symbol, Any}) = channel_props(Val(:categorical), type, props_dict)
-
-const _CATEGORICAL_COMMON_SCALE_KEYS = (:legend, :show_labels, :hide_unused_legend, :label, :title, :labels, :categories, :palette, :colormap, :dim_labels)
-const _CONTINUOUS_COMMON_SCALE_KEYS = (:legend, :label, :title, :labels, :palette, :range)
-
-function _inactive_kind_scale_keys(::Val{:categorical}, type::Symbol)
-    return (_CONTINUOUS_COMMON_SCALE_KEYS..., fieldnames(continuous_channel_props_type(type))...)
-end
-function _inactive_kind_scale_keys(::Val{:continuous}, type::Symbol)
-    return (_CATEGORICAL_COMMON_SCALE_KEYS..., fieldnames(categorical_channel_props_type(type))...)
-end
-
-function channel_props(kind::Val, type::Symbol, props_dict::OrderedDict{Symbol, Any})
-    f_T(::Val{:categorical}) = categorical_channel_props_type
-    f_T(::Val{:continuous}) = continuous_channel_props_type
-    T = f_T(kind)(type)
-    valid_fields = fieldnames(T)
-    inactive_keys = _inactive_kind_scale_keys(kind, type)
-    filtered_pairs = Pair{Symbol, Any}[
-        k => v for (k, v) in pairs(props_dict) if (k in valid_fields) || !(k in inactive_keys)
-    ]
-    local invalid_keys
-    try
-        return T(; filtered_pairs...)
-    catch e
-        is_kw_error = @static if isdefined(Core, :kwcall)
-            e isa MethodError && e.f === Core.kwcall
-        else
-            e isa MethodError && endswith(string(e.f), "#kw")
+# The settings that a categorical scale and a continuous scale take, with their defaults: first those
+# of every role, then those of some roles only.
+_categorical_defaults(role::Symbol) = Dict{Symbol,Any}(:legend => true, :hide_unused_legend => false, :label => nothing,
+    :categories => nothing, :palette => nothing, :dim_labels => nothing,
+    (role in (:dodge_x, :dodge_y) ? (:width => nothing,) : role === :color ? (:colorbar => Makie.automatic,) : ())...)
+function _continuous_defaults(role::Symbol)
+    settings = Dict{Symbol,Any}(:legend => true, :label => nothing)
+    if role === :color
+        for key in (:colormap, :colorrange, :scale, :lowclip, :highclip, :nan_color)
+            settings[key] = nothing
         end
-        if is_kw_error
-            invalid_keys = setdiff(keys(e.args[1]), fieldnames(T))
-        else
-            rethrow(e)
+    elseif role in (:markersize, :linewidth)
+        settings[:sizerange] = role === :markersize ? (5.0, 20.0) : (0.5, 5.0)
+        settings[:ticks] = _default_markersize_ticks
+        settings[:tickformat] = Makie.automatic
+    elseif role in (:x, :y, :z)
+        settings[:scale] = identity
+        settings[:ticks] = nothing
+        settings[:tickformat] = Makie.automatic
+    end
+    return settings
+end
+
+# The settings of a scale of `role` from those that the user gives, `given`: the defaults, with each given
+# value in place of its default. `Scales(color = ...)` sets one role for both kinds of scale, so a name
+# that only the other kind takes is left out; a name that neither kind takes is an error.
+function scale_settings(categorical::Bool, role::Symbol, given::AbstractDict)::Dict{Symbol,Any}
+    settings = categorical ? _categorical_defaults(role) : _continuous_defaults(role)
+    other = categorical ? _continuous_defaults(role) : _categorical_defaults(role)
+    rest = Dict{Symbol,Any}(given)
+    ## Names that mean the same as another: `title` for `label`, and some that depend on the role.
+    pop!(rest, :labels, nothing)
+    haskey(rest, :title) && (rest[:label] = something(get(rest, :label, nothing), pop!(rest, :title)))
+    if categorical
+        if role in (:row, :col, :wrap) && haskey(rest, :show_labels)
+            haskey(rest, :legend) && throw(ArgumentError("Found `show_labels` and `legend` keyword for the $role scale, these are aliases and may not be set at the same time. Use of `legend` is suggested for consistency with other scales."))
+            rest[:legend] = pop!(rest, :show_labels)
+        end
+        role === :color && haskey(rest, :colormap) && (cmap = pop!(rest, :colormap); get(rest, :palette, nothing) === nothing && (rest[:palette] = cmap))
+    else
+        if role === :color
+            haskey(rest, :palette) && (pal = pop!(rest, :palette); pal === nothing || haskey(rest, :colormap) || (rest[:colormap] = pal))
+            haskey(rest, :range) && (rng = pop!(rest, :range); rng === nothing || haskey(rest, :colorrange) || (rest[:colorrange] = rng))
+        elseif role in (:markersize, :linewidth)
+            haskey(rest, :range) && (rng = pop!(rest, :range); rng === nothing || haskey(rest, :sizerange) || (rest[:sizerange] = rng))
         end
     end
-    sym(::Val{<:S}) where {S} = S
-    throw(ArgumentError("Unknown scale$(length(invalid_keys) == 1 ? "" : "s") attribute $(join((repr(key) for key in invalid_keys), ", ", " and ")) for $(sym(kind)) scale with channel $type. $(isempty(fieldnames(T)) ? "$T does not accept any attributes." : "Available attributes for $T are $(join((repr(key) for key in fieldnames(T)), ", ", " and ")).")"))
+    unknown = Symbol[]
+    for (key, value) in rest
+        if haskey(settings, key)
+            settings[key] = value
+        elseif !(haskey(other, key) || key in (:show_labels, :colormap, :range, :palette, :title, :labels))
+            push!(unknown, key)
+        end
+    end
+    isempty(unknown) || throw(ArgumentError("Unknown scale attribute$(length(unknown) == 1 ? "" : "s") " *
+        "$(join(repr.(sort(unknown)), ", ", " and ")) for the $(categorical ? "categorical" : "continuous") scale of `$role`. " *
+        "It takes $(join(repr.(sort(collect(keys(settings)))), ", ", " and "))."))
+    ## Numbers that the code reads with a known type.
+    haskey(settings, :sizerange) && (settings[:sizerange] = Tuple{Float64,Float64}(settings[:sizerange]))
+    width = get(settings, :width, nothing)
+    width === nothing || (settings[:width] = Float64(width))
+    return settings
 end
+
+# Whether two scales have the same settings. The labels of `dims` are left out, because Makie cannot
+# compare rich text.
+same_settings(a::Dict{Symbol,Any}, b::Dict{Symbol,Any}) =
+    keys(a) == keys(b) && all(key -> key === :dim_labels || isequal(a[key], b[key]), keys(a))
 
 # A scale holds a few values, so it keeps them in a `Vector{Any}`, and the functions that take a scale
 # compile once for any data and any palette. The code that gives the values of the palette to Makie
@@ -494,78 +503,14 @@ struct CategoricalScale
     data::Vector{Any}
     plot::Union{Nothing, Vector{Any}}
     label::Union{AbstractString, Nothing}
-    props::CategoricalScaleProps
+    settings::Dict{Symbol, Any}
     channel::Symbol
-    CategoricalScale(data, plot, label, props, channel) =
-        new(collect(Any, data), plot === nothing ? nothing : collect(Any, plot), label, props, channel)
+    CategoricalScale(data, plot, label, settings, channel) =
+        new(collect(Any, data), plot === nothing ? nothing : collect(Any, plot), label, settings, channel)
 end
 
-function _pop!(d::AbstractDict, key, default)
-    return if haskey(d, key)
-        val = d[key]
-        delete!(d, key)
-        val
-    else
-        default
-    end
-end
-
-function CategoricalScaleProps(channeltype::Symbol, props::AbstractDict)::CategoricalScaleProps
-    props_copy = copy(props)
-    if channeltype in (:row, :col, :wrap)
-        if haskey(props_copy, :show_labels) && haskey(props_copy, :legend)
-            error("Found `show_labels` and `legend` keyword for the $channeltype scale, these are aliases and may not be set at the same time. Use of `legend` is suggested for consistency with other scales.")
-        elseif haskey(props_copy, :show_labels)
-            legend = props_copy[:show_labels]
-            delete!(props_copy, :show_labels)
-        else
-            legend = _pop!(props_copy, :legend, true)
-        end
-    else
-        legend = _pop!(props_copy, :legend, true)
-    end
-    hide_unused_legend = _pop!(props_copy, :hide_unused_legend, false)
-    _pop!(props_copy, :labels, nothing)
-    title = _pop!(props_copy, :title, nothing)
-    label = _pop!(props_copy, :label, title)
-    categories = _pop!(props_copy, :categories, nothing)
-    palette = _pop!(props_copy, :palette, nothing)
-    if channeltype === :color
-        cmap = _pop!(props_copy, :colormap, nothing)
-        palette === nothing && (palette = cmap)
-    end
-    dim_labels = _pop!(props_copy, :dim_labels, nothing)
-    channel_props = categorical_channel_props(channeltype, props_copy)
-    return CategoricalScaleProps(
-        channel_props,
-        label,
-        legend,
-        hide_unused_legend,
-        categories,
-        palette,
-        dim_labels,
-    )
-end
-
-Base.@kwdef struct DodgeXCategoricalProps <: CategoricalChannelProps
-    width::Union{Nothing, Float64} = nothing
-end
-Base.@kwdef struct DodgeYCategoricalProps <: CategoricalChannelProps
-    width::Union{Nothing, Float64} = nothing
-end
-Base.@kwdef struct ColorCategoricalProps <: CategoricalChannelProps
-    colorbar::Union{Makie.Automatic, Bool} = Makie.automatic
-end
-
-# The settings that a categorical scale of `role` takes beyond those of every scale.
-categorical_channel_props_type(role::Symbol)::Type{<:CategoricalChannelProps} =
-    role === :dodge_x ? DodgeXCategoricalProps : role === :dodge_y ? DodgeYCategoricalProps :
-    role === :color ? ColorCategoricalProps : EmptyCategoricalProps
-
-
-function CategoricalScale(channeltype::Symbol, data, label::Union{AbstractString, Nothing}, props)
-    props_typed = CategoricalScaleProps(channeltype, props)
-    return CategoricalScale(data, nothing, label, props_typed, channeltype)
+function CategoricalScale(channeltype::Symbol, data, label::Union{AbstractString, Nothing}, given)
+    return CategoricalScale(data, nothing, label, scale_settings(true, channeltype, given), channeltype)
 end
 
 category_value(v) = v
@@ -579,19 +524,19 @@ function fitscale(c::CategoricalScale)
     # this is a bit weird maybe, but we look up the palette for the possibly transformed
     # data and store the normal data again, probably storing the palette is actually not
     # necessary but that can be a later refactor
-    palette = get_categorical_palette(c.channel, c.props.palette)
+    palette = get_categorical_palette(c.channel, c.settings[:palette])
     plot = apply_palette(palette, possibly_transformed_data)
-    return CategoricalScale(c.data, plot, c.label, c.props, c.channel)
+    return CategoricalScale(c.data, plot, c.label, c.settings, c.channel)
 end
 
 function datavalues(c::CategoricalScale)::Vector{Any}
-    return if c.props.categories === nothing
+    return if c.settings[:categories] === nothing
         c.data
     else
-        if c.props.categories isa Function
-            catvalues = map(category_value, c.props.categories(c.data))
+        if c.settings[:categories] isa Function
+            catvalues = map(category_value, c.settings[:categories](c.data))
         else
-            catvalues = map(category_value, c.props.categories)
+            catvalues = map(category_value, c.settings[:categories])
         end
         extraneous = filter(d -> !any(cv -> unwrap_isequal(cv, d), catvalues), c.data)
         if !isempty(extraneous)
@@ -615,12 +560,12 @@ to_datalabel(s::Sorted) = to_datalabel(s.value)
 
 function datalabels(c::CategoricalScale)
     # If we have dimensional labels for DimsIndex values, use them
-    if c.props.dim_labels !== nothing
+    if c.settings[:dim_labels] !== nothing
         dv = datavalues(c)
         return map(dv) do v
-            if v isa DimsIndex && haskey(c.props.dim_labels, v)
+            if v isa DimsIndex && haskey(c.settings[:dim_labels], v)
                 # Look up the label for this DimsIndex in the dim_labels dict
-                label = c.props.dim_labels[v]
+                label = c.settings[:dim_labels][v]
                 return to_datalabel(label)
             else
                 # Fallback to default string representation
@@ -629,79 +574,16 @@ function datalabels(c::CategoricalScale)
         end
     end
 
-    return if c.props.categories === nothing
+    return if c.settings[:categories] === nothing
         to_datalabel.(datavalues(c))
-    elseif c.props.categories isa Function
-        map(category_label, c.props.categories(c.data))
+    elseif c.settings[:categories] isa Function
+        map(category_label, c.settings[:categories](c.data))
     else
-        map(category_label, c.props.categories)
+        map(category_label, c.settings[:categories])
     end
 end
 
 ## Continuous Scales
-
-abstract type ContinuousChannelProps end
-struct ContinuousScaleProps
-    channelprops::ContinuousChannelProps
-    label # nothing or any type workable as a label
-    legend::Bool
-end
-
-function ContinuousScaleProps(channeltype::Symbol, props::AbstractDict)::ContinuousScaleProps
-    props_copy = copy(props)
-    legend = _pop!(props_copy, :legend, true)
-    _pop!(props_copy, :labels, nothing)
-    title = _pop!(props_copy, :title, nothing)
-    label = _pop!(props_copy, :label, title)
-    if channeltype === :color
-        pal = _pop!(props_copy, :palette, nothing)
-        pal !== nothing && !haskey(props_copy, :colormap) && (props_copy[:colormap] = pal)
-        rng = _pop!(props_copy, :range, nothing)
-        rng !== nothing && !haskey(props_copy, :colorrange) && (props_copy[:colorrange] = rng)
-    elseif channeltype in (:markersize, :linewidth)
-        rng = _pop!(props_copy, :range, nothing)
-        rng !== nothing && !haskey(props_copy, :sizerange) && (props_copy[:sizerange] = rng)
-    end
-    channel_props = continuous_channel_props(channeltype, props_copy)
-    return ContinuousScaleProps(channel_props, label, legend)
-end
-
-struct EmptyContinuousProps <: ContinuousChannelProps end
-Base.@kwdef struct ColorContinuousProps <: ContinuousChannelProps
-    colormap = nothing
-    colorrange = nothing
-    scale = nothing
-    lowclip = nothing
-    highclip = nothing
-    nan_color = nothing
-end
-
-const _default_markersize_ticks = WilkinsonTicks(5; k_min = 4, k_max = 6)
-
-Base.@kwdef struct SizeContinuousProps <: ContinuousChannelProps
-    sizerange::Tuple{Float64, Float64} = (5.0, 20.0)
-    ticks = _default_markersize_ticks # if we construct the ticks here, we get mismatching props errors later because WilkinsonTicks(5) != WilkinsonTicks(5)
-    tickformat = Makie.automatic
-end
-
-Base.@kwdef struct LineWidthContinuousProps <: ContinuousChannelProps
-    sizerange::Tuple{Float64, Float64} = (0.5, 5.0)
-    ticks = _default_markersize_ticks # if we construct the ticks here, we get mismatching props errors later because WilkinsonTicks(5) != WilkinsonTicks(5)
-    tickformat = Makie.automatic
-end
-
-Base.@kwdef struct XYZContinuousProps <: ContinuousChannelProps
-    scale = identity
-    ticks = nothing
-    tickformat = Makie.automatic
-end
-
-# The settings that a continuous scale of `role` takes beyond those of every scale.
-continuous_channel_props_type(role::Symbol)::Type{<:ContinuousChannelProps} =
-    role === :color ? ColorContinuousProps : role === :markersize ? SizeContinuousProps :
-    role === :linewidth ? LineWidthContinuousProps : role in (:x, :y, :z) ? XYZContinuousProps : EmptyContinuousProps
-
-continuous_channel_props(type::Symbol, props_dict::OrderedDict{Symbol, Any}) = channel_props(Val(:continuous), type, props_dict)
 
 # `T` is the type of the values of the scale: `Float64`, as `as_float` makes the numbers of a table, or a
 # type of date or time. The code that reads `extrema` compiles once for each `T`.
@@ -709,19 +591,13 @@ struct ContinuousScale{T}
     extrema::Tuple{T, T}
     label # nothing or some kind of label object
     force::Bool
-    props::ContinuousScaleProps
+    settings::Dict{Symbol, Any}
 end
 
-ContinuousScale(extrema, label, props; force = false) = ContinuousScale(extrema, label, force, props)
+ContinuousScale(channeltype::Symbol, extrema, label, given; force = false) =
+    ContinuousScale(extrema, label, force, scale_settings(false, channeltype, given))
 
-function ContinuousScale(channeltype::Symbol, extrema, label, props; force = false)
-    props_typed = ContinuousScaleProps(channeltype, props)
-    return ContinuousScale(extrema, label, force, props_typed)
-end
-
-getlabel(c::ContinuousScale) = c.props.label === nothing ? something(c.label, "") : c.props.label
-
-getlabel(c::CategoricalScale) = c.props.label === nothing ? something(c.label, "") : c.props.label
+getlabel(c::Union{ContinuousScale, CategoricalScale}) = something(c.settings[:label], c.label, "")
 
 # recentering hack to avoid Float32 conversion errors on recent dates
 # TODO: remove once Makie supports dates
@@ -854,13 +730,11 @@ function mergescales(c1::CategoricalScale, c2::CategoricalScale)
     data = possibly_mergesorted(c1.data, c2.data)
     plot = assert_equal(c1.plot, c2.plot)
     label = mergelabels(c1.label, c2.label)
-    if c1.props != c2.props
-        error("Expected props of merging categorical scales to match, got $(c1.props) and $(c2.props)")
-    end
+    same_settings(c1.settings, c2.settings) || error("Expected the settings of merging categorical scales to match, got $(c1.settings) and $(c2.settings)")
     if c1.channel != c2.channel
         error("Expected channel types of merging categorical scales to match, got $(c1.channel) and $(c2.channel)")
     end
-    return CategoricalScale(data, plot, label, c1.props, c1.channel)
+    return CategoricalScale(data, plot, label, c1.settings, c1.channel)
 end
 
 struct ExtendExtremaError <: Exception
@@ -884,10 +758,8 @@ function mergescales(c1::ContinuousScale, c2::ContinuousScale)
         result
     end
     label = mergelabels(c1.label, c2.label)
-    if c1.props != c2.props
-        error("Expected props of merging continuous scales to match, got $(c1.props) and $(c2.props)")
-    end
-    return ContinuousScale(extrema, label, force, c1.props)
+    same_settings(c1.settings, c2.settings) || error("Expected the settings of merging continuous scales to match, got $(c1.settings) and $(c2.settings)")
+    return ContinuousScale(extrema, label, force, c1.settings)
 end
 
 # Logic to create ticks from a scale
@@ -904,8 +776,8 @@ function ticks(scale::CategoricalScale)
 end
 
 function ticks(scale::ContinuousScale)
-    _ticks = scale.props.channelprops.ticks
-    _fmt = scale.props.channelprops.tickformat
+    _ticks = scale.settings[:ticks]
+    _fmt = scale.settings[:tickformat]
     if scale.extrema isa NTuple{2, TimeType}
         T = typeof(first(scale.extrema))
         if _ticks isa Tuple{AbstractVector{<:TimeType}, AbstractVector}
