@@ -6,7 +6,7 @@ function _freeze_derive_analysis(operation::Visual, prepared)
     all(==(first(found)), found) || throw(ArgumentError(
         "The groups of a derived histogram need the same bin edges; give visual(Hist) a vector of edges as bins."))
     attributes = copy(operation.attributes)
-    set!(attributes, :bins, first(found))
+    attributes[:bins] = first(found)
     return Visual(operation.plottype, attributes, operation.target)
 end
 _freeze_derive_analysis(operation::ComposedFunction, prepared) =

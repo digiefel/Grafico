@@ -1,6 +1,5 @@
 using GeometryBasics: MultiPolygon, Polygon, coordinates
 using Makie: Makie, Attributes, Point2f, Poly, poly!, @recipe
-using Tables: columnnames, columns, getcolumn
 
 struct TrivialTransformation end
 
@@ -25,23 +24,6 @@ end
 to_geometry(transf, shape::Polygon) = to_polygon(transf, map(coordinates, [[shape.exterior]; shape.interiors]))
 to_geometry(transf, shape::MultiPolygon) = MultiPolygon([to_geometry(transf, polygon) for polygon in shape])
 
-function geodata(featuretable)
-    @warn(
-        """
-        `geodata` has been deprecated.
-        For geographic data, use `data` with the `Choropleth` recipe.
-        """
-    )
-    featurecols = columns(featuretable)
-    names = Tuple(columnnames(featurecols))
-    cols = map(names) do sym
-        col = getcolumn(featurecols, sym)
-        return sym === :geometry ? map(Base.Fix1(to_geometry, trivialtransformation), col) : col
-    end
-    table = NamedTuple{names}(cols)
-    return data(table)
-end
-
 """
     choropleth(geometries; transformation, attributes...)
 
@@ -59,6 +41,11 @@ Use `transformation` to transform coordinates
     Makie.documented_attributes(Poly)...
 end
 
+function Makie.plot!(p::Choropleth)
+    poly!(p, Attributes(p), p.geometries)
+    return p
+end
+
 Makie.used_attributes(::Type{<:Choropleth}, v::AbstractVector) = (:transformation,)
 
 function Makie.convert_arguments(
@@ -67,9 +54,4 @@ function Makie.convert_arguments(
     )
     geometries = map(Base.Fix1(to_geometry, transformation), v)
     return (geometries,)
-end
-
-function Makie.plot!(p::Choropleth)
-    poly!(p, Attributes(p), p.geometries)
-    return p
 end

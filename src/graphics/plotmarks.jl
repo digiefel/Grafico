@@ -67,25 +67,24 @@ end
 boundingbox(m::_PlotMark) = _transformed_bounds(m.placement, (; xmin=0., xmax=1., ymin=0., ymax=1.))
 boundingbox(m::_MovingMark) = _transformed_bounds(m.placement, boundingbox(m.child))
 
-_hasobs(m::_PlotMark) = _hasobs((m.plot, m.placement))
-_hasobs(m::_MovingMark) = _hasobs((m.child, m.placement))
-_hasobs(m::CompositeMark) = any(_hasobs, m.marks)
-_sources!(out, m::_MovingMark) = (_sources!(out, m.placement); _sources!(out, m.child); out)
-_sources!(out, m::CompositeMark) = (foreach(child -> _sources!(out, child), m.marks); out)
+_hasobs(m::AbstractMark) = !isempty(_sources(m))
+_sources!(out::Vector{Makie.Observable}, m::_PlotMark) = (_sources!(out, m.plot); _sources!(out, m.placement); out)
+_sources!(out::Vector{Makie.Observable}, m::_MovingMark) = (_sources!(out, m.placement); _sources!(out, m.child); out)
+_sources!(out::Vector{Makie.Observable}, m::CompositeMark) = (foreach(child -> _sources!(out, child), m.marks); out)
 _snapshot(m::_MovingMark) = _unobserve(m.placement) * _snapshot(m.child)
 _snapshot(m::CompositeMark) = CompositeMark(AbstractMark[_snapshot(child) for child in m.marks])
 
 Base.:+(plot::Makie.Observable, m::AbstractMark) =
     _contains_plot(m) ? _PlotOverlay(plot, m) : _lift_call(+, plot, m)
 function Base.:+(m::AbstractMark, plot::Graphic)
-    _contains_plot(m) && return m + MarkTransform() * plot
-    return Accessors.@set plot.lines = [PlotLine(InputLine(m, nothing, ()), Symbol[], true); plot.lines]
+    (is_grid(plot) || _contains_plot(m)) && return m + MarkTransform() * plot
+    return Accessors.@set plot.lines = [PlotLine(InputLine(m, nothing), Symbol[], true); plot.lines]
 end
 Base.:+(m::AbstractMark, plot::Makie.Observable) =
     _contains_plot(m) ? m + MarkTransform() * plot : _lift_call((value, annotation) -> annotation + value, plot, m)
 Base.:+(plot::_PlotOverlay, m::AbstractMark) = _PlotOverlay(plot.base, plot.graphic + m)
 Base.:+(m::AbstractMark, plot::_PlotOverlay) = m + MarkTransform() * plot
-Base.:+(plot::Union{ComposedFigure,Makie.GridLayoutSpec}, m::AbstractMark) = _PlotOverlay(plot, m)
+Base.:+(plot::Makie.GridLayoutSpec, m::AbstractMark) = _PlotOverlay(plot, m)
 
 # Lower graphic leaves only after retaining the transform tree. The same chart
 # declaration used twice gets two native instances, with independent layouts.
@@ -105,13 +104,7 @@ function _graphic_leaves!(leaves, m::PrimitiveMark, placement)
     # Its native axis is transparent and has no guides.
     layer = _lift_call(placement) do value
         S.GridLayout([(1, 1) => S.Axis(; plots = mark_plotspecs(value * m),
-            limits = (0, 1, 0, 1), backgroundcolor = :transparent,
-            xgridvisible = false, ygridvisible = false,
-            xticksvisible = false, yticksvisible = false,
-            xticklabelsvisible = false, yticklabelsvisible = false,
-            xlabelvisible = false, ylabelvisible = false,
-            leftspinevisible = false, rightspinevisible = false,
-            topspinevisible = false, bottomspinevisible = false)])
+            limits = (0, 1, 0, 1), backgroundcolor = :transparent, _BLANK_AXIS...)])
     end
     push!(leaves, (layer, MarkTransform(), false))
     leaves

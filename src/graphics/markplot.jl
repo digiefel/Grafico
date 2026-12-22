@@ -1,4 +1,3 @@
-using Dictionaries: Dictionaries
 # Marks: a struct whose fields are fixed in `visual` or filled from the mapping, drawn by a method
 # of `visual` that returns shapes.
 
@@ -48,18 +47,17 @@ visual(mark::Type; fields...) = transformation(MarkVisual(mark, NamedTuple(field
 # into groups as any categorical role does, then gives its value to each row of its group.
 function (m::MarkVisual)(input::ProcessedLayer)
     unscaled(key) = mark_channel(m.mark, key) === nothing && hardcoded_mapping(key) === nothing
-    named = map(pairs(input.named)) do (key, groups)
-        unscaled(key) ? map(group -> Verbatim[verbatim(v) for v in group], groups) : groups
-    end
+    named = NamedArguments(key => unscaled(key) ? map(group -> Verbatim[verbatim(v) for v in group], groups) : groups
+        for (key, groups) in pairs(input.named))
     primary = copy(input.primary)
     sizes = _group_sizes(input)
     for key in collect(keys(primary))
         unscaled(key) || continue
-        insert!(named, key, [Verbatim[verbatim(value) for _ in 1:n] for (value, n) in zip(primary[key], sizes)])
+        named[key] = [Verbatim[verbatim(value) for _ in 1:n] for (value, n) in zip(primary[key], sizes)]
         delete!(primary, key)
     end
     return ProcessedLayer(input; plottype = MarkPlot, named, primary,
-        attributes = merge(input.attributes, dictionary([:mark => m.mark, :fields => m.constants])))
+        attributes = merge(input.attributes, NamedArguments(:mark => m.mark, :fields => m.constants)))
 end
 
 # The number of rows of each group of a layer.
@@ -95,20 +93,20 @@ function channel_mapping(P::Type{<:MarkPlot}, attributes, scitypes::Vector{Scien
     mapping = channel_mapping(P, scitypes...)
     for name in fieldnames(M)
         channel = mark_channel(M, name)
-        channel === nothing || name in (:x, :y, :z) || Dictionaries.set!(mapping, name, channel)
+        channel === nothing || name in (:x, :y, :z) || (mapping[name] = channel)
     end
     return mapping
 end
 
 # The fields of the mark join `fields`, the attribute of the recipe that holds them, so that the
 # plots that draw the mark do not take them as their own attributes.
-function to_entry(P::Type{MarkPlot}, p::ProcessedLayer, categoricalscales::Dictionary, continuousscales::Dictionary)
-    entry = invoke(to_entry, Tuple{Any,ProcessedLayer,Dictionary,Dictionary}, P, p, categoricalscales, continuousscales)
+function to_entry(P::Type{MarkPlot}, p::ProcessedLayer, categoricalscales::AbstractDict, continuousscales::AbstractDict)
+    entry = invoke(to_entry, Tuple{Any,ProcessedLayer,AbstractDict,AbstractDict}, P, p, categoricalscales, continuousscales)
     known = Makie.attribute_names(MarkPlot)
     named = NamedArguments()
     extra = Pair{Symbol,Any}[]
     for (key, value) in pairs(entry.named)
-        key in known || key === :cycle ? insert!(named, key, value) : push!(extra, key => value)
+        key in known || key === :cycle ? (named[key] = value) : push!(extra, key => value)
     end
     fields = merge(get(named, :fields, (;)), NamedTuple(extra))
     named[:fields] = fields

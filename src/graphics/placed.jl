@@ -12,6 +12,8 @@ Makie.@recipe_internal PlacedMark (marks,) begin
     linestyle = nothing
     fontsize = nothing
     align = nothing
+    "Whether data-space coordinates contribute to axis autolimits."
+    autolimits = true
     visible = true
     inspectable = false
 end
@@ -152,6 +154,7 @@ _mark_color(color::AbstractVector) = only(color)
 # The limits of the axes include a coordinate only when it is measured from the zero of the axis,
 # and then only its value on the axis. `NaN` leaves an axis alone, as for `Makie.VSpan`.
 function Makie.data_limits(pm::PlacedMark)
+    pm.autolimits[] || return Makie.Rect3d()
     bb = Ref(Makie.Rect3d())
     for p in pm.marks[], xy in _placed_coordinates(p)
         v = map(m -> m.origin === :data ? m.data : NaN, xy)

@@ -2,11 +2,22 @@
 
 # Grafico.jl
 
-`Grafico` builds plots on top of `Makie` and `Makie.SpecApi`. You describe what to draw with *layers*, pieces of a plot that pair data, column mappings, analyses, and Makie plot types. A plot that has its data displays as a `Makie.Figure`, in the REPL, in a notebook and in this README. The [gallery](examples/gallery/README.md) shows common plots, each written as one Grafico plot.
+Grafico is a Julia package for data visualization built on [Makie](https://docs.makie.org/) and
+`Makie.SpecApi`, inspired by [AlgebraOfGraphics.jl](https://github.com/MakieOrg/AlgebraOfGraphics.jl)
+and [Vizagrams.jl](https://github.com/davibarreira/Vizagrams.jl). Plots are assembled from
+*layers* that combine data sources, column mappings, group-level computations, and Makie plot
+types or custom geometric marks.
 
-## Layers
+Complete plots render directly as `Makie.Figure` objects in the REPL, notebooks, and scripts. For
+task-oriented recipes and full examples, browse the [gallery](examples/gallery/README.md); for
+every option and keyword argument, see the API reference.
 
-A layer starts with `data(rows)`, where `rows` is any table or vector of named tuples, and `mapping(x, y; ...)`, which names the columns that drive positions and visual roles such as `color`, `marker`, or `linestyle`. Multiplying by `visual(PlotType)` chooses a Makie plot type:
+## Layers and Settings
+
+A layer starts with `data(rows)`—where `rows` is any Tables.jl-compatible table or vector of named
+tuples—and `mapping(x, y; ...)`, which maps columns to positions and visual attributes such as
+`color`, `marker`, or `linestyle`. Multiplying by `visual(PlotType)` selects the Makie plot type
+used to draw the layer, and adding layers with `+` overlays them on the same axes:
 
 ````julia
 using Grafico, CairoMakie
@@ -14,19 +25,23 @@ using Grafico, CairoMakie
 weather = [
     (
         month = m,
-        temperature = round(base + swing * sin(2π * (m - 4) / 12); digits = 1),
+        temperature = round(
+            base + swing * sin(2π * (m - phase) / 12);
+            digits = 1,
+        ),
         rainfall = round(
             max(0, rain * (1.2 + cos(2π * (m - 1) / 12)) + 7 * sin(2m));
             digits = 1,
         ),
-        wind = 2π * m / 12 + offset,
         city = city,
-    ) for (city, base, swing, rain, offset) in (
-        ("Oslo", 6.0, 9.0, 60.0, 0.0),
-        ("Rome", 16.0, 8.0, 50.0, 1.0),
-        ("Lima", 19.0, 3.0, 8.0, 2.0),
+    ) for (city, base, swing, rain, phase) in (
+        ("Oslo", 6.0, 9.0, 60.0, 4),
+        ("Rome", 16.0, 8.0, 50.0, 4),
+        ("Lima", 19.0, 3.0, 8.0, 10),
     ) for m = 1:12
 ]
+
+month_ticks = (1:2:12, ["Jan", "Mar", "May", "Jul", "Sep", "Nov"])
 
 plt =
     data(weather) *
@@ -35,44 +50,53 @@ plt =
         :temperature => "Temperature (°C)";
         color = binned(:city),
     ) *
-    (visual(Scatter; markersize = 8) + visual(Lines))
+    (visual(Scatter; markersize = 8) + visual(Lines)) *
+    Axes(x = (; ticks = month_ticks))
 
 plt
 ````
 ![](docs/readme/README-2.png)
 
-Adding two layers with `+` draws both on the same axes. Multiplying a plot by *settings*, plot-wide rules for scales, coordinates and the legend, applies them to the whole plot, and multiplying it by a Makie `Theme` sets its appearance. The order of the settings does not matter:
+Plot-wide configuration is multiplied onto a plot in any order:
+
+- `Scales(...)` configures visual channel scales such as `color`, `marker`, `linestyle`, `size`,
+  and `linewidth`.
+- `Axes(...)` configures axis limits, labels, ticks, transforms, and axis types (`Axis`, `Axis3`,
+  `PolarAxis`).
+- `Layout(...)` configures multi-panel sizing, gaps, axis linking, and faceting.
+- Makie's `Theme(...)` controls appearance and Grafico's `Legend` / `Colorbar` placement options.
 
 ````julia
 styled =
     plt *
-    scales(color = (; palette = [:seagreen, :darkorange, :purple])) *
-    coord(y = (; limits = (-10, 30))) *
-    legend(position = :bottom) *
-    Theme(Axis = (; xgridvisible = false))
+    Scales(color = [:seagreen, :darkorange, :purple]) *
+    Axes(y = (; limits = (-10, 30))) *
+    Theme(Axis = (; xgridvisible = false), Legend = (; position = :bottom))
 ````
 ![](docs/readme/README-4.png)
 
-### Arguments and channels
+### Arguments, Channels, and Binning
 
-Every argument of a plot type has a name: `x` and `y` for `Scatter`, or `x`, `lower` and `upper`
-for `Band`. `mapping(:a, :b)` gives arguments by place, in the order of their names, so it is
-`mapping(x = :a, y = :b)` for `Scatter`. An argument can also be fixed in `visual`:
-`visual(Lines, [0, 1], [0, 2])` draws what `lines([0, 1], [0, 2])` draws, and `mapping(y = :height) *
-visual(Text; x = 102, text = "mean")` writes at x = 102. Giving an argument both in `mapping` and in
-`visual` is an error.
+Every plot type has named positional arguments: `x` and `y` for `Scatter`, or `x`, `lower`, and
+`upper` for `Band`. Positional arguments passed to `mapping(:a, :b)` match those names in order,
+so `mapping(:a, :b)` is equivalent to `mapping(x = :a, y = :b)` for `Scatter`. Constants can be
+fixed directly in `visual` instead: `visual(Lines, [0, 1], [0, 2])` draws a fixed line segment,
+and `mapping(y = :height) * visual(Makie.Text; x = 102, text = "mean")` places labels at a fixed
+`x`. Supplying the same argument in both `mapping` and `visual` throws an error.
 
-A column mapped to a scale is continuous: numbers, dates and times. `binned(:column)` puts its
-values into bins, one for each value, and `binned(:column, edges)` one for each range between two
-edges, such as `binned(:diameter, 0:5:50)`. Bins are categories: they split the rows into groups
-and take the colours of a palette. Strings have no place on a line, so they have to be binned:
-`color = :city` fails and asks for `color = binned(:city)`. Bins of numbers sit on a continuous axis
-at their values. A bar plot stands on its binned argument: `mapping(x = binned(:city), y = :rain)`
-draws upright bars, and `mapping(x = :rain, y = binned(:city))` bars that lie along y.
+By default, mapped numeric, date, and time columns are treated as continuous variables. Wrapping a
+column in `binned(:column)` turns it into discrete categories (one per unique value), and
+`binned(:column, edges)` groups numbers into half-open intervals such as `binned(:diameter, 0:5:50)`.
+Binned variables split rows into groups and use categorical palettes. Non-numeric columns such as
+strings cannot lie on a continuous scale and must be wrapped in `binned(...)` (for example,
+`color = binned(:city)`). Numeric bins remain positioned at their midpoint values on continuous
+axes, so binned summaries can share an axis with raw data. For bar plots, the binned argument sets
+orientation: `mapping(x = binned(:city), y = :rain)` draws vertical bars, whereas swapping `x` and
+`y` draws horizontal bars.
 
-A mapped column reaches the plot through the scale of a *channel*, a kind of visual quantity such
-as the x position or the colour. `show_channels(PlotType)` lists the arguments of each form of a
-plot type and the channel of each argument and attribute:
+Mapped columns pass through the scale of a *channel* (such as `X`, `Y`, or `Color`). Call
+`show_channels(PlotType)` to inspect the argument signatures and channels supported by any Makie
+plot type:
 
 ````julia
 show_channels(Band)
@@ -90,9 +114,12 @@ With the arguments x, lower, upper:
 
 ````
 
-## The `@plot` macro and item paths
+## The `@plot` Macro and Reusable Templates
 
-`@plot` writes a multi-layer plot block where each line inherits the header's data and mappings. A line that cannot show one of the header's roles leaves that role out; for example, `visual(Lines)` ignores `markersize` when the header maps it. Prefixing a line with `@invisible` keeps the line in the declaration without drawing it:
+`@plot` defines a multi-layer plot block where each line inherits the header's data and mappings.
+Attributes that a given plot type does not support are dropped automatically for that layer—for
+example, `visual(Lines)` ignores a header's `markersize` mapping while `visual(Scatter)` uses it.
+Prefixing a line with `@invisible` keeps it in the plot definition without rendering it:
 
 ````julia
 climate = @plot data(weather) * mapping(
@@ -104,26 +131,18 @@ climate = @plot data(weather) * mapping(
     visual(Scatter)
     visual(Lines)
     @invisible mapping(binned(:month), :rainfall) * visual(BarPlot)
-    legend(color = "$(:city)")
+    Axes(x = (; ticks = month_ticks))
+    Scales(color = (; title = "City"), size = (; title = "Rainfall (mm)"))
 end
-
-# Without @plot, the same plot is a sum of lines over the header. The hidden
-# line is left out, and the legend text, which reads each entry's city, has no
-# equivalent:
-# data(weather) *
-# mapping(
-#     :month,
-#     :temperature;
-#     color = binned(:city),
-#     markersize = :rainfall,
-# ) *
-# (visual(Scatter) + visual(Lines))
 
 climate
 ````
 ![](docs/readme/README-8.png)
 
-When you omit `data(...)`, `@plot` produces a *declaration*, a plot template that takes its items when you multiply it by `data(items)`. Inside `mapping`, a dotted symbol such as `:data.day` reads the field `day` of `:data` from each item, while a plain symbol such as `:plant` reads a per-item value and repeats it across the points of `:data.day`:
+Omitting `data(...)` turns `@plot` into a reusable *declaration* (template) that accepts data
+later via `data(items) * template`. Inside `mapping`, dotted symbols such as `:data.day` read
+nested fields from each item, while plain symbols like `:plant` broadcast per-item metadata across
+the points of `:data.day`:
 
 ````julia
 items = (
@@ -151,50 +170,49 @@ data(items) * growth
 ````
 ![](docs/readme/README-10.png)
 
-An expression such as `maximum(:data.height)` computes one summary number for each item:
+Summary expressions like `maximum(:data.height)` reduce each item to a single scalar:
 
 ````julia
-tallest = @plot mapping(
-    binned(:plant),
-    maximum(:data.height) => "Final height (cm)",
-) * visual(BarPlot)
+tallest =
+    @plot mapping(
+        binned(:plant) => "Plant",
+        maximum(:data.height) => "Final height (cm)",
+    ) * visual(BarPlot)
 data(items) * tallest
 ````
 ![](docs/readme/README-12.png)
 
-### Multiple vertical series and secondary axes
+### Several Columns and Axes
 
-A mapping can place several series on the vertical axis with `y`, `y2`, `y3`, and so on. `ydims()` maps the series identity to a visual role such as `color`, `marker`, or `linestyle`:
+A list in `mapping` draws several columns on one axis. Map `ydims()` to a visual role such as `color`,
+`linestyle`, or `row` to tell them apart:
 
 ````julia
 oslo = filter(row -> row.city == "Oslo", weather)
 
-feels = @plot data(oslo) * mapping(;
-    x = :month,
-    y = :temperature => "Air",
-    y2 = (:temperature => t -> t - 4) => "Feels like",
+feels = @plot data(oslo) * mapping(
+    :month => "Month",
+    [:temperature => "Air", :temperature .- 4 => "Wind chill"];
     color = ydims(),
 ) begin
-    visual(Lines)
+    visual(Lines; linewidth = 2)
+    Axes(x = (; ticks = month_ticks), y = (; label = "Temperature (°C)"))
 end
 
 feels
 ````
 ![](docs/readme/README-14.png)
 
-Giving `y2` its own entry in `scales` or `coord` draws `y2` against a right-hand vertical axis with its own scale and label:
+`y2`, `y3`, ... and `x2`, `x3`, ... each draw on an axis of their own. `Axes` sets each axis by its name:
 
 ````julia
-two_axes = @plot data(oslo) * mapping(;
-    x = :month,
-    y = :temperature => "Temperature",
-    y2 = :rainfall => "Rainfall",
-    color = ydims(),
-) begin
-    visual(Lines)
-    scales(
-        y = (; label = "Temperature (°C)"),
-        y2 = (; label = "Rainfall (mm)"),
+two_axes = @plot data(oslo) * mapping(:month => "Month") begin
+    mapping(y2 = :rainfall) * visual(Lines; color = :steelblue, linewidth = 2)
+    mapping(y = :temperature) * visual(Lines; color = :firebrick, linewidth = 2)
+    Axes(
+        x = (; ticks = month_ticks),
+        y = (; label = "Temperature (°C)", color = :firebrick),
+        y2 = (; label = "Rainfall (mm)", color = :steelblue, position = :right),
     )
 end
 
@@ -202,11 +220,17 @@ two_axes
 ````
 ![](docs/readme/README-16.png)
 
-## Computing on groups of rows
+Each axis has its own limits. Zooming moves all axes of a panel together, and `Axes(link = (:y, :y2))`
+gives two axes the same limits. To show the same values in two units, such as °C and °F, use
+`link = (scaled(:y), scaled(:y2))`, as in the [gallery](examples/gallery/README.md).
 
-A line such as `m = apply(:temperature => mean)` computes on groups of rows. Binned roles, such as `color = binned(:cup)`, and `group` make the groups: here one group for each cup. `mean` runs once for each group, on that group's whole column `temperature`, and `m` becomes a table with one row for each cup, a *result*. Later lines read its columns by name, such as `m.temperature`.
+## Computing on Groups with `apply`
 
-Here a cup of tea and a cup of coffee cool down in a room at 20 °C. `m` holds the mean temperature of each cup, which a horizontal line draws and the legend writes:
+Calling `m = apply(:temperature => mean)` runs `mean` once per group on that group's entire
+`temperature` vector and binds the resulting table (`Result`) to `m`. Groups are formed from
+binned/categorical roles (such as `color = binned(:cup)`) and any explicit `group` mapping. Later
+lines in the `@plot` block can reference columns of `m` directly, as in `m.temperature`, and
+legend labels can interpolate them:
 
 ````julia
 using Statistics: mean, std
@@ -230,15 +254,23 @@ cooled = @plot data(cups) * mapping(
 ) begin
     visual(Scatter)
     m = apply(:temperature => mean)
-    mapping(y = m.temperature) * visual(HLines)
-    legend(color = "$(:cup): mean $(round(m.temperature; digits = 1)) °C")
+    mapping(y = m.temperature) * visual(HLines; linestyle = :dash)
+    Scales(
+        color = (;
+            title = "Drink",
+            labels = "$(:cup): mean $(round(m.temperature; digits = 1)) °C",
+        ),
+    )
 end
 
 cooled
 ````
 ![](docs/readme/README-18.png)
 
-What the function returns decides the shape of the result: a single value gives one row for each group, and a named tuple gives one column for each of its names. Here `spread` returns the mean and the standard deviation of a group's temperatures. The colour makes a group of each city, and `group = :month` splits each city by month, so `spread` gets the four temperatures of one city in one month. `s` keeps the mapping of the plot for the columns it has, so `s * visual(ScatterLines)` draws the month on x and the mean temperature on y, in the colour of its city:
+The return value of the function passed to `apply` determines the shape of the result: returning
+a scalar produces one row per group, while returning a `NamedTuple` creates one column per field.
+Here `group = :month` subdivides each city by month so `spread` computes the mean and standard
+deviation across four simulated years:
 
 ````julia
 years = [
@@ -252,33 +284,38 @@ years = [
 spread(t) = (; temperature = mean(t), sd = std(t))
 
 summary_plot = @plot data(years) *
-      mapping(:month, :temperature; color = binned(:city), group = :month) begin
+      mapping(
+          :month => "Month",
+          :temperature => "Temperature (°C)";
+          color = binned(:city),
+          group = :month,
+      ) begin
     s = apply(:temperature => spread)
     s * visual(ScatterLines)
     mapping(s.month, s.temperature, s.sd) * visual(Errorbars)
+    Axes(x = (; ticks = month_ticks))
 end
-
-# Without @plot:
-# data(years) *
-# mapping(:month, :temperature; color = binned(:city), group = :month) *
-# apply(:temperature => spread) *
-# (visual(ScatterLines) + mapping(:sd) * visual(Errorbars))
 
 summary_plot
 ````
 ![](docs/readme/README-20.png)
 
-## Shapes and marks
+## Shapes, Layout Combinators, and Custom Marks
 
-A visual that fixes all its arguments, such as `visual(Lines, [0, 1], [0, 0])`, draws a *shape*: lines, points, text, a polygon or arrows around the origin. `T(dx, dy)` moves a shape, `U(sx, sy)` scales it and `R(θ)` turns it counter-clockwise, each multiplied on its left, and `+` puts shapes together (an algebra inspired by `Vizagrams.jl`). Grafico also has three *marks*, structs that draw shapes: `CircleMark(x, y, r)`, `RectMark(x, y, w, h)` and `SectorMark(x, y, r, from, to)`. `visual(CircleMark; r = 0.35)` fixes the fields of a mark as it fixes the arguments of a plot type, and a setting that is no field, such as `color`, goes to the shapes of the mark:
+Any `visual` call with all of its arguments fixed—such as `visual(Lines, [0, 1], [0, 0])`—acts
+as a geometric *shape* centered on the origin. Shapes follow the diagram algebra of Vizagrams.jl:
+`T(dx, dy)` translates, `U(sx, sy)` scales, `R(θ)` rotates counter-clockwise (multiplied on the
+left), and `+` layers shapes together. Three built-in marks simplify common geometry:
+`CircleMark(x, y, r)`, `RectMark(x, y, w, h)`, and `SectorMark(x, y, r, from, to)`. Extra keyword
+arguments such as `color` are forwarded to the underlying primitives:
 
 ````julia
-badge =
+reticle =
     T(1.5, 2.0) * (
         visual(
             CircleMark;
             r = 0.35,
-            color = (:crimson, 0.25),
+            color = (:crimson, 0.2),
             strokecolor = :crimson,
             strokewidth = 2,
         ) +
@@ -288,140 +325,220 @@ badge =
         visual(
             Makie.Text,
             0.0,
-            0.4;
+            0.42;
             text = "target",
             fontsize = 14,
             align = (:center, :bottom),
         )
     )
 
-badge
+@plot mapping() begin
+    reticle
+    Axes(aspect = DataAspect(), x = (; limits = (0.95, 2.05)), y = (; limits = (1.45, 2.55)))
+end
 ````
 ![](docs/readme/README-22.png)
 
-`anchor`, `above` and `beside` place shapes next to each other, and `boundingbox` gives the rectangle around one. Here a bar 10 °C tall, with its label above it, stands below the curves as a scale bar:
+`anchor`, `above`, and `beside` position shapes relative to each other using `boundingbox`. This
+is especially useful for physical scale bars on images or spatial maps without coordinate axes—for
+example, adding a 50 µm scale bar to a 2D microscopy scan:
 
 ````julia
-bar = anchor(visual(RectMark; w = 0.15, h = 10.0), :bottom)
+scan = [
+    (
+        x = x,
+        y = y,
+        intensity = exp(-((x - 110)^2 + (y - 95)^2) / 900) +
+                    0.7exp(-((x - 190)^2 + (y - 130)^2) / 600),
+    ) for x in range(0, 250; length = 120) for y in range(0, 200; length = 100)
+]
+
+bar = anchor(visual(RectMark; w = 50.0, h = 4.0, color = :white), :bottom)
 scale_bar = above(
-    visual(Makie.Text, 0, 0; text = "10 °C", fontsize = 12),
+    visual(Makie.Text, 0, 0; text = "50 µm", fontsize = 13, color = :white, align = (:center, :bottom)),
     bar;
-    spacing = 0.5,
+    spacing = 4.0,
 )
 
-scatter_layer =
-    data(weather) *
-    mapping(:month, :temperature; color = binned(:city)) *
-    visual(Scatter)
-scatter_layer + T(6.5, -3.0) * scale_bar
+microscopy =
+    data(scan) *
+    mapping(:x, :y, :intensity => "Intensity (a.u.)") *
+    visual(Heatmap; colormap = :magma) +
+    T(210.0, 16.0) * scale_bar
+
+microscopy *
+    Axes(aspect = DataAspect()) * theme_blank()
 ````
 ![](docs/readme/README-24.png)
 
-A mark of your own is a struct and a method of `Grafico.visual` that returns its shapes. Its fields are fixed in `visual` or mapped from columns, as the arguments of a plot type are, and a mark without the fields `x` and `y` sits at the positions of its row. The type of a field says which scale a mapped column goes through: `size::SizeChannel` takes the size scale, `color::ColorChannel` the colour scale and `r::DeltaXChannel` holds a length on the x axis, while a field of any other type, such as `angle::Float64`, takes the values of its column as they are. Each channel computes as the value it holds. Here each row draws an arrow turned by the wind:
+To define a custom mark, declare a Julia struct and implement `Grafico.visual(m::MyMark)`
+returning shapes around the origin. Fields are either fixed in `visual` or mapped from columns. If
+a mark has no `x` or `y` fields, Grafico positions each instance at the row's mapped coordinates.
+Channel field types select the visual scale: `ColorChannel` passes through the color scale,
+`SizeChannel` through the size scale, and `DeltaXChannel` represents a length along `x`, while
+plain types like `Float64` pass raw column values through unchanged:
 
 ````julia
-struct Wind
+struct WindArrow
     angle::Float64
+    color::ColorChannel
 end
-Grafico.visual(w::Wind) = R(w.angle) * visual(Arrows2D, 0, 0, pixels(24), 0)
+Grafico.visual(w::WindArrow) =
+    R(w.angle) * visual(
+        Arrows2D,
+        pixels(-10),
+        0,
+        pixels(20),
+        0;
+        color = w.color,
+        shaftwidth = 1.6,
+        tipwidth = 7,
+        tiplength = 7,
+    )
 
-glyphs =
-    data(weather) *
-    mapping(:month, :temperature; angle = :wind, color = binned(:city)) *
-    visual(Wind)
+wind_grid = [
+    begin
+        r = hypot(x, y)
+        speed = r * exp(-r^2 / 3.5)
+        (x = x, y = y, angle = atan(x, -y), speed = speed)
+    end for x in range(-2.0, 2.0; length = 9) for y in range(-2.0, 2.0; length = 9)
+    if hypot(x, y) > 0.35
+]
 
-glyphs
+data(wind_grid) *
+mapping(:x => "x (km)", :y => "y (km)"; angle = :angle, color = :speed => "Speed (m/s)") *
+visual(WindArrow) *
+Scales(color = :viridis) *
+Axes(aspect = DataAspect(), x = (; limits = (-2.6, 2.6)), y = (; limits = (-2.6, 2.6)))
 ````
 ![](docs/readme/README-26.png)
 
-### Units
+### Mixing Data, Pixel, and Panel Coordinates
 
-A number in a shape is a value on the axis. Three functions give other units: `pixels(14)` is 14 pixels, the unit of `fontsize`; `relative(0.85)` is 85 % of the panel, from its left or bottom edge; and `scaled(2.5)` is a place in the space of the scale of the axis, such as halfway between the second and the third category. A shape can also be a line of `@plot`: it is then drawn once, in the panel, and takes neither the data nor the mapping of the header.
+Plain numbers in shapes use axis data units. Three helpers express other coordinate systems:
+
+- `pixels(n)` measures screen pixels (the same unit as `fontsize` and `markersize`).
+- `relative(f)` measures a fraction of the panel from its left or bottom edge (`0` to `1`).
+- `scaled(v)` measures a position in transformed scale space (e.g. halfway between categories `2`
+  and `3` at `scaled(2.5)`).
+
+Units can be combined inside a single shape. For example, on a Gaussian signal peak, the FWHM
+measurement line spans data coordinates while its end-caps and label offsets remain a fixed number
+of pixels, and the annotation box stays pinned to the upper-left corner when you zoom:
 
 ````julia
-time = collect(0.0:0.25:6.0)
-df = (;
-    time,
-    signal = 1.6 .* exp.(-(time .- 4.2) .^ 2) .+ 0.2,
-    angle = 0.25 .* time,
+t_sig = collect(0.0:0.05:6.0)
+t0, σ, baseline, amp = 3.5, 0.65, 0.2, 1.6
+peak_y = baseline + amp
+y_hm = baseline + amp / 2
+half_w = σ * sqrt(2log(2))
+fwhm_label = "FWHM = $(round(2half_w; digits = 2)) s"
+
+pulse_df = (;
+    time = t_sig,
+    signal = baseline .+ amp .* exp.(-((t_sig .- t0) ./ σ) .^ 2 ./ 2),
 )
 
-scalebar =
-    visual(Lines, [0, 1], [0, 0]; linewidth = 3) +
-    T(0.5, 0) *
-    T(0, pixels(4)) *
-    visual(Makie.Text, 0, 0; text = "1 s", align = (:center, :bottom))
+fwhm_bar =
+    visual(Lines, [t0 - half_w, t0 + half_w], [y_hm, y_hm]; color = :crimson, linewidth = 2) +
+    T(t0 - half_w, y_hm) * visual(Lines, [0, 0], [pixels(-5), pixels(5)]; color = :crimson, linewidth = 2) +
+    T(t0 + half_w, y_hm) * visual(Lines, [0, 0], [pixels(-5), pixels(5)]; color = :crimson, linewidth = 2) +
+    T(t0, y_hm) * T(0, pixels(6)) * visual(
+        Makie.Text,
+        0,
+        0;
+        text = fwhm_label,
+        color = :crimson,
+        fontsize = 11,
+        align = (:center, :bottom),
+    )
 
-struct Tick
-    angle::Float64
+@plot data(pulse_df) * mapping(:time => "Time (s)", :signal => "Signal (V)") begin
+    visual(VSpan, 2.5, 4.5; color = (:steelblue, 0.12))
+    visual(Lines; linewidth = 2)
+    visual(Scatter, [t0], [peak_y]; color = :black, markersize = 7)
+    T(t0, peak_y) * T(0, pixels(8)) * visual(
+        Makie.Text,
+        0,
+        0;
+        text = "peak",
+        fontsize = 12,
+        align = (:center, :bottom),
+    )
+    fwhm_bar
+    T(relative(0.04), relative(0.94)) * visual(
+        Makie.Text,
+        0,
+        0;
+        text = "Pulse A\nSNR = 42 dB",
+        fontsize = 11,
+        color = :gray30,
+        align = (:left, :top),
+    )
+    Axes(y = (; limits = (0.0, 2.15)))
 end
-Grafico.visual(t::Tick) = R(t.angle) * visual(Lines, [0, pixels(14)], [0, 0])
-
-marked = @plot data(df) * mapping(:time, :signal) begin
-    visual(Lines)
-    # at a point of the data
-    T(4.2, 1.6) * visual(Makie.Text, 0, 0; text = "peak")
-    # in the corner of the panel, 1 s long
-    T(relative(0.75), relative(0.06)) * scalebar
-    # 14 pixels long, once for each row
-    mapping(angle = :angle) * visual(Tick)
-    # from x = 3 to 5, over the whole height
-    visual(VSpan, 3, 5; color = (:gray50, 0.2))
-end
-
-marked
 ````
 ![](docs/readme/README-28.png)
 
-Grafico computes the points of a shape with units again whenever the limits or the size of the panel change, so the scale bar stays in its corner when you zoom. Within it, the bar keeps its length of 1 on the axis, and the label stays 4 pixels above its middle: a `T` that comes later, on the right, moves from the place set by the `T` on its left. The limits of the axes include a coordinate of a shape only when it is a value on the axis, so the scale bar never widens them.
+Shapes containing `pixels`, `relative`, or `scaled` coordinates are recomputed automatically when
+axis limits or figure size change, and non-data coordinates do not expand automatic axis limits.
 
+## Composing Multi-Panel Figures
 
-## Composing multi-panel figures
-
-Any two plots (or shapes) combine side by side with `a | b` (`hcat`), top to bottom with `a / b` (`vcat`), or in a grid with `[a b; c d]`:
+`Graphic([a b; c d])` draws plots or shapes in a grid, which is a plot too, so grids can hold grids. To
+let a plot span several cells, give its rows and columns. `Layout(sharelegend = true)` draws one legend
+for all plots, `legendposition` says where, and `Theme(Legend = ...)` sets its style:
 
 ````julia
 left_panel =
     data(weather) *
-    mapping(:month, :temperature; color = binned(:city)) *
-    visual(Lines)
+    mapping(:month => "Month", :temperature => "Temperature (°C)"; color = binned(:city)) *
+    visual(Lines; linewidth = 2) *
+    Axes(x = (; ticks = month_ticks))
+
 right_panel =
     data(weather) *
-    mapping(:month, :rainfall; color = binned(:city)) *
-    visual(Lines)
+    mapping(:month => "Month", :rainfall => "Rainfall (mm)"; color = binned(:city)) *
+    visual(Lines; linewidth = 2) *
+    Axes(x = (; ticks = month_ticks))
+
 bottom_bar =
     data(weather) *
     mapping(
-        binned(:city),
+        binned(:city) => "City",
         :rainfall => "Mean rainfall (mm)";
         color = binned(:city),
     ) *
     apply(:rainfall => mean) *
     visual(BarPlot)
 
-(left_panel | right_panel) / bottom_bar
+Graphic([(1, 1) => left_panel, (1, 2) => right_panel, (2, 1:2) => bottom_bar]) *
+    Layout(sharelegend = true, legendposition = :bottom)
 ````
 ![](docs/readme/README-30.png)
 
-## Reactive figures with `Observable`s and `@manipulate`
+## Reactive Figures and `@manipulate`
 
-Every plot in `Grafico` compiles to a declarative `Makie.SpecApi.GridLayout` through `spec(plot)` (or `spec(declaration, input)`). When you pass a `Makie.Observable` to `figure`, Makie diff-updates the existing axes and plots in place whenever the observable changes:
+Every plot compiles to a declarative `Makie.SpecApi.GridLayout` through `spec(plot)` (or
+`spec(declaration, input)`). When inputs are wrapped in `Observable`, `figure` updates the
+existing Makie axes and plots in place whenever an observable changes:
 
 ````julia
 live_rows = Observable(weather[1:12])
 live_plot =
     data(live_rows) *
-    mapping(:month, :temperature; color = binned(:city)) *
-    visual(ScatterLines)
+    mapping(:month => "Month", :temperature => "Temperature (°C)"; color = binned(:city)) *
+    visual(ScatterLines) *
+    Axes(x = (; ticks = month_ticks))
 fig = figure(live_plot)
 
-# Updating the observable updates `fig` in place:
 live_rows[] = weather
 fig
 ````
 ![](docs/readme/README-32.png)
 
-For quick interactive exploration, `@manipulate` builds a `Makie.Figure` with sliders for numeric ranges, toggles for booleans, and drop-down menus for other collections, and updates the plot in place as you move the controls:
+For interactive exploration, `@manipulate` builds a `Makie.Figure` with sliders for numeric
+ranges, toggles for booleans, and dropdown menus for other collections:
 
 ````julia
 @manipulate for power = 1.0:0.1:3.0,
@@ -436,64 +553,63 @@ For quick interactive exploration, `@manipulate` builds a `Makie.Figure` with sl
     data(curve_rows) *
     mapping(:x, :y; color = binned(:group)) *
     shown *
-    scales(color = (; colormap = palette))
+    Scales(color = palette)
 end
 ````
 ![](docs/readme/README-34.png)
 
-## Editing a plot and printing its code
+## Editing Plots Programmatically and Printing Code
 
-A plot is a value of type `Graphic`, and `repr(plot)` prints `@plot` code that makes it again. The
-editing functions each give a new plot with one part changed: a line, given by its place among the
-lines of the block or, for a named line such as `f = apply(...)`, by its name `:f`, a mapping, a
-scale, the legend, the theme and the other settings.
+A plot is an immutable `Graphic` value, and `repr(plot)` prints valid `@plot` code that reproduces
+it. Editing functions in the `public` API (`set_visual`, `set_mapping`, `add_line`, `set_theme`,
+`set_axes`, and others) return a modified copy with one part changed. Lines are addressed either
+by index or by variable name (e.g. `:f` for `f = apply(...)`):
 
 ````julia
-plot = @plot data(weather) * mapping(:month, :temperature) begin
+base_plot = @plot data(weather) * mapping(:month, :temperature) begin
     visual(Scatter)
 end
-plot = Grafico.set_visual(plot, 1, :color, :red)
-plot =
-    Grafico.add_line(plot, T(7, 25) * visual(Makie.Text, 0, 0; text = "summer"))
-plot = Grafico.set_legend(plot, :position, :top)
-print(repr(plot))
+edited_plot = Grafico.set_visual(base_plot, 1, :color, :crimson)
+edited_plot = Grafico.add_line(
+    edited_plot,
+    T(7, 25) * visual(Makie.Text, 0, 0; text = "summer", align = (:center, :bottom)),
+)
+edited_plot = Grafico.set_theme(edited_plot, :Legend, :position, :top)
+print(repr(edited_plot))
 ````
 
 ````
 @plot data(weather) * mapping(:month, :temperature) begin
-    visual(Scatter; color = :red)
-    T(7, 25) * visual(Makie.Text, 0, 0; text = "summer")
-    legend(position = :top)
+    visual(Scatter; color = :crimson)
+    T(7, 25) * visual(Makie.Text, 0, 0; text = "summer", align = (:center, :bottom))
+    Theme(Legend = (; position = :top))
 end
 ````
 
-A table of data or a function prints as the code that gave it in the `@plot` block, such as
-`data(weather)` or `:temperature => (t -> 1.8t + 32)`, even when `weather` is a variable inside a function. One made
-outside a `@plot` block has no code, and prints as a comment that says what it is, such as
-`data(#= table with columns month, temperature, city =#)`. Also, `Grafico.graphic(fig)` gives the `Observable` of the plot drawn by a figure:
-setting it to an edited plot draws the new plot in the same figure, and the editor panel of the
-WgpuMakie viewer works this way. For a shape, `Grafico.mark_handles(shape)` lists the points that an
-editor drags and `Grafico.move_mark(shape, handle, x, y)` moves one of them.
+Inside `@plot`, data sources and anonymous functions record their original expressions (such as
+`data(weather)` or `:temperature => (t -> 1.8t + 32)`). Objects built outside `@plot` fall back to
+descriptive comments such as `data(#= table with columns month, temperature, city =#)`. Calling
+`Grafico.graphic(fig)` returns the backing `Observable` for a figure so setting it redraws the
+figure in place; `Grafico.mark_handles(shape)` and `Grafico.move_mark(shape, handle, x, y)` expose
+draggable geometry handles for interactive editors.
 
-## Complete charts in graphic compositions
+## Placing Complete Charts and Insets
 
-`T` and `U` also place a complete chart, including its axes and guides. `a + b`
-combines the layers of two charts in one chart;
-`T(0, 0) * a + T(0.55, 0.55) * U(0.4) * b` places a smaller independent chart
-over the first. A chart written in place needs parentheses, as in
-`T(0.55, 0.55) * (data(weather) * mapping(:month, :temperature))`. Coordinates describe the chart's outer rectangle in its parent
-frame: `(0, 0)` is the lower left and `(1, 1)` the upper right.
-
-Placement can be an ordinary Observable:
+`T` and `U` also position complete charts (including their axes and guides) inside a parent
+unit-square frame where `(0, 0)` is lower-left and `(1, 1)` is upper-right. Because `*` binds left
+to right, wrap inline chart expressions in parentheses. When the placement transform is an
+`Observable`, moving or resizing the inset updates the layout without rerunning analyses:
 
 ````julia
 t = collect(0.0:0.02:10.0)
 signal =
-    data((; t, y = sin.(4t) .* exp.(-t ./ 4))) * mapping(:t, :y) * visual(Lines)
+    data((; t, y = sin.(4t) .* exp.(-t ./ 4))) *
+    mapping(:t => "Time (s)", :y => "Amplitude") *
+    visual(Lines)
 
 window = Observable((0.0, 10.0))
 placement = Observable(T(0, 0) * U(1))
-detail = signal * coord(x = (limits = window,))
+detail = signal * Axes(x = (; limits = window))
 fig = figure(signal + placement * detail)
 
 story = Grafico.plan(
@@ -504,63 +620,44 @@ story = Grafico.plan(
 )
 ````
 
-![The detail zooms in and then shrinks into an inset](docs/readme/inset.gif)
+![The zoomed view shrinks smoothly into an inset panel](docs/readme/inset.gif)
 
-The zoom remains in the detail as it shrinks into the inset. Moving and resizing
-retain the native Makie axes and plots without repeating the scientific analyses.
-Makie measures the decorations and lays out the chart at its new size, keeping its
-theme and text size. An ordinary host remains part of its parent's axis linking
-and guide hiding; the placed chart keeps its independent coordinates.
+Whole-chart placement currently supports translation and positive scaling for 2D layouts. Rotation,
+reflection, and 3D chart placement throw an error. Shapes continue to support full affine
+transforms including rotation.
 
-`beside(a, b)` and `above(a, b)` also compose complete charts. A diagram expands its initial frame to enclose charts beyond the unit
-square, then keeps that frame fixed during playback. An overlay uses its host's
-measured outer bounds, including the native decorations.
+## Reactive Inputs and Replaceable Panels
 
-The current chart placement backend supports positive rectangular translation and
-resizing of 2D layouts. It reports an error for whole-chart rotation, reflection,
-or 3D layout placement. Shapes keep their transformations.
-
-## Observable inputs and panel composition
-
-`data` accepts an `Observable` table or a named tuple with Observable columns.
-Mappings may contain Observable selectors or transformations. Plot attributes
-such as `visual(Lines; color=colour)` keep their Observable connections through
-SpecApi compilation. Coordinate settings such as
-`coord(x=(limits=window,))` update the axes without rerunning analyses.
+`data`, `mapping`, `visual`, and `Axes` all accept `Observable` inputs. Updating one child inside
+a multi-panel layout leaves static sibling panels untouched. Wrapping a child plot in
+`Observable{Any}` lets you swap it out completely—even for a different chart type—while `nothing`
+reserves an empty cell:
 
 ````julia
-readings = Observable((t = [0.0, 1.0, 2.0], y = [1.0, 2.0, 1.5]))
+readings = Observable((t = [0.0, 1.0, 2.0, 3.0, 4.0], y = [1.0, 2.4, 1.8, 3.1, 2.2]))
 colour = Observable(:navy)
-window = Observable((0.0, 2.0))
-curve = data(readings) * mapping(:t, :y) * visual(Lines; color = colour)
-curve = curve * coord(x = (limits = window,))
-comparison = Observable{Any}(curve)
-fig = figure([curve comparison; nothing curve])
-readings[] = (t = [0.0, 1.0, 2.0], y = [2.0, 4.0, 3.0])
+signal_panel = data(readings) * mapping(:t => "t", :y => "y") * visual(ScatterLines; color = colour)
+side_panel = Observable{Any}(signal_panel * Axes(x = (; limits = (0.0, 2.5))))
+fig = figure([signal_panel side_panel])
+
+readings[] = (t = [0.0, 1.0, 2.0, 3.0, 4.0], y = [1.5, 3.6, 2.1, 4.0, 2.9])
 colour[] = :crimson
-window[] = (0.5, 1.5)
+side_panel[] = data(readings) * mapping(:y => "y") * visual(Hist; bins = 4, color = :crimson)
 fig
 ````
 ![](docs/readme/README-41.png)
 
-Each panel compiles its own data-dependent description. Updating one child
-does not reevaluate the analyses of static sibling panels. `nothing` reserves
-an empty cell and creates no axis. Observable children can be replaced by new
-declarations, including declarations with their own Observable inputs. An
-Observable that changes between different declaration types or `nothing` needs
-an appropriate element type, such as `Observable{Any}`, as in ordinary Makie use.
+Note that `spec(plot)` snapshots data and mapping observables at their current values while
+keeping visual and axis observables live; `figure(plot)` keeps every observable connected.
 
-`spec` still returns a `Makie.GridLayoutSpec`: it snapshots data and mappings at
-their current values while preserving live visual and axis settings. `figure`
-connects future data and mapping updates and still returns a `Makie.Figure`.
+## Composed Motion
 
-## Composed motion
+Grafico provides a small timeline algebra for animating ordinary `Observable`s:
 
-Motion descriptions target the ordinary Observables already used by a plot.
-`to` changes one or more values with a smooth default transition. `along` gives
-an explicit trajectory as a pure function of the captured start and local
-progress. `sequence`, `together` and `stagger` compose motions; `retime` changes
-a composition's duration, and `hold` leaves an interval without changes.
+- `to(obs => target; duration, ease)` smoothly interpolates numbers, colors, tuples, compatible
+  arrays, and rectangles (switching non-interpolable values at the end of the clip).
+- `along(obs, (start, u) -> value; duration)` evaluates a pure custom trajectory for `u ∈ [0, 1]`.
+- `sequence`, `together`, `stagger`, `retime`, and `hold` combine clips into timelines.
 
 ````julia
 angle = Observable(0.0)
@@ -580,20 +677,16 @@ Grafico.seek!(playback, 2.13)
 (1.818825002123516, 1.5)
 ````
 
-`plan` captures starts and destinations once, resolves consecutive endpoints,
-and rejects conflicting writes. `seek!` samples any time directly, including
-backward seeks. It updates the existing Observables, so existing Grafico and
-Makie figures keep their identity. A clock and a mouse can call the same runner.
-`playback.time` reports the last sampled time; call `seek!` to change playback.
-Native animations can drive any existing Observable value. Numeric values,
-colours, tuples, compatible numeric arrays and rectangles interpolate. Other
-values switch at the end of a `to` clip. `along` can return any accepted value.
-All sampled source values and the playback time are installed before notifications,
-so coupled values remain consistent. Notifications then follow channel order.
+`Grafico.plan` captures start and end values once and rejects conflicting concurrent writes.
+`Grafico.seek!(playback, seconds)` jumps directly to any timestamp (including backward seeks)
+without accumulating state, installing all sampled values before firing notifications.
 
-## Morphing complete charts
+## Morphing Complete Charts
 
-The returned Makie figure is the target when replacing a complete chart:
+A `Makie.Figure` created by `figure(plot)` can itself be a motion target. `to(fig => next_plot)`
+matches panels by plot kind, data, and attributes, interpolating compatible data, styles, and axis
+limits in place. Unmatched panels or incompatible plot types crossfade smoothly, and `nothing`
+fades a figure in or out:
 
 ````julia
 x = range(0, 2π; length = 100)
@@ -606,107 +699,66 @@ fig = figure(first_plot)
 playback = Grafico.plan(to(fig => next_plot; duration = 2))
 ````
 
-![The sine curve turns into a thick cosine curve](docs/readme/morph.gif)
+![The sine curve morphs into a thick cosine curve](docs/readme/morph.gif)
 
-Grafico interpolates corresponding layers' compatible data and attributes,
-along with the axis limits. Makie resolves palette indices and omitted style
-defaults in the figure's own theme. A matched panel keeps its native axis and
-temporary plot while its data and appearance change. At the endpoint the figure displays the ordinary target plot
-with its reactive bindings.
-
-When a composition changes, Grafico matches panels by their plot kinds, data and
-attributes using Makie's SpecAPI comparison. Layout order breaks ties between
-indistinguishable panels. Matched panels move and resize into their destination
-rectangles. New panels grow into the space opened by their neighbours and fade
-in; removed panels shrink and fade out. Makie lays out the text and ticks at each
-size, keeping font sizes in points.
-
-Layers within a matched panel follow their declared order. Different plot kinds
-or incompatible data shapes crossfade within that panel. Panels with incompatible
-axis settings crossfade individually when other panels can be matched. Charts
-with no matching panels crossfade completely. `to(fig => nothing)` fades out;
-a figure starting at `nothing` fades in. Intermediate geometry is discarded when
-a transition ends, so backward seeking does not accumulate plots.
-
-An Observable child identifies a separately replaceable part of a composition:
+Targeting an `Observable{Any}` child inside a composition morphs just that panel while keeping
+neighboring panels intact:
 
 ````julia
 child = Observable{Any}(first_plot)
-fig = figure(child | comparison)
+fig = figure([child signal_panel])
 playback = Grafico.plan(to(child => next_plot))
 ````
 
-![The left panel morphs while the right one stays](docs/readme/child.gif)
+![The left panel morphs while the right panel stays fixed](docs/readme/child.gif)
 
-Here `child` holds a whole plot declaration, while Observables in `data`, `mapping`,
-`visual` and coordinate settings keep controlling their ordinary values. `Any`
-lets a child hold different declaration types and temporary transition states.
-Whole-figure authoring uses `figure(first_plot)` directly; Grafico keeps that
-replaceable value internally.
+## Derived-Plot Animations with `from`
 
-`duration` and `ease` customize these defaults. When a story needs a specific
-data correspondence or path, animate its ordinary data or attribute Observables
-with `to` or `along`. Chart morphs match panels by their contents and layers by order.
-
-## Showing how one plot is derived from another
-
-`from` lets a plot introduce another plot made from the same observations:
+Passing `from = source_plot` to `to` animates individual observations flying from a displayed plot
+into a derived plot that reuses the same columns (directly or via array views):
 
 ````julia
 time = collect(0.0:0.25:10.0)
 level = sin.(time) .+ 0.3 .* cos.(3 .* time)
 tide = data((; time, level))
-signal = tide * mapping(:time, :level) * visual(Lines)
-distribution = tide * mapping(:level) * visual(Hist; direction = :x)
+tide_signal = tide * mapping(:time => "Time", :level => "Level") * visual(Lines)
+distribution = tide * mapping(:level => "Level") * visual(Hist; direction = :x)
 view = Observable{Any}(nothing)
-fig = figure([view signal])
+fig = figure([view tide_signal])
 
-playback = Grafico.plan(to(view => distribution; from = signal))
+playback = Grafico.plan(to(view => distribution; from = tide_signal))
 ````
 
-![Copies of the readings fly from the signal into the bins of a histogram](docs/readme/histogram.gif)
+![Readings fly from the time series into the histogram bins](docs/readme/histogram.gif)
 
-The plan captures the observations at the clip's logical start. Temporary copies
-leave the displayed signal and disappear when they arrive.
-The histogram includes each observation only after arrival. Its bin edges and
-axis limits stay fixed during the explanation. Counts and weights are those of
-Makie's `Hist`. For a large dataset, the default explains the
-first four observations individually before accelerating the rest.
-
-Ordinary array views retain which readings supply a new plot. For example:
+Array views preserve observation identity automatically, so a lag plot links each point back to
+the two consecutive readings that formed it:
 
 ````julia
 pairs =
     data((now = @view(level[1:(end-1)]), later = @view(level[2:end]))) *
-    mapping(:now, :later) *
+    mapping(:now => "Level(t)", :later => "Level(t + Δt)") *
     visual(Scatter)
 lag_view = Observable{Any}(nothing)
-fig = figure([signal lag_view])
-playback = Grafico.plan(to(lag_view => pairs; from = signal, duration = 16))
+fig = figure([tide_signal lag_view])
+playback = Grafico.plan(to(lag_view => pairs; from = tide_signal, duration = 16))
 ````
 
-![Two readings of the signal join into each dot of the lag plot](docs/readme/lag.gif)
+![Pairs of readings meet to form points in the lag plot](docs/readme/lag.gif)
 
-Here, two readings supply each dot's coordinates. The default highlights both
-readings, moves copies to the respective axes, and joins them at the intersection.
-`duration` controls the pace; `path = (a, b, u) -> (1-u)*a + u*b` gives straight
-routes. Route points use the full figure's unit-square frame. Changes to the
-layout or source camera update their projected positions.
+Derived-plot animations currently support 2D row positions and 1D count or weighted histograms.
+Source columns must be reused directly or through views (equal copies do not preserve identity).
 
-Both examples use the same `to`, `sequence`, `together`, `retime`, and seekable
-plan as ordinary attribute animation. Observation derivation currently supports
-2D row positions and 1D count or weighted histograms. Source columns must be
-reused directly or through array views; equal copies of an array do not identify
-the same observations. Other statistics need an observation-membership rule.
+## Saving Named States to SVG
 
-## Saving a figure with named states
-
-`save` writes several plots as the named states of one SVG file, which needs no Julia to open:
+`save` exports multiple plots as named states inside a single SVG file (requires `CairoMakie`).
+Each state is wrapped in a `data-state` group, and each plotted layer and axis element carries a
+consistent `data-name` across states so external tools can transition between them:
 
 ````julia
 plain = @plot data(cups) * mapping(
-    :minute,
-    :temperature;
+    :minute => "Minute",
+    :temperature => "Temperature (°C)";
     color = binned(:cup),
 ) begin
     visual(Scatter)
@@ -715,40 +767,30 @@ save("cooling.svg", :points => plain, :mean => cooled)
 svg = read("cooling.svg", String)
 for part in split(svg, "data-state=")[2:end]
     names = unique(m[1] for m in eachmatch(r"data-name=\"([^\"]*)\"", part))
-    println(match(r"\"([^\"]*)\"", part)[1], ": ", join(names, ", "))
+    layer_names = filter(n -> !startswith(n, "axis/") && !startswith(n, "x axis/") &&
+                              !startswith(n, "y axis/") && !startswith(n, "legend") &&
+                              n != "background", names)
+    println(match(r"\"([^\"]*)\"", part)[1], " layers: ", join(layer_names, ", "))
 end
 ````
 
 ````
-points: background, axis/background, axis/xgridlines, axis/ygridlines, x axis/labeltext, x axis/ticklabels, y axis/labeltext, y axis/ticklabels, line 1, line 1 2, legend, x axis/ticklines, y axis/ticklines, legend 2, legend 3, legend 4, legend 5, legend 6, x axis/axisline, y axis/axisline, axis/xoppositeline, axis/yoppositeline
-mean: background, axis/background, axis/xgridlines, axis/ygridlines, x axis/labeltext, x axis/ticklabels, y axis/labeltext, y axis/ticklabels, line 1, line 1 2, m, m 2, legend, x axis/ticklines, y axis/ticklines, legend 2, legend 3, legend 4, legend 5, legend 6, legend 7, legend 8, x axis/axisline, y axis/axisline, axis/xoppositeline, axis/yoppositeline
+points layers: line 1, line 1 2
+mean layers: line 1, line 1 2, m, m 2
 
 ````
 
-CairoMakie draws the states. A browser that opens the file shows the first one. Each state, and each
-part of the figure in it, is a group with a name. A part keeps its name in every state, so a program
-can animate the figure from one state to the next. The code above prints the names of the groups in the file.
-
-The docstring of `save` lists the names. The [states example](examples/states.jl) saves three states
-of one plot.
-
-TODO: a motion made with `Grafico.plan` plays only in Julia. The file does not hold it yet, nor the
-data behind each shape.
+See [examples/states.jl](examples/states.jl) for a standalone three-state example.
 
 ## Credits
 
-Grafico started from [AlgebraOfGraphics.jl](https://github.com/MakieOrg/AlgebraOfGraphics.jl), by
-Pietro Vertechi and Julius Krumbiegel. The algebra of layers comes from it: `data`, `mapping` and
-`visual` are the pieces of a layer, `*` combines pieces into a layer, and `+` draws several layers
-in one plot. Grafico also holds a modified copy of the source code of AlgebraOfGraphics 0.13.2: the
-layers and their processing in `src/algebra`, the scales, the legend and the colorbar, facets,
-pages, and `draw`. AlgebraOfGraphics is published under the MIT license, and its copyright notice
-is in [LICENSE.AlgebraOfGraphics](LICENSE.AlgebraOfGraphics).
+Grafico began from [AlgebraOfGraphics.jl](https://github.com/MakieOrg/AlgebraOfGraphics.jl) by
+Pietro Vertechi and Julius Krumbiegel, and includes a modified copy of AlgebraOfGraphics 0.13.2
+(`src/algebra`, scales, guides, facets, pagination, and `draw`). AlgebraOfGraphics is released
+under the MIT license; see [LICENSE.AlgebraOfGraphics](LICENSE.AlgebraOfGraphics).
 
-Shapes and marks follow the diagram algebra of [Vizagrams.jl](https://github.com/davibarreira/Vizagrams.jl),
-by Davi Sales Barreira. From it come the transforms `T`, `U` and `R` that act on a shape by
-multiplication from the left, `+` to draw one shape over another, the bounding box of a shape, the
-placement of one shape beside or above another, and marks as structs drawn by a function.
-Vizagrams also places whole plots inside diagrams, as `T` and `U` place a complete chart in
-Grafico.
+Shapes, layout combinators, and marks follow the diagram algebra of
+[Vizagrams.jl](https://github.com/davibarreira/Vizagrams.jl) by Davi Sales Barreira, including
+left-multiplied transforms (`T`, `U`, `R`), `+` layering, `boundingbox`, `above`/`beside`,
+struct-based marks, and whole-chart placement.
 

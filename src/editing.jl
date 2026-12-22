@@ -101,6 +101,8 @@ const POSITIONAL_ROLES = (:x, :y, :z)
 
 # The layer of `line` in `plot`, what it adds to the header: `nothing` is the header.
 _own(plot::Graphic, ::Nothing) = something(plot.header, Layer())
+# TODO: edit the mapping and the settings of a line with settings of its own, such as
+# `visual(Lines) * Axes(y = ...)`, which holds a plot instead of a layer.
 _own(plot::Graphic, line::Int) = plot.lines[line].layers.layer
 # A named line that is a single step, such as `f = apply(...)`, is the layer of that step.
 function _own(plot::Graphic, name::Symbol)
@@ -116,12 +118,12 @@ end
 function _with_own(f, plot::Graphic, line::Int)
     old = plot.lines[line]
     lines = copy(plot.lines)
-    lines[line] = PlotLine(InputLine(f(old.layers.layer), old.layers.result, old.layers.yroles), old.shared, old.drawn)
+    lines[line] = PlotLine(InputLine(f(old.layers.layer), old.layers.result), old.shared, old.drawn)
     return Accessors.@set plot.lines = lines
 end
 function _with_own(f, plot::Graphic, name::Symbol)
     old = _named(plot, name)
-    steps = [step_name => (step_name === name ? InputLine(f(_own(plot, name)), old.result, old.yroles) : line)
+    steps = [step_name => (step_name === name ? InputLine(f(_own(plot, name)), old.result) : line)
         for (step_name, line) in plot.steps]
     return Accessors.@set plot.steps = steps
 end
@@ -189,9 +191,9 @@ function add_line(plot::Graphic, layer)
     if plot.header === nothing && length(plot.lines) == 1 && only(plot.lines).layers.layer isa Layer
         own = only(plot.lines).layers.layer
         plot = Accessors.setproperties(plot; header=Layer(identity, own.data, own.positional, own.named),
-            lines=[PlotLine(InputLine(Layer(; transformation=own.transformation), nothing, ()), Symbol[], only(plot.lines).drawn)])
+            lines=[PlotLine(InputLine(Layer(; transformation=own.transformation), nothing), Symbol[], only(plot.lines).drawn)])
     end
-    return Accessors.@set plot.lines = [plot.lines; PlotLine(InputLine(layer, nothing, ()), Symbol[], true)]
+    return Accessors.@set plot.lines = [plot.lines; PlotLine(InputLine(layer, nothing), Symbol[], true)]
 end
 
 """
@@ -229,11 +231,11 @@ function set_mapping(plot::Graphic, line::Union{Nothing,Int,Symbol}, role::Symbo
         if role in POSITIONAL_ROLES
             places = length(positional) == 1 ? (:y,) : POSITIONAL_ROLES
             for (name, place) in zip(places, positional)
-                set!(named, name, place)
+                named[name] = place
             end
             empty!(positional)
         end
-        value === nothing ? (haskey(named, role) && delete!(named, role)) : set!(named, role, value)
+        value === nothing ? (haskey(named, role) && delete!(named, role)) : (named[role] = value)
         return Layer(layer.transformation, layer.data, positional, named)
     end
     return _with_own(changed, plot, line)
@@ -280,18 +282,17 @@ end
 """
     set_axes(plot::Graphic, key::Symbol, value) -> Graphic
 
-The plot with the axis setting `key` of its last `Axes(...)` line set to `value`: `:xscale`,
-`:xreversed`, `:xlimits`, `:xlabel`, `:xticks`, `:xtickformat`, `:xposition` set those keys of `x`
-(and likewise for `y` and `z`); other keys such as `:aspect`, `:title`, `:points`, `:axis`, or
-Makie axis attributes are set directly on `Axes`.
+The plot with the axis setting `key` of its last `Axes(...)` line set to `value`. A key that starts with
+the name of an axis, such as `:xscale` or `:y2label`, sets `scale` of `x` or `label` of `y2`. Other keys, such
+as `:aspect`, `:title`, `:points` or `:axis`, are set directly on `Axes`.
 """
 function set_axes(plot::Graphic, key::Symbol, value)
     axes_vec = isempty(plot.axes) ? NamedTuple[(;)] : copy(plot.axes)
     step = axes_vec[end]
-    name = String(key)
-    if length(name) > 1 && first(name) in ('x', 'y', 'z') && Symbol(name[2:end]) in _AXIS_CHANNEL_KEYS
-        axis = Symbol(first(name))
-        sub = _set_key(get(step, axis, (;)), Symbol(name[2:end]), value)
+    found = _axis_and_setting(get(step, :axis, Makie.Axis), key)
+    if found !== nothing
+        axis, setting = found
+        sub = _set_key(get(step, axis, (;)), setting, value)
         step = isempty(sub) ? Base.structdiff(step, NamedTuple{(axis,)}) : _set_key(step, axis, sub)
     else
         step = _set_key(step, key, value)
@@ -500,4 +501,10 @@ function move_mark(m::CompositeMark, handle::Symbol, x, y; unit::Union{Nothing,S
     tip(v, c) = v === nothing ? nothing : v - c[1]
     marks[arrow] = _move_point(marks[arrow], 2, tip(x, place.x), tip(y, place.y), nothing)
     return CompositeMark(marks)
+end
+
+mark_handles(a::AnnotationMark) = a.mark isa AbstractMark ? mark_handles(a.mark) : NamedTuple[]
+function move_mark(a::AnnotationMark, handle::Symbol, x, y; unit::Union{Nothing,Symbol}=nothing)
+    a.mark isa AbstractMark || throw(ArgumentError("The annotation has no draggable handle `$handle`."))
+    return AnnotationMark(move_mark(a.mark, handle, x, y; unit), a.autolimits, a.inspectable, nothing)
 end

@@ -3,13 +3,17 @@ Declarative grammar of graphics built on `Makie` and `Makie.SpecApi`.
 """
 module Grafico
 
-using Makie: Lines, Scatter, boundingbox
+## For a call whose argument types Julia learns only when it runs, inference compiles no candidate methods ahead.
+Base.Experimental.@max_methods 1
+
+using Makie: Makie, Lines, Scatter, boundingbox
+using OrderedCollections: OrderedDict
 using PrecompileTools: @compile_workload, @setup_workload
 
 export Smooth
 export @plot, @invisible, @manipulate, manipulate, figure, spec, ydims, apply, scaled, pixels, results
-export Graphic, Axes, Scales, Layout, Inspector, ComposedFigure
-export annotate, inset
+export Graphic, Axes, Scales, Layout, Inspector
+export annotate, Callout, LabelBox, inset
 public mark_handles
 public graphic, evaluate_code, graphic_input, sample_columns, has_data, set_line, set_visual, set_plottype, set_visible, add_line, remove_line, move_line
 public set_mapping, set_analysis, set_scale, set_axes, set_theme, set_inspector
@@ -17,16 +21,14 @@ public add_inset, set_inset, remove_inset, set_layout, move_mark
 export AbstractMark, CircleMark, RectMark, SectorMark, T, U, R, relative
 export XChannel, YChannel, ZChannel, DeltaXChannel, DeltaYChannel, ColorChannel, SizeChannel, LineStyleChannel, MarkerChannel
 export boundingbox, anchor, beside, above, atop
-export hideinnerdecorations!, deleteemptyaxes!
+export hideinnerdecorations!, deleteemptyaxes!, theme_blank
 export Motion, MotionPlan, to, along, sequence, together, stagger, retime, hold
 public plan, seek!, duration
 export Layer, Layers, ProcessedLayer, ProcessedLayers, zerolayer
 export Entry, AxisEntries, FigureGrid
 export renamer, binned, verbatim, presorted, cols
-export visual, subvisual, transformation, data, geodata, dims, mapping
-export datetimeticks
+export visual, subvisual, transformation, data, dims, mapping
 export draw, facet!, colorbar!, legend!, paginate
-export scale
 export pregrouped, direct, from_continuous, wrapped, clipped, FacetSize, show_channels
 
 include("dict.jl")
@@ -58,9 +60,14 @@ include("expansion.jl")
 include("figure.jl")
 include("compose.jl")
 include("layout.jl")
+include("places.jl")
+include("sum.jl")
+include("zoom.jl")
+include("panels.jl")
 include("marks.jl")
 include("graphics/placed.jl")
 include("graphics/markplot.jl")
+include("graphics/annotations.jl")
 include("manipulate.jl")
 include("reactive.jl")
 include("code.jl")
@@ -88,6 +95,15 @@ include("save.jl")
     rows = [(x=x, y=2x + offset, chip=chip)
         for (chip, offset) in (("A", 1.0), ("B", 3.0)) for x in (1.0, 2.0, 3.0)]
     @compile_workload begin
+        ## The kinds of plot that a user meets first, each as a figure.
+        groups = data(rows) * mapping(:x => "X", :y; color = binned(:chip))
+        scatter = groups * visual(Scatter)
+        figure(scatter)
+        figure(groups * visual(Lines))
+        figure(data(rows) * mapping(:y) * visual(Makie.Hist; bins = 4))
+        figure(data(rows) * mapping(:x, :y; col = :chip) * visual(Lines))
+        figure(Graphic([scatter data(rows) * mapping(binned(:chip), :y) * apply(:y => sum) * visual(Makie.BarPlot)]))
+        ## A plot of a block, then edited as the GUI edits it.
         ordinary = @plot data(rows) * mapping(:x, :y; color=binned(:chip)) begin
             visual(Scatter)
             visual(Lines)
