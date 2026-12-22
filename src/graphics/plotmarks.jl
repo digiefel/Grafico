@@ -67,11 +67,9 @@ end
 boundingbox(m::_PlotMark) = _transformed_bounds(m.placement, (; xmin=0., xmax=1., ymin=0., ymax=1.))
 boundingbox(m::_MovingMark) = _transformed_bounds(m.placement, boundingbox(m.child))
 
-_hasobs(m::_PlotMark) = _hasobs((m.plot, m.placement))
-_hasobs(m::_MovingMark) = _hasobs((m.child, m.placement))
-_hasobs(m::CompositeMark) = any(_hasobs, m.marks)
-_sources!(out, m::_MovingMark) = (_sources!(out, m.placement); _sources!(out, m.child); out)
-_sources!(out, m::CompositeMark) = (foreach(child -> _sources!(out, child), m.marks); out)
+_sources!(out::Vector{Makie.Observable}, m::_PlotMark) = (_sources!(out, m.plot); _sources!(out, m.placement); out)
+_sources!(out::Vector{Makie.Observable}, m::_MovingMark) = (_sources!(out, m.placement); _sources!(out, m.child); out)
+_sources!(out::Vector{Makie.Observable}, m::CompositeMark) = (foreach(child -> _sources!(out, child), m.marks); out)
 _snapshot(m::_MovingMark) = _unobserve(m.placement) * _snapshot(m.child)
 _snapshot(m::CompositeMark) = CompositeMark(AbstractMark[_snapshot(child) for child in m.marks])
 
