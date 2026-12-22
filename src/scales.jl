@@ -579,7 +579,7 @@ function fitscale(c::CategoricalScale)
     return CategoricalScale(c.data, plot, c.label, c.props, c.channel)
 end
 
-function datavalues(c::CategoricalScale)
+function datavalues(c::CategoricalScale)::Vector{Any}
     return if c.props.categories === nothing
         c.data
     else

@@ -647,16 +647,36 @@ end
 
 # The values of each drawn group in `section`, a vector of channels: one tuple for each distinct
 # combination, from the groups that map all of them.
-combinations(section, groups) = unique(reduce(vcat, [group_combinations(section, values)
-    for (_, values) in groups if all(channel -> haskey(values, channel), section)]; init=Tuple[]))
+function combinations(section::Vector{ScaleKey}, groups::DrawnGroups)::Vector{Vector{Any}}
+    found = Vector{Any}[]
+    for (_, values) in groups
+        issubset(section, keys(values)) && append!(found, group_combinations(section, values))
+    end
+    return unique(found)
+end
 
 # The combinations of the values of `section` in one drawn group. A plot that draws all its groups at
 # once, such as the bars of `BarPlot`, holds a vector of values, one for each
 # element it draws; the combinations then pair the elements' values in order.
-function group_combinations(section, values)
-    any(channel -> values[channel] isa AbstractVector, section) || return [Tuple(values[channel] for channel in section)]
-    n = only(unique(length(values[channel]) for channel in section if values[channel] isa AbstractVector))
-    return [Tuple(values[channel] isa AbstractVector ? values[channel][i] : values[channel] for channel in section) for i in 1:n]
+function group_combinations(section::Vector{ScaleKey}, values::Dict{ScaleKey,Any})::Vector{Vector{Any}}
+    n = nothing
+    for channel in section
+        value = values[channel]
+        value isa AbstractVector || continue
+        n === nothing || n == length(value) || error("The values of a drawn group for $section have different lengths")
+        n = length(value)
+    end
+    n === nothing && return [Any[values[channel] for channel in section]]
+    found = Vector{Any}[]
+    for i in 1:n
+        combination = Any[]
+        for channel in section
+            value = values[channel]
+            push!(combination, value isa AbstractVector ? value[i] : value)
+        end
+        push!(found, combination)
+    end
+    return found
 end
 
 # Whether a drawn group's value of a channel is `value`, or holds it, for a plot that draws all its
@@ -691,8 +711,10 @@ end
 # Its title joins the titles of the scales, each once, without the empty ones.
 function categorical_section(section::Vector{ScaleKey}, scales::OrderedDict{ScaleKey,Any}, groups::DrawnGroups,
         processed::Vector{ProcessedLayer}, names::Dict{ScaleKey,Dict{Any,String}}, text)::LegendSection{Int}
-    looks = Dict{Any,Any}[Dict{Any,Any}(zip(datavalues(scales[channel]), plotvalues(scales[channel]))) for channel in section]
-    known = AbstractVector[datavalues(scales[channel]) for channel in section]
+    ## The legend shows the categorical scales of the section, whose palettes are known.
+    of_section = CategoricalScale[scales[channel] for channel in section]
+    looks = Dict{Any,Any}[Dict{Any,Any}(zip(datavalues(scale), plotvalues(scale)::Vector{Any})) for scale in of_section]
+    known = Vector{Any}[datavalues(scale) for scale in of_section]
     position(k, value) = something(findfirst(==(value), known[k]), typemax(Int))
     found = sort(combinations(section, groups); by=c -> Int[position(k, v) for (k, v) in enumerate(c)])
     samples, texts, indices = Vector{LegendElement}[], Any[], Vector{Int}[]
@@ -710,7 +732,7 @@ function categorical_section(section::Vector{ScaleKey}, scales::OrderedDict{Scal
         push!(indices, Int[i for (i, (_, drawn)) in enumerate(groups)
             if all(channel -> haskey(drawn, channel) && drew_value(drawn[channel], values[channel]), section)])
     end
-    title = join(filter(!isempty, unique(String[string(getlabel(scales[channel])) for channel in section])), ", ")
+    title = join(filter(!isempty, unique(String[string(getlabel(scale)) for scale in of_section])), ", ")
     return LegendSection(samples, texts, title, indices)
 end
 
