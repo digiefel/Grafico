@@ -206,7 +206,10 @@ end
 # Throw an error if `lines` draw a shape, such as `annotate(HLines, 80)`, next to layers whose values all move
 # from another axis to the main one: the shape is on the axis of these layers, and does not move.
 function check_shapes(lines::Vector, axes)
-    layers = reduce(vcat, [_layers(line) for line in lines if line isa Union{Layer,Layers}]; init=Layer[])
+    layers = Layer[]
+    for line in lines
+        line isa Union{Layer,Layers} && append!(layers, _layers(line))
+    end
     others = filter(!fixes_all, layers)
     length(others) < length(layers) || any(line -> line isa AbstractMark, lines) || return
     function moves(layer, name)
