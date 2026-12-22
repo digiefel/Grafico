@@ -14,12 +14,14 @@ function permutation_ranges(cols)
     return sortperm(gp), collect(gp)
 end
 
+# This file makes zero-dimensional arrays with `fill(x, ())`. CairoMakie loads a method `fill(::GraphicsContext)`,
+# and Julia would then discard the compiled code of each call `fill(x)` whose `x` it can not infer.
 shape(pl::ProcessedLayer) = Broadcast.combine_axes(pl.primary..., pl.positional..., pl.named...)
 
 function shape(l::Layer)
     containers = (l.positional, l.named)
     wrap(x::AbstractArray) = x
-    wrap(x) = fill(x)
+    wrap(x) = fill(x, ())
     extract(x) = x
     extract(x::Pair) = x[1]
 
@@ -81,17 +83,17 @@ function getlabeledarray(layer::Layer, s)
             return n in d.dims ? length(axs[n]) : 1
         end
         # Apply the DimsSelector to each CartesianIndex to create DimsIndex values
-        arr = map(ci -> fill(f(d(ci))), CartesianIndices(sz))
+        arr = map(ci -> fill(f(d(ci)), ()), CartesianIndices(sz))
     elseif data === Pregrouped()
         vs, (f, label) = select(data, s)
         isprim = any(iscategoricalcontainer, vs)
-        arr = isprim ? map(fill ∘ f, vs...) : map(x -> map(f, x...), zip(vs...))
+        arr = isprim ? map(v -> fill(f(v), ()), vs...) : map(x -> map(f, x...), zip(vs...))
     elseif data === nothing
         vs, (f, label) = select(data, axs, s)
-        arr = fill(map(f, vs...))
-        label = fill(label)
+        arr = fill(map(f, vs...), ())
+        label = fill(label, ())
     else
-        selector = s isa AbstractArray ? s : fill(s)
+        selector = s isa AbstractArray ? s : fill(s, ())
         labeled_arr = map(selector) do s
             local vs, (f, label) = select(data, s)
             # TODO: the map(f, ...) thing here can turn a vector of all missings

@@ -253,7 +253,6 @@ struct Coded{F} <: Function
     code::Any
 end
 (c::Coded)(args...; kwargs...) = c.f(args...; kwargs...)
-Base.nameof(c::Coded) = c.code isa Symbol ? c.code : nameof(c.f)
 
 # `value` with its `code`, when it is an anonymous function: a named function prints as its name.
 _coded(value, code) = value isa Function && !(value isa Coded) && startswith(String(nameof(value)), '#') ? Coded(value, code) : value
