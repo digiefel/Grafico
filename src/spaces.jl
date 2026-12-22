@@ -117,8 +117,12 @@ function elements_layer(layer::Layer)::Layer
     ## The bars of `mapping(y = :height)` lie along x.
     lying = get(attributes, :direction, :y) === :x
     delete!(attributes, :direction)
-    shaping = Dict{Symbol,Any}(k => v for (k, v) in attributes if k in element_settings(P))
-    drawing = (; (k => v for (k, v) in attributes if !(k in element_settings(P)))...)
+    ## The attributes that shape the elements, such as the bins of `Hist`, and those that draw them.
+    shapes = collect(Symbol, element_settings(P))::Vector{Symbol}
+    shaping, drawing = Dict{Symbol,Any}(), Dict{Symbol,Any}()
+    for (k, v) in attributes
+        k in shapes ? (shaping[k] = v) : (drawing[k] = v)
+    end
     columns = Tables.columntable(layer.data.columns)
     length(layer.positional) == 1 || error("scaled(...) reads the elements of $P, which takes one column of values")
     value = only(layer.positional)
