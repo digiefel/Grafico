@@ -412,8 +412,14 @@ unnest_arrays(vs) = unnest(vs, keys(first(vs)))
 function unnest_dictionaries(vs)
     return NamedArguments(k => [el[k] for el in vs] for k in keys(first(vs)))
 end
-slice(v, c) = map(el -> getnewindex(el, c), v)
-slice(d::OrderedDict{K}, c) where {K} = OrderedDict{K, Any}(k => getnewindex(el, c) for (k, el) in pairs(d))
+slice(v, c) = Any[getnewindex(el, c) for el in v]
+function slice(d::OrderedDict{K}, c) where {K}
+    sliced = OrderedDict{K, Any}()
+    for (k, el) in pairs(d)
+        sliced[k] = getnewindex(el, c)
+    end
+    return sliced
+end
 
 function slice(processedlayer::ProcessedLayer, c)
     labels = slice(processedlayer.labels, c)
@@ -783,11 +789,24 @@ _concat_data_from(first, arrays) = reduce(vcat, arrays)
 # This method works on a list of "sliced" `ProcessedLayer`s
 function concatenate(pls::AbstractVector{ProcessedLayer})
     pl = first(pls)
-    ns = [mapreduce(length, assert_equal, Iterators.flatten([pl.positional, values(pl.named)])) for pl in pls]
+    ## The number of rows of each layer, which all its arguments share.
+    ns = Int[]
+    for pl in pls
+        n = nothing
+        for values in Iterators.flatten((pl.positional, values(pl.named)))
+            n = n === nothing ? length(values) : assert_equal(n, length(values))
+        end
+        push!(ns, something(n, 0))
+    end
 
-    primary = NamedArguments(key => reduce(vcat, [fill(pl.primary[key], n) for (pl, n) in zip(pls, ns)]) for key in keys(pl.primary))
-    positional = map(key -> _concat_data([pl.positional[key] for pl in pls]), keys(pl.positional))
-    named = NamedArguments(key => _concat_data([pl.named[key] for pl in pls]) for key in keys(pl.named))
+    primary, named = NamedArguments(), NamedArguments()
+    for key in keys(pl.primary)
+        primary[key] = reduce(vcat, [fill(pl.primary[key], n) for (pl, n) in zip(pls, ns)])
+    end
+    positional = Any[_concat_data([pl.positional[key] for pl in pls]) for key in keys(pl.positional)]
+    for key in keys(pl.named)
+        named[key] = _concat_data([pl.named[key] for pl in pls])
+    end
 
     return ProcessedLayer(pl; primary, positional, named)
 end
