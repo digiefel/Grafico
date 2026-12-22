@@ -16,7 +16,7 @@ end
 # the `weights` role gives each row its value as it is, for plot types that weigh rows, such as `Hist`,
 # a role that reads the elements of the plot type draws those elements, and a role in `pixels`
 # waits for the other roles to be drawn.
-function prepared(layer::Layer)
+function prepared(layer::Layer)::Layer
     named = layer.named
     if haskey(named, :text) && !(named[:text] isa Pixels)
         named = copy(named)
@@ -101,7 +101,7 @@ element_settings(_) = ()
 # `visual(Hist)`: the elements of each group of rows, drawn by the plot type of the elements, with
 # each such role reading a column of the elements: the axis of the values has the bins, and the other one
 # the counts.
-function elements_layer(layer::Layer)
+function elements_layer(layer::Layer)::Layer
     P = plottype_of(layer)
     P === nothing && error("scaled(...) in a named role reads the elements of the plot type, so it needs a visual")
     layer.data isa Columns || error("scaled(...) in a named role needs rows: data and a mapping")

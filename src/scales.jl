@@ -938,7 +938,7 @@ function extrema_finite(v::AbstractArray)
     return mapreduce(t -> (t, t), extend_extrema, iter; init)
 end
 
-push_different!(v, val) = !isempty(v) && isequal(last(v), val) || push!(v, val)
+push_different!(v, val) = (!isempty(v) && isequal(last(v), val) || push!(v, val); v)
 
 natural_lt(x, y) = isless(x, y)
 natural_lt(x::AbstractString, y::AbstractString) = NaturalSort.natural(x, y)

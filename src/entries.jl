@@ -36,7 +36,7 @@ Makie.get_scene(axis::PolarAxis) = axis.scene
 
 extract_type(; type = Axis, options...) = type, Dict{Symbol,Any}(options)
 
-function AxisSpec(position, options)
+function AxisSpec(position, options)::AxisSpec
     type, attributes = extract_type(; pairs(options)...)
     return AxisSpec(type, Tuple(position), attributes)
 end

@@ -304,7 +304,7 @@ end
 
 # The plot without the sizes of the columns or the rows that a legend or a colorbar enters or leaves
 # when its settings change from `old` to `new`, such as from `position = :right` to `show = false`.
-function _without_moved_sizes(plot::Graphic, old::NamedTuple, new::NamedTuple)
+function _without_moved_sizes(plot::Graphic, old::NamedTuple, new::NamedTuple)::Graphic
     side(settings) = get(settings, :show, true) ? get(settings, :position, :right) : :hidden
     (side(old) === side(new) || plot.layout === nothing) && return plot
     for (key, sides) in ((:colsizes, (:left, :right)), (:rowsizes, (:top, :bottom)))
@@ -324,14 +324,14 @@ The four-argument form sets a key inside a theme block such as `:Axis`, `:Legend
 for example `set_theme(plot, :Legend, :position, :top)`. Moving a `Legend` or `Colorbar` into or
 out of a column or row clears the corresponding `colsizes` or `rowsizes` of [`Layout`](@ref).
 """
-function set_theme(plot::Graphic; base=:keep, key::Union{Nothing,Symbol}=nothing, value=nothing)
+function set_theme(plot::Graphic; base=:keep, key::Union{Nothing,Symbol}=nothing, value=nothing)::Graphic
     old = something(plot.theme, PlotTheme(nothing, (;)))
     settings = key === nothing ? old.settings : _set_key(old.settings, key, value)
     theme = PlotTheme(base === :keep ? old.base : base, settings)
     return Accessors.@set plot.theme = theme.base === nothing && isempty(theme.settings) ? nothing : theme
 end
 
-function set_theme(plot::Graphic, block::Symbol, key::Symbol, value)
+function set_theme(plot::Graphic, block::Symbol, key::Symbol, value)::Graphic
     old_block = _theme_block(plot.theme, block)
     new_block = _set_key(old_block, key, value)
     if block === :Legend && key === :position && value !== :inside
@@ -380,7 +380,7 @@ The plot with the layout setting `key` set to `value`, as `Layout(key = value)` 
 `set_layout(plot, :colsizes, [Relative(0.6), Relative(0.4)])`. A `value` of `nothing` removes the
 setting.
 """
-function set_layout(plot::Graphic, key::Symbol, value)
+function set_layout(plot::Graphic, key::Symbol, value)::Graphic
     settings = _set_key(plot.layout === nothing ? (;) : plot.layout.settings, key, value)
     return Accessors.@set plot.layout = isempty(settings) ? nothing : Layout(settings)
 end

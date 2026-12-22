@@ -332,7 +332,7 @@ end
 map_paths(f, layers::Layers) = Layers([map_paths(f, layer) for layer in layers.layers])
 
 # Whether the mapping of `layer` reads paths of the input: it has no data and reads a path.
-function reads_input(layer::Union{Layer,Layers})
+function reads_input(layer::Union{Layer,Layers})::Bool
     layer isa Layers && return any(reads_input, layer.layers)
     found = false
     layer.data === nothing && map_paths(value -> (found = true; value), layer)
@@ -457,7 +457,7 @@ end
 # A line that sets no positions and reads columns of a result, such as `mapping(color = f.b)`, over
 # the rows of `header`: each row takes the value of its group in the result, the one value of the
 # result's rows whose group columns, such as `species`, equal the row's.
-function joined(header::Layer, line::Layer, result::Result, input)
+function joined(header::Layer, line::Layer, result::Result, input)::Layer
     if header.data === nothing || header.data isa Items
         tabulated = tabulate(header, header.data === nothing ? input : header.data.source)
         tabulated === nothing && error("A line that reads a result takes the rows of the header, which reads no columns")
