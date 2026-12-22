@@ -142,7 +142,7 @@ function _promote_dropped_positions(positional::Vector, named::NamedArguments, d
     promoted = NamedArguments()
     for (name, val) in zip((:x, :y, :z), positional)
         name in dropped && continue
-        promoted[name] = val
+        store!(promoted, name, val)
     end
     return Any[], merge(promoted, named)
 end
@@ -211,7 +211,7 @@ function place_arguments(layer::Layer)::Layer
     isempty(layer.positional) && isempty(fixed) && isempty(fixed_places) && !any(in(names), keys(layer.named)) && return layer
     named, rest = Dict{Symbol,Any}(), NamedArguments()
     for (k, v) in pairs(layer.named)
-        k in names ? (named[k] = v) : (rest[k] = v)
+        store!(k in names ? named : rest, k, v)
     end
     for (k, v) in pairs(fixed)
         haskey(named, k) && error("The argument $k of `$(plottype)` is both mapped and fixed in `visual`. Give it in one of them.")
@@ -359,9 +359,9 @@ function _on_pair(layer::Layer, x::Symbol, y::Symbol)::Layer
     for (key, value) in pairs(layer.named)
         found = numbered(key)
         if found !== nothing
-            first(found) in (x, y) && (named[last(found)] = value)
+            first(found) in (x, y) && store!(named, last(found), value)
         elseif !(axis_number(x) > 1 && key in _on_letter(:x)) && !(axis_number(y) > 1 && key in _on_letter(:y))
-            haskey(named, key) || (named[key] = value)
+            haskey(named, key) || store!(named, key, value)
         end
     end
     return Layer(layer.transformation, layer.data, positional, named, replaced)
@@ -428,14 +428,14 @@ function slice(pl::ProcessedLayer, i::Int)
     entry(column) = column isa AbstractVector ? column[length(column) == 1 ? 1 : i] : column
     labels, primary, named = MixedArguments(), NamedArguments(), NamedArguments()
     for (k, column) in pairs(pl.labels)
-        labels[k] = entry(column)
+        store!(labels, k, entry(column))
     end
     for (k, column) in pairs(pl.primary)
-        primary[k] = entry(column)
+        store!(primary, k, entry(column))
     end
     positional = Any[entry(column) for column in pl.positional]
     for (k, column) in pairs(pl.named)
-        named[k] = entry(column)
+        store!(named, k, entry(column))
     end
     return ProcessedLayer(pl; labels, primary, positional, named)
 end
@@ -535,7 +535,7 @@ function categoricalscales(processedlayer::ProcessedLayer, scale_props, mapped_c
     categoricals = MixedArguments()
     merge!(categoricals, processedlayer.primary)
     for (i, v) in enumerate(processedlayer.positional)
-        iscategoricalcontainer(v) && (categoricals[i] = v)
+        iscategoricalcontainer(v) && store!(categoricals, i, v)
     end
 
     categoricalscales = OrderedDict{KeyType, CategoricalScale}()
@@ -565,10 +565,10 @@ end
 function continuousscales(processedlayer::ProcessedLayer, scale_props)
     continuous = MixedArguments()
     for (key, v) in pairs(processedlayer.named)
-        iscontinuous(v) && (continuous[key] = v)
+        iscontinuous(v) && store!(continuous, key, v)
     end
     for (i, v) in enumerate(processedlayer.positional)
-        iscontinuous(v) && (continuous[i] = v)
+        iscontinuous(v) && store!(continuous, i, v)
     end
 
     mapped_channels = channel_mapping(processedlayer)
@@ -625,9 +625,9 @@ function rescale(p::ProcessedLayer, categoricalscales::ScaleDict{CategoricalScal
         if channel in (:col, :row, :group, :wrap)
             scale_id = get(p.scale_mapping, key, nothing)
             scale = get(categoricalscales, ScaleKey(channel, scale_id), nothing)
-            primary[key] = rescale(values, scale; allow_continuous = false) # we know these channels are always categorical so we don't the option to mix continuous into it here (like drawing a scatter dot at 1.5 between A and B)
+            store!(primary, key, rescale(values, scale; allow_continuous = false)) # we know these channels are always categorical so we don't the option to mix continuous into it here (like drawing a scatter dot at 1.5 between A and B)
         else
-            primary[key] = values
+            store!(primary, key, values)
         end
     end
 
@@ -688,11 +688,11 @@ function concatenate(pls::AbstractVector{ProcessedLayer})
 
     primary, named = NamedArguments(), NamedArguments()
     for key in keys(pl.primary)
-        primary[key] = reduce(vcat, [fill(pl.primary[key], n) for (pl, n) in zip(pls, ns)])
+        store!(primary, key, reduce(vcat, [fill(pl.primary[key], n) for (pl, n) in zip(pls, ns)]))
     end
     positional = Any[_concat_data([pl.positional[key] for pl in pls]) for key in keys(pl.positional)]
     for key in keys(pl.named)
-        named[key] = _concat_data([pl.named[key] for pl in pls])
+        store!(named, key, _concat_data([pl.named[key] for pl in pls]))
     end
 
     return ProcessedLayer(pl; primary, positional, named)

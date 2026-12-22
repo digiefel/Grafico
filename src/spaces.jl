@@ -20,17 +20,17 @@ function prepared(layer::Layer)::Layer
     named = layer.named
     if haskey(named, :text) && !(named[:text] isa Pixels)
         named = copy(named)
-        named[:text] = as_text(named[:text])
+        store!(named, :text, as_text(named[:text]))
     end
     if haskey(named, :weights)
         named = copy(named)
-        named[:weights] = as_given(named[:weights], identity)
+        store!(named, :weights, as_given(named[:weights], identity))
     end
     layer = Layer(layer.transformation, layer.data, layer.positional, named, layer.inherited)
     any(v -> v isa Scaled, values(named)) && return elements_layer(layer)
     kept, computations = NamedArguments(), Any[]
     for (key, value) in pairs(named)
-        value isa Pixels ? push!(computations, (key, pixel_source(value.channel)...)) : (kept[key] = value)
+        value isa Pixels ? push!(computations, (key, pixel_source(value.channel)...)) : store!(kept, key, value)
     end
     isempty(computations) && return layer
     return Layer(layer.transformation ⨟ Visual(; _grafico_pixels = computations), layer.data, layer.positional, kept, layer.inherited)
