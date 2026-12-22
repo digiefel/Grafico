@@ -208,7 +208,7 @@ _named(fields::Makie.Attributes) = (; (Symbol(k) => Makie.to_value(v) for (k, v)
 # A mark with all its fields fixed in `visual` is a shape, which `T`, `U` and `R` move.
 _fixes_all(m::MarkVisual, ::Layer) = all(name -> name in (:x, :y) || haskey(m.constants, name), fieldnames(m.mark))
 _at_origin(::MarkVisual, layer::Layer) =
-    layer.data === nothing && fixes_all(layer) ? Layer(layer.transformation, nothing, Any[[0.0], [0.0]], layer.named, false) : nothing
+    layer.data === nothing && fixes_all(layer) ? Layer(layer.steps, nothing, Any[[0.0], [0.0]], layer.named, false) : nothing
 _fixed_shape(m::MarkVisual, ::Layer) = _mark_shape(m.mark, (), m.constants, identity)
 
 # A mark appears in a legend as a circle, with the colour and the size that the scales of its roles

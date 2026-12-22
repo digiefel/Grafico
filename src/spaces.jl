@@ -6,7 +6,7 @@
 # The plot type of the last `visual` of a layer, or `nothing`.
 function plottype_of(layer::Layer)
     found = nothing
-    for step in steps(layer.transformation)
+    for step in layer.steps
         step isa Visual && step.plottype !== Plot{plot} && (found = step.plottype)
     end
     return found
@@ -26,14 +26,14 @@ function prepared(layer::Layer)::Layer
         named = copy(named)
         store!(named, :weights, as_given(named[:weights], identity))
     end
-    layer = Layer(layer.transformation, layer.data, layer.positional, named, layer.inherited)
+    layer = Layer(layer.steps, layer.data, layer.positional, named, layer.inherited)
     any(v -> v isa Scaled, values(named)) && return elements_layer(layer)
     kept, computations = NamedArguments(), Any[]
     for (key, value) in pairs(named)
         value isa Pixels ? push!(computations, (key, pixel_source(value.channel)...)) : store!(kept, key, value)
     end
     isempty(computations) && return layer
-    return Layer(layer.transformation ⨟ Visual(; _grafico_pixels = computations), layer.data, layer.positional, kept, layer.inherited)
+    return Layer(Any[layer.steps; Visual(; _grafico_pixels = computations)], layer.data, layer.positional, kept, layer.inherited)
 end
 prepared(layer) = layer
 
@@ -105,7 +105,7 @@ function elements_layer(layer::Layer)::Layer
     P = plottype_of(layer)
     P === nothing && error("scaled(...) in a named role reads the elements of the plot type, so it needs a visual")
     layer.data isa Columns || error("scaled(...) in a named role needs rows: data and a mapping")
-    visuals = [step for step in steps(layer.transformation) if step isa Visual]
+    visuals = [step for step in layer.steps if step isa Visual]
     attributes = Dict{Symbol,Any}(k => v for v in visuals for (k, v) in pairs(v.attributes))
     ## The bars of `mapping(y = :height)` lie along x.
     lying = get(attributes, :direction, :y) === :x

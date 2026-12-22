@@ -17,15 +17,16 @@ Abstract type encoding objects that can be combined together using `+` and `*`.
 abstract type AbstractAlgebraic <: AbstractDrawable end
 
 """
-    Layer(transformation, data, positional::AbstractVector, named::AbstractDict)
+    Layer(steps, data, positional::AbstractVector, named::AbstractDict)
 
 Algebraic object encoding a single layer of a visualization. It is composed of a dataset,
-positional and named arguments, as well as a transformation to be applied to those.
+positional and named arguments, as well as the steps that apply to them, such as `visual(Lines)`, in order.
 `Layer` objects can be multiplied, yielding a novel `Layer` object, or added,
 yielding a `Layers` object.
 """
 Base.@kwdef struct Layer <: AbstractAlgebraic
-    transformation::Any = identity
+    ## The steps that apply to the processed layer, in order: visuals, `apply`s and other functions.
+    steps::Vector{Any} = Any[]
     ## A table, pregrouped arrays, the items whose paths the mapping reads, or nothing yet.
     data::Union{Nothing, Columns, Pregrouped, Items} = nothing
     positional::Arguments = Arguments()
@@ -34,7 +35,7 @@ Base.@kwdef struct Layer <: AbstractAlgebraic
     inherited::Bool = false
 end
 
-Layer(transformation, data, positional, named) = Layer(transformation, data, positional, named, false)
+Layer(steps, data, positional, named) = Layer(steps, data, positional, named, false)
 
 """
     transformation(f) -> Layer
@@ -42,7 +43,7 @@ Layer(transformation, data, positional, named) = Layer(transformation, data, pos
 Wrap a transformation callable `f` (such as a visual or `apply` step) into a [`Layer`](@ref) that
 can be multiplied onto data and mapping layers.
 """
-transformation(f) = Layer(transformation = f)
+transformation(f) = Layer(steps = Any[f])
 
 """
     data(table)
@@ -135,8 +136,6 @@ pregrouped(
 mapping(args...; kwargs...) = _hasobs((args,(;kwargs...))) ? _lift_call(mapping,args...;kwargs...) :
     Layer(positional = collect(Any,args),named = NamedArguments(kwargs))
 
-⨟(f, g) = f === identity ? g : g === identity ? f : g ∘ f
-
 function _promote_dropped_positions(positional::Vector, named::NamedArguments, dropped::Set{Symbol})
     (isempty(dropped) || isempty(positional)) && return positional, named
     promoted = NamedArguments()
@@ -148,7 +147,7 @@ function _promote_dropped_positions(positional::Vector, named::NamedArguments, d
 end
 
 function Base.:*(l::Layer, l′::Layer)
-    transformation = l.transformation ⨟ l′.transformation
+    steps = Any[l.steps; l′.steps]
     data = isnothing(l′.data) ? l.data : l′.data
     removed = Set(k for (k, v) in pairs(l′.named) if v === nothing)
     dropped_pos = intersect(removed, (:x, :y, :z))
@@ -159,7 +158,7 @@ function Base.:*(l::Layer, l′::Layer)
     isempty(removed) || (named = filterkeys(k -> !(k in removed), named))
     ## Arguments by place stay those of a header only when both layers took theirs from one.
     inherited = !isempty(positional) && (isempty(l.positional) || l.inherited) && (isempty(l′.positional) || l′.inherited)
-    return Layer(; transformation, data, positional, named, inherited)
+    return Layer(; steps, data, positional, named, inherited)
 end
 
 ## Arguments by name
@@ -167,7 +166,7 @@ end
 # The plot type that a layer draws: that of its last visual that names one, or `nothing`.
 function drawn_plottype(layer::Layer)
     plottype::Union{Nothing, PlotType} = nothing
-    for step in steps(layer.transformation)
+    for step in layer.steps
         step isa Visual && step.plottype !== Plot{plot} && (plottype = step.plottype)
     end
     return plottype
@@ -187,11 +186,11 @@ layer gives twice, by place and by name, or mapped and fixed in `visual`, is an 
 """
 function place_arguments(layer::Layer)::Layer
     ## A mark with all its fields fixed sits at the origin.
-    origin = _at_origin(layer.transformation, layer)
+    origin = _at_origin(only_step(layer), layer)
     origin === nothing || return origin
     ## An `apply` computes on the positions of the rows, x, y and z; the visual after it draws the
     ## result, whose arguments are placed when it is drawn.
-    found = steps(layer.transformation)
+    found = layer.steps
     any(step -> step isa Apply, found) && return _positions_placed(layer)
     plottype = drawn_plottype(layer)
     forms = plottype === nothing ? POINT_SIGNATURES : signatures(plottype)::Forms
@@ -271,19 +270,18 @@ function _positions_placed(layer::Layer)::Layer
         positional[place] = layer.named[name]
     end
     named = filterkeys(!in((:x, :y, :z)), layer.named)
-    return Layer(layer.transformation, layer.data, positional, named, false)
+    return Layer(layer.steps, layer.data, positional, named, false)
 end
 
 # The layer with `positional` and `named`, its visuals without fixed arguments, and the attributes
 # that its form implies, unless a visual sets them.
 function _placed(layer::Layer, plottype, positional, named, implied::NamedTuple)
     unfixed(step) = step isa Visual ? Visual(step; arguments = Any[], fixed = NamedArguments()) : step
-    found = map(unfixed, steps(layer.transformation))
+    found = Any[unfixed(step) for step in layer.steps]
     set = Set(k for step in found if step isa Visual for k in keys(step.attributes))
     extra = NamedArguments(k => v for (k, v) in pairs(implied) if !(k in set))
     isempty(extra) || push!(found, Visual(Plot{plot}, extra, nothing))
-    transformation = foldl(⨟, found; init = identity)
-    return Layer(transformation, layer.data, positional, named, false)
+    return Layer(found, layer.data, positional, named, false)
 end
 
 ## Axes by number
@@ -312,11 +310,11 @@ end
 (::OnAxes)(layer) = layer
 
 function axes_of(layer::Layer)::Tuple{Symbol, Symbol}
-    found = findfirst(step -> step isa OnAxes, steps(layer.transformation))
-    return found === nothing ? (:x, :y) : steps(layer.transformation)[found].names
+    found = findfirst(step -> step isa OnAxes, layer.steps)
+    return found === nothing ? (:x, :y) : (layer.steps[found]::OnAxes).names
 end
 on_axes(names, layer::Layer) = axes_of(layer) == names ? layer :
-    Layer(OnAxes(names) ⨟ layer.transformation, layer.data, layer.positional, layer.named, layer.inherited)
+    Layer(Any[OnAxes(names); layer.steps], layer.data, layer.positional, layer.named, layer.inherited)
 
 """
     per_axis(layer::Layer) -> Vector{Pair{Tuple{Symbol,Symbol},Layer}}
@@ -364,7 +362,7 @@ function _on_pair(layer::Layer, x::Symbol, y::Symbol)::Layer
             haskey(named, key) || store!(named, key, value)
         end
     end
-    return Layer(layer.transformation, layer.data, positional, named, replaced)
+    return Layer(layer.steps, layer.data, positional, named, replaced)
 end
 
 ## Format for layer after processing

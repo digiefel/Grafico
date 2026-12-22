@@ -326,7 +326,7 @@ function map_paths(f, layer::Layer)
         value.rev,
     )
     mapped(value) = value
-    return Layer(layer.transformation, layer.data, Any[mapped(v) for v in layer.positional],
+    return Layer(layer.steps, layer.data, Any[mapped(v) for v in layer.positional],
         NamedArguments(k => mapped(v) for (k, v) in pairs(layer.named)), layer.inherited)
 end
 map_paths(f, layers::Layers) = Layers([map_paths(f, layer) for layer in layers.layers])
@@ -356,7 +356,7 @@ function tabulate(layer::Union{Layer,Layers}, items)
     names = Dict(t => Symbol(count(==(short(t)), map(short, order)) == 1 ? short(t) : lstrip(t, ':')) for t in order)
     columns = Pair{Symbol,Any}[Pair{Symbol,Any}(names[t], found[t]) for t in order]
     rewritten = map_paths(value -> names[string(value)], layer)
-    without_data(l) = Layer(l.transformation, nothing, l.positional, l.named, l.inherited)
+    without_data(l) = Layer(l.steps, nothing, l.positional, l.named, l.inherited)
     rewritten = rewritten isa Layers ? Layers(map(without_data, rewritten.layers)) : without_data(rewritten)
     return Points(columns)(items), rewritten, columns
 end
@@ -464,7 +464,7 @@ function joined(header::Layer, line::Layer, result::Result, input)::Layer
         base, header = Tables.columntable(tabulated[1]), tabulated[2]
     else
         base, header = Tables.columntable((header.data::Columns).columns), map_paths(column_name, header)
-        header = Layer(header.transformation, nothing, header.positional, header.named, header.inherited)
+        header = Layer(header.steps, nothing, header.positional, header.named, header.inherited)
     end
     table = getfield(result, :table)
     keyed = [k for k in getfield(result, :keys) if haskey(base, k)]

@@ -76,7 +76,7 @@ function Base.show(io::IO, layer::Layer)
     layer.data === nothing || push!(factors, sprint(_data_code, layer.data; context=io))
     isempty(layer.positional) && isempty(layer.named) ||
         push!(factors, sprint(_call, "mapping", layer.positional, pairs(layer.named); context=io))
-    append!(factors, [sprint(code, step; context=io) for step in steps(layer.transformation)])
+    append!(factors, [sprint(code, step; context=io) for step in layer.steps])
     print(io, isempty(factors) ? "mapping()" : join(factors, " * "))
 end
 
@@ -241,7 +241,7 @@ function Base.show(io::IO, plot::Graphic)
     lines = [sprint(_line_code, line; context=io) for line in plot.lines]
     ## A line that adds nothing to the header, as a block of settings alone has.
     alone(line) = line.drawn && line.layers isa InputLine && line.layers.result === nothing && (layer = line.layers.layer;
-        layer isa Layer && layer.transformation === identity && layer.data === nothing && isempty(layer.positional) && isempty(layer.named))
+        layer isa Layer && isempty(layer.steps) && layer.data === nothing && isempty(layer.positional) && isempty(layer.named))
     header = if plot.header !== nothing
         length(plot.lines) == 1 && alone(only(plot.lines)) && (lines = String[])
         sprint(code, plot.header; context=io)

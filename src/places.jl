@@ -73,7 +73,7 @@ axis_value(layer::Layer, key::Symbol) = by_place(layer, key) ? layer.positional[
 function with_axis_value(layer::Layer, key::Symbol, value)::Layer
     if by_place(layer, key)
         positional = Any[i == _PLACES[key] ? value : given for (i, given) in enumerate(layer.positional)]
-        return Layer(layer.transformation, layer.data, positional, layer.named, true)
+        return Layer(layer.steps, layer.data, positional, layer.named, true)
     end
     value === nothing && return Accessors.@set layer.named = filterkeys(!=(key), layer.named)
     return Accessors.@set layer.named = setindex!(copy(layer.named), value, key)

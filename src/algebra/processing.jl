@@ -197,7 +197,6 @@ function process_mappings(layer::Layer)
     return ProcessedLayer(; primary, positional, named, labels)
 end
 
-analysis_typename(f::ComposedFunction) = analysis_typename(f.inner)
 analysis_typename(f) = nameof(typeof(f))
 
 function process(layer::Layer, axis_transforms = OrderedDict{Symbol, Base.Callable}())::ProcessedLayers
@@ -214,12 +213,12 @@ function process_prepared(layer::Layer, axis_transforms)
         store!(primary, k, map(getuniquevalue, vs))
     end
     transformed = try
-        layer.transformation(ProcessedLayer(grouped_entry; primary, axis_transforms))
+        foldl((processed, step) -> step(processed), layer.steps; init = ProcessedLayer(grouped_entry; primary, axis_transforms))
     catch e
         (e isa ScaleDomainError && e.analysis === nothing) ? e : rethrow()
     end
     if transformed isa ScaleDomainError
-        throw(ScaleDomainError(transformed.forward, transformed.value, analysis_typename(layer.transformation), transformed.channel))
+        throw(ScaleDomainError(transformed.forward, transformed.value, analysis_typename(first(layer.steps)), transformed.channel))
     end
     found = ProcessedLayer[]
     for transformed_processlayer in (ProcessedLayers(transformed)::ProcessedLayers).layers

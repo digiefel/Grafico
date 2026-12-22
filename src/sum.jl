@@ -239,7 +239,7 @@ function combined(plots::Vector{Graphic}, facet_scales, panel::AbstractDict, set
         for step in plot.axes
             haskey(step, :points) && push!(functions, step.points)
         end
-        given = isempty(functions) ? plot.lines : retransformed(plot.lines, t -> MovedPoints(functions) ∘ t)
+        given = isempty(functions) ? plot.lines : retransformed(plot.lines, steps -> Any[steps; MovedPoints(functions)])
         lines = PlotLine[]
         for line in given
             numbered += 1
