@@ -1,39 +1,11 @@
 using Makie: Makie, Colorbar, RGBAf, cgrad
 
-function colorbar!(
-        fg::FigureGrid; position = :right,
-        vertical = default_isvertical(position), kwargs...
-    )
-
-    guide_pos = guides_position(fg.figure, position)
-    return colorbar!(guide_pos, fg; vertical, kwargs...)
-end
-
-"""
-    colorbar!(figpos, grid; kwargs...)::Vector{Colorbar}
-
-Compute zero or more colorbars for `grid` (which should be the output of `Grafico.draw!`) and draw them in a
-nested `GridLayout` in position `figpos`. One colorbar will be drawn for each applicable scale.
-Attributes allowed in `kwargs` are the same as `MakieLayout.Colorbar`.
-
-!!! note
-    Before Grafico v0.10, this function returned `Union{Nothing,Colorbar}`
-    because multiple colorbars in a single figure were not supported. The name of the
-    function was kept singular **colorbar** to be less breaking.
-"""
-function colorbar!(figpos, grid; vertical = true, kwargs...)
-    colorbars = compute_colorbars(grid)
-    return [Colorbar(figpos[(vertical ? (1, i) : (i, 1))...]; colorbar..., vertical, kwargs...) for (i, colorbar) in enumerate(colorbars)]
-end
-
-compute_colorbars(fg::FigureGrid) = compute_colorbars(fg.grid)
-
 function should_use_colorbar(colorscale::CategoricalScale)::Bool
     colorbar = colorscale.props.channelprops.colorbar::Union{Makie.Automatic, Bool}
     return colorbar === Makie.automatic ? is_binned(colorscale) : colorbar
 end
 
-function compute_colorbars(grid::Matrix{<:Union{AxisEntries, AxisSpecEntries}})::Vector{Any}
+function compute_colorbars(grid::Matrix{AxisSpecEntries})::Vector{Any}
     colorbars = Any[]
     catscales = get(first(grid).categoricalscales, ColorChannel, nothing)
     if catscales !== nothing

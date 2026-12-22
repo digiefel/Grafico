@@ -244,8 +244,7 @@ function panels_spec(plot::Graphic; axis=(;), legend=(;), colorbar=(;), facet=(;
                 plot_slots[offset + k] = pl
                 DRAWN_LINES[pl] = ase.processedlayers[k].line
             end
-            label_inspector!([AxisEntries(axis, ase.entries,
-                ase.categoricalscales, ase.continuousscales, ase.processedlayers)]; inspector_spec=plot.inspector)
+            label_inspector!(axis, ase; inspector_spec=plot.inspector)
         end))
         return block
     end
@@ -430,25 +429,22 @@ struct _InspectorHook{F} <: Function
 end
 (h::_InspectorHook)(axis) = h.apply(axis)
 
-# The text the inspector shows for a point: its coordinates under the labels of the axes, then
-# the configured fields or categorical group values under each scale's title.
-function label_inspector!(grid; inspector_spec::Union{Nothing,Inspector}=nothing)
-    for entries in grid
-        axis = entries.axis
-        (axis isa Axis || axis isa Axis3) || continue
-        is3d = axis isa Axis3
-        xlabel = string(axis.xlabel[])
-        ylabel = string(axis.ylabel[])
-        zlabel = is3d && hasproperty(axis, :zlabel) ? string(axis.zlabel[]) : "z"
-        for (plot, p) in zip(axis.scene.plots, entries.processedlayers)
-            plot_label = haskey(plot, :label) ? string(something(plot.label[], "")) : ""
-            extra = _build_entry_inspector_attrs(p, entries.categoricalscales, xlabel, ylabel, zlabel, is3d, plot_label, inspector_spec)
-            for (k, v) in extra
-                if k === :inspectable
-                    plot.inspectable = v
-                else
-                    plot.inspector_label = v
-                end
+# The text the inspector shows for a point of a plot on `axis`: its coordinates under the labels of
+# the axes, then the configured fields or categorical group values under each scale's title.
+function label_inspector!(axis, entries::AxisSpecEntries; inspector_spec::Union{Nothing,Inspector}=nothing)
+    (axis isa Axis || axis isa Axis3) || return nothing
+    is3d = axis isa Axis3
+    xlabel = string(axis.xlabel[])
+    ylabel = string(axis.ylabel[])
+    zlabel = is3d && hasproperty(axis, :zlabel) ? string(axis.zlabel[]) : "z"
+    for (plot, p) in zip(axis.scene.plots, entries.processedlayers)
+        plot_label = haskey(plot, :label) ? string(something(plot.label[], "")) : ""
+        extra = _build_entry_inspector_attrs(p, entries.categoricalscales, xlabel, ylabel, zlabel, is3d, plot_label, inspector_spec)
+        for (k, v) in extra
+            if k === :inspectable
+                plot.inspectable = v
+            else
+                plot.inspector_label = v
             end
         end
     end

@@ -648,3 +648,40 @@ function axis_name(block::Makie.BlockSpec, letter::Symbol)::Union{Nothing,Symbol
     end
     return letter
 end
+
+## The settings of the panels of a facet
+
+function normalize_link(link, var, consistent, directionally_consistent)::Symbol
+    directionwise = var == :x ? :colwise : :rowwise
+    default = consistent ? :all : directionally_consistent ? directionwise : :none
+    link === automatic && return default
+    link == :minimal && return directionally_consistent ? directionwise : :none
+    link == true && return :all
+    link == false && return :none
+    link in (:all, directionwise, :none) && return link
+    attribute = Symbol(:link, var, :axes)
+    @warn "Replaced invalid keyword $attribute = $(repr(link)) by automatic. " *
+        "Valid values are :all, $(repr(directionwise)), :minimal, :none, true, false, or automatic."
+    return default
+end
+
+# Whether only the outer panels show the ticks and numbers. By default, if the panels are linked.
+function normalize_share_ticks(share, link, var)::Bool
+    share === automatic && return link !== :none
+    share isa Bool && return share
+    throw(ArgumentError("`share$(var)ticks` is true, false or automatic, not $(repr(share))."))
+end
+
+# Which panels share a label: `:all`, those of a `:rowwise` or `:colwise` line, or `:none`. By default, all if
+# their labels are the same, which `same` tells, otherwise those that share their ticks.
+function normalize_share_label(share, var, same::Bool, shares_ticks::Bool)::Symbol
+    directionwise = var == :x ? :colwise : :rowwise
+    share === automatic && return same ? :all : shares_ticks ? directionwise : :none
+    share === true && return :all
+    share === false && return :none
+    share in (:all, directionwise, :none) && return share
+    throw(ArgumentError("`share$(var)label` is :all, $(repr(directionwise)), :none, true, false or automatic, not $(repr(share))."))
+end
+
+different_labels(name::Symbol, texts) = throw(ArgumentError(
+    "`share$(axis_letter(name))label` draws one label for all panels, but the labels of `$name` differ: $(join(repr.(string.(texts)), ", ", " and "))."))

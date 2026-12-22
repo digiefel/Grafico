@@ -21,14 +21,12 @@ public add_inset, set_inset, remove_inset, set_layout, move_mark
 export AbstractMark, CircleMark, RectMark, SectorMark, T, U, R, relative
 export XChannel, YChannel, ZChannel, DeltaXChannel, DeltaYChannel, ColorChannel, SizeChannel, LineStyleChannel, MarkerChannel
 export boundingbox, anchor, beside, above, atop
-export hideinnerdecorations!, deleteemptyaxes!, theme_blank
+export theme_blank
 export Motion, MotionPlan, to, along, sequence, together, stagger, retime, hold
 public plan, seek!, duration
-export Layer, Layers, ProcessedLayer, ProcessedLayers, zerolayer
-export Entry, AxisEntries, FigureGrid
+export Layer, Layers, zerolayer
 export renamer, binned, verbatim, presorted, cols
 export visual, subvisual, transformation, data, dims, mapping
-export draw, facet!, colorbar!, legend!, paginate
 export pregrouped, direct, from_continuous, wrapped, clipped, FacetSize, show_channels
 
 include("dict.jl")
@@ -37,7 +35,6 @@ include("units.jl")
 include("scales.jl")
 include("algebra/layer.jl")
 include("entries.jl")
-include("facet.jl")
 include("algebra/layers.jl")
 include("algebra/select.jl")
 include("algebra/processing.jl")
@@ -50,7 +47,6 @@ include("guides/guides.jl")
 include("guides/legend.jl")
 include("guides/colorbar.jl")
 include("draw.jl")
-include("paginate.jl")
 include("apply.jl")
 include("spaces.jl")
 include("inspector.jl")
