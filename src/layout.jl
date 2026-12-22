@@ -228,10 +228,17 @@ end
 const _PANEL_LAYOUT_KEYS = (:linkxaxes, :linkyaxes, :sharexlabel, :shareylabel, :sharexticks, :shareyticks, :sharelegend,
     :legendposition, _FACETING_KEYS...)
 
-function _layout_spec(original::Makie.GridLayoutSpec, settings)
+# The settings come in a dictionary, so that the function compiles once for any of them.
+function _layout_spec(original::Makie.GridLayoutSpec, given::NamedTuple)::Makie.GridLayoutSpec
+    settings = Dict{Symbol,Any}()
+    for (key, value) in pairs(given)
+        settings[key] = _unobserve(value)
+    end
+    return _layout_spec(original, settings)
+end
+function _layout_spec(original::Makie.GridLayoutSpec, settings::Dict{Symbol,Any})::Makie.GridLayoutSpec
     isempty(settings) && isempty(_layout_links(original, :x)) && isempty(_layout_links(original, :y)) && return original
     ## Makie links axes only as the outermost grid says, so the links of the grids inside move to it.
-    settings = _unobserve((; settings...))
     copies = IdDict{Any,Any}()
     grid = _copy_layout(original, copies)
     cells = Pair{Any,Any}[position => content for (position, child) in grid.content for content in _panel_content(child)]
@@ -268,8 +275,10 @@ function _layout_spec(original::Makie.GridLayoutSpec, settings)
     else
         value
     end
-    native = (; (key => native_value(key, value)
-                 for (key, value) in pairs(settings) if key ∉ _PANEL_LAYOUT_KEYS)...)
+    native = Dict{Symbol,Any}()
+    for (key, value) in settings
+        key in _PANEL_LAYOUT_KEYS || (native[key] = native_value(key, value))
+    end
     isempty(native) && isempty(xlinks) && isempty(ylinks) && !any(in(_PANEL_LAYOUT_KEYS), keys(settings)) && return original
     S.GridLayout(cells;
         grid.colsizes, grid.rowsizes, grid.colgaps, grid.rowgaps,

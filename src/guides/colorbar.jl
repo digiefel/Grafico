@@ -33,27 +33,23 @@ function should_use_colorbar(colorscale::CategoricalScale)::Bool
     return colorbar === Makie.automatic ? is_binned(colorscale) : colorbar
 end
 
-function compute_colorbars(grid::Matrix{<:Union{AxisEntries, AxisSpecEntries}})
-    colorbars = []
+function compute_colorbars(grid::Matrix{<:Union{AxisEntries, AxisSpecEntries}})::Vector{Any}
+    colorbars = Any[]
     catscales = get(first(grid).categoricalscales, ColorChannel, nothing)
     if catscales !== nothing
         for catscale in values(catscales)
-            if should_use_colorbar(catscale)
-                push!(colorbars, categorical_colorbar(catscale))
-            end
+            should_use_colorbar(catscale) && push!(colorbars, categorical_colorbar(catscale))
         end
     end
-
-    colorscales = filter(!isnothing, [get(ae.continuousscales, ColorChannel, nothing) for ae in grid])
-
-    colorscale_dict = reduce(colorscales, init = OrderedDict{Union{Nothing, Symbol}, ContinuousScale}()) do c1, c2
-        mergewith!(mergescales, c1, c2)
+    ## The continuous color scales of all axes, merged by name.
+    merged = OrderedDict{Union{Nothing, Symbol}, ContinuousScale}()
+    for ae in grid
+        scales = get(ae.continuousscales, ColorChannel, nothing)
+        scales === nothing || mergewith!(mergescales, merged, scales)
     end
-
-    for colorscale in values(colorscale_dict)
+    for colorscale in values(merged)
         push!(colorbars, continuous_colorbar(colorscale))
     end
-
     return colorbars
 end
 
