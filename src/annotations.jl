@@ -75,7 +75,8 @@ Add a zoomed inset axis inside a panel, either inside [`@plot`](@ref) or via `pl
 ## Keywords
 
 - `bbox`: `(xmin, xmax, ymin, ymax)` as fractions of the host panel from `0` to `1`.
-- `xlimits`, `ylimits`: Zoom limits `(lo, hi)` for the inset axis (default `nothing`, inheriting auto limits).
+- `xlimits`, `ylimits`: Zoom limits `(lo, hi)` for the inset axis, as numbers or dates (default `nothing`,
+  inheriting auto limits).
 - `show_box`: Draw a bounding box on the host axis highlighting the zoomed region (default `true`).
 - `bordercolor`, `borderwidth`: Styling for the host highlight box (defaults `:gray40`, `1.5`).
 - `backgroundcolor`: Inset axis background color (default `:white`).
@@ -92,8 +93,8 @@ function inset(;
     kwargs...,
 )::InsetSpec
     b = (Float64(bbox[1]), Float64(bbox[2]), Float64(bbox[3]), Float64(bbox[4]))
-    xl = xlimits === nothing ? nothing : (Float64(xlimits[1]), Float64(xlimits[2]))
-    yl = ylimits === nothing ? nothing : (Float64(ylimits[1]), Float64(ylimits[2]))
+    xl = xlimits === nothing ? nothing : Float64.(_axis_limit(xlimits))
+    yl = ylimits === nothing ? nothing : Float64.(_axis_limit(ylimits))
     return InsetSpec(id, visible, b, xl, yl, show_box, NamedArguments(kwargs))
 end
 
