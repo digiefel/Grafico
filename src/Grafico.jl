@@ -3,6 +3,9 @@ Declarative grammar of graphics built on `Makie` and `Makie.SpecApi`.
 """
 module Grafico
 
+## For a call whose argument types Julia learns only when it runs, inference compiles no candidate methods ahead.
+Base.Experimental.@max_methods 1
+
 using Makie: Makie, Lines, Scatter, boundingbox
 using OrderedCollections: OrderedDict
 using PrecompileTools: @compile_workload, @setup_workload
