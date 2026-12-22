@@ -92,8 +92,9 @@ end
 
 # The function that gives the settings of an axis by its name, such as `:y2`: those of `given` and, if they
 # have no `scale` or `position`, those of the theme, as in `Theme(Axis = (; yscale = log10))`.
-function axis_settings(given::NamedTuple, theme::Union{Nothing,PlotTheme})
-    defaults = _theme_block(theme, :Axis)
+function axis_settings(given, theme::Union{Nothing,PlotTheme})
+    ## Dictionaries have one type for any settings, so the functions that take this one compile once.
+    given, defaults = Dict{Symbol,Any}(pairs(given)), Dict{Symbol,Any}(pairs(_theme_block(theme, :Axis)))
     function own(name::Symbol)
         letter = axis_letter(name)
         from_theme = (; (key => defaults[Symbol(letter, part)] for (key, part) in (:scale => :scale, :position => :axisposition)
@@ -174,7 +175,7 @@ of each axis, the theme, and the attributes `axis` that override them all:
 - `scales`: the settings of each scale.
 - `texts`: the text of each legend entry, by role or name of scale.
 """
-function combined(plots::Vector{Graphic}, facet_scales, panel::NamedTuple, settings, theme, axis)
+function combined(plots::Vector{Graphic}, facet_scales, panel::AbstractDict, settings, theme, axis)
     prepared = map(plots) do plot
         ## The functions of the points in the `Axes` of the plot apply after the analyses.
         functions = Any[step.points for step in plot.axes if haskey(step, :points)]
