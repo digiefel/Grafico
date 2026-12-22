@@ -601,7 +601,10 @@ function legend_sections(grid::Array{AxisSpecEntries,3}, texts::Vector{Pair{Symb
         end
     end
     order = collect(keys(categorical))
-    processed = ProcessedLayer[p for entry in grid for p in entry.processedlayers]
+    processed = ProcessedLayer[]
+    for entry in grid
+        append!(processed, entry.processedlayers)
+    end
     groups = DrawnGroups()
     for p in processed
         mapping = channel_mapping(p)
@@ -610,39 +613,75 @@ function legend_sections(grid::Array{AxisSpecEntries,3}, texts::Vector{Pair{Symb
             scale = scale_of(p, mapping, key)
             haskey(categorical, scale) && (values[scale] = value)
         end
-        same = Dict{Symbol,Any}[g for g in all_groups if all(((key, value),) -> isequal(get(g, key, nothing), value), pairs(p.primary))]
+        ## The groups of `all_groups` with the values of this piece's group.
+        same = Dict{Symbol,Any}[]
+        for g in all_groups
+            agrees = true
+            for (key, value) in pairs(p.primary)
+                agrees &= isequal(get(g, key, nothing), value)
+            end
+            agrees && push!(same, g)
+        end
         for channel in order
             (haskey(values, channel) || haskey(mapping, role(channel))) && continue
-            found = unique(Any[g[role(channel)] for g in same if haskey(g, role(channel))])
+            found = Any[]
+            for g in same
+                haskey(g, role(channel)) && !(g[role(channel)] in found) && push!(found, g[role(channel)])
+            end
             length(found) == 1 && (values[channel] = only(found))
         end
         push!(groups, piece(p) => values)
     end
+    keys_of_order = Symbol[label_key(channel) for channel in order]
     for (r, _) in texts
-        r in label_key.(order) || error("The legend text is given for $r, which no categorical role of the plot maps")
+        r in keys_of_order || error("The legend text is given for $r, which no categorical role of the plot maps")
     end
     names = Dict{ScaleKey,Dict{Any,String}}()
     for (channel, scale) in categorical
-        names[channel] = Dict{Any,String}(zip(datavalues(scale), string.(datalabels(scale))))
+        of_scale = Dict{Any,String}()
+        for (value, label) in zip(datavalues(scale), datalabels(scale))
+            of_scale[value] = string(label)
+        end
+        names[channel] = of_scale
     end
     sections = LegendSection{Int}[]
     for section in section_roles(order, groups, merge)
-        given = Function[text for (r, text) in texts if r in label_key.(section)]
-        length(given) <= 1 || error("The legend texts of $(join(role.(section), " and ")) name one section; give one")
+        keys_of_section = Symbol[label_key(channel) for channel in section]
+        given = Function[]
+        for (r, text) in texts
+            r in keys_of_section && push!(given, text)
+        end
+        length(given) <= 1 || error("The legend texts of $(join(keys_of_section, " and ")) name one section; give one")
         push!(sections, categorical_section(section, categorical, groups, processed, names, isempty(given) ? nothing : only(given)))
     end
     for (channel, scale) in continuous
         push!(sections, continuous_section(channel, scale, processed))
     end
-    labelled = unique(piece, ProcessedLayer[p for p in processed if haskey(p.attributes, :label)])
-    labels = unique(Any[p.attributes[:label] for p in labelled])
+    ## A section for the pieces with their own label: one entry for each label, with the samples of
+    ## the pieces that have it.
+    labels = Any[]
+    for p in processed
+        haskey(p.attributes, :label) && !(p.attributes[:label] in labels) && push!(labels, p.attributes[:label])
+    end
     if !isempty(labels)
-        samples = Vector{LegendElement}[reduce(vcat, Vector{LegendElement}[_legend_elements(p, MixedArguments())
-            for p in labelled if p.attributes[:label] == label]; init=LegendElement[]) for label in labels]
-        indices = Vector{Int}[Int[i for (i, p) in enumerate(processed) if get(p.attributes, :label, nothing) == label] for label in labels]
+        samples, indices = Vector{LegendElement}[], Vector{Int}[]
+        for label in labels
+            found, drawn = LegendElement[], Int[]
+            for (i, p) in enumerate(processed)
+                get(p.attributes, :label, nothing) == label || continue
+                push!(drawn, i)
+                any(other -> piece(other) == piece(p), view(processed, 1:i-1)) || append!(found, _legend_elements(p, MixedArguments()))
+            end
+            push!(samples, found)
+            push!(indices, drawn)
+        end
         push!(sections, LegendSection(samples, labels, nothing, indices))
     end
-    return filter!(s -> !isempty(s.texts), sections)
+    kept = LegendSection{Int}[]
+    for section in sections
+        isempty(section.texts) || push!(kept, section)
+    end
+    return kept
 end
 
 # The values of each drawn group in `section`, a vector of channels: one tuple for each distinct
@@ -686,24 +725,49 @@ drew_value(drawn, value) = drawn isa AbstractVector ? any(isequal(value), drawn)
 # The scales of each legend section. With `merge = false`, each has its own. Otherwise those
 # that `merge` names share one; then sections join while one of their channels determines the
 # others: while there are as many combinations of their values as one of them has values.
-function section_roles(order, groups, merge)
-    merge === false && return [[channel] for channel in order]
-    merged = merge === true ? role.(order) : merge === nothing ? Symbol[] : collect(merge)
+function section_roles(order::Vector{ScaleKey}, groups::DrawnGroups, merge)::Vector{Vector{ScaleKey}}
+    roles = Symbol[role(channel) for channel in order]
+    sections = Vector{ScaleKey}[]
+    if merge === false
+        for channel in order
+            push!(sections, [channel])
+        end
+        return sections
+    end
+    merged = merge === true ? roles : merge === nothing ? Symbol[] : Symbol[r for r in merge]
     for r in merged
-        r in role.(order) || error("The legend merges $r, which no categorical role of the plot maps")
+        r in roles || error("The legend merges $r, which no categorical role of the plot maps")
     end
-    sections = [[channel] for channel in order if !(length(merged) > 1 && role(channel) in merged)]
-    length(merged) > 1 && pushfirst!(sections, [channel for channel in order if role(channel) in merged])
-    function determined(section)
-        found = combinations(section, groups)
-        return !isempty(found) && length(found) == maximum(k -> length(unique(getindex.(found, k))), eachindex(section))
+    together = ScaleKey[]
+    for channel in order
+        length(merged) > 1 && role(channel) in merged ? push!(together, channel) : push!(sections, [channel])
     end
+    isempty(together) || pushfirst!(sections, together)
     i = 1
     while i <= length(sections)
-        j = findfirst(j -> j > i && determined([sections[i]; sections[j]]), eachindex(sections))
-        j === nothing ? (i += 1) : (append!(sections[i], sections[j]); deleteat!(sections, j))
+        j = i + 1
+        while j <= length(sections) && !determined([sections[i]; sections[j]], groups)
+            j += 1
+        end
+        j > length(sections) ? (i += 1) : (append!(sections[i], sections[j]); deleteat!(sections, j))
     end
     return sections
+end
+
+# Whether one channel of `section` determines the others: whether the drawn groups have as many
+# combinations of their values as one channel has values.
+function determined(section::Vector{ScaleKey}, groups::DrawnGroups)::Bool
+    found = combinations(section, groups)
+    isempty(found) && return false
+    most = 0
+    for k in eachindex(section)
+        values = Any[]
+        for combination in found
+            combination[k] in values || push!(values, combination[k])
+        end
+        most = max(most, length(values))
+    end
+    return length(found) == most
 end
 
 # The section of categorical channels: one entry for each combination of their values that is
@@ -713,44 +777,87 @@ function categorical_section(section::Vector{ScaleKey}, scales::OrderedDict{Scal
         processed::Vector{ProcessedLayer}, names::Dict{ScaleKey,Dict{Any,String}}, text)::LegendSection{Int}
     ## The legend shows the categorical scales of the section, whose palettes are known.
     of_section = CategoricalScale[scales[channel] for channel in section]
-    looks = Dict{Any,Any}[Dict{Any,Any}(zip(datavalues(scale), plotvalues(scale)::Vector{Any})) for scale in of_section]
-    known = Vector{Any}[datavalues(scale) for scale in of_section]
-    position(k, value) = something(findfirst(==(value), known[k]), typemax(Int))
-    found = sort(combinations(section, groups); by=c -> Int[position(k, v) for (k, v) in enumerate(c)])
+    ## The entries follow the order of the values in their scales: by the place of their first value,
+    ## then of their second, and so on.
+    found = combinations(section, groups)
+    places = Vector{Int}[]
+    for combination in found
+        place = Int[]
+        for (k, value) in enumerate(combination)
+            push!(place, something(findfirst(isequal(value), datavalues(of_section[k])), typemax(Int)))
+        end
+        push!(places, place)
+    end
+    found = found[sortperm(places)]
     samples, texts, indices = Vector{LegendElement}[], Any[], Vector{Int}[]
     for combination in found
-        values = Dict{ScaleKey,Any}(zip(section, combination))
-        entry_looks = Dict{ScaleKey,Any}(channel => looks[k][combination[k]] for (k, channel) in enumerate(section))
+        values, entry_looks = Dict{ScaleKey,Any}(), Dict{ScaleKey,Any}()
+        for (k, channel) in enumerate(section)
+            values[channel] = combination[k]
+            scale = of_section[k]
+            entry_looks[channel] = plotvalues(scale)[findfirst(isequal(combination[k]), datavalues(scale))]
+        end
         push!(samples, entry_samples(entry_looks, values, processed, groups))
         if text === nothing
-            push!(texts, join(unique(String[names[channel][v] for (channel, v) in zip(section, combination)]), ", "))
+            shown = String[]
+            for (channel, value) in zip(section, combination)
+                name = names[channel][value]
+                name in shown || push!(shown, name)
+            end
+            push!(texts, join(shown, ", "))
         else
-            entry = LegendEntry(Dict{Symbol,Any}(role(channel) => v for (channel, v) in zip(section, combination)),
-                Dict{Symbol,Dict{Any,String}}(role(channel) => names[channel] for channel in [collect(keys(names)); section]))
-            push!(texts, Base.invokelatest(text, entry))
+            entry_values, entry_names = Dict{Symbol,Any}(), Dict{Symbol,Dict{Any,String}}()
+            for (channel, of_channel) in names
+                entry_names[role(channel)] = of_channel
+            end
+            for (channel, value) in zip(section, combination)
+                entry_values[role(channel)] = value
+                entry_names[role(channel)] = names[channel]
+            end
+            push!(texts, Base.invokelatest(text, LegendEntry(entry_values, entry_names)))
         end
-        push!(indices, Int[i for (i, (_, drawn)) in enumerate(groups)
-            if all(channel -> haskey(drawn, channel) && drew_value(drawn[channel], values[channel]), section)])
+        drawn_here = Int[]
+        for (i, (_, drawn)) in enumerate(groups)
+            shows = true
+            for channel in section
+                shows &= haskey(drawn, channel) && drew_value(drawn[channel], values[channel])
+            end
+            shows && push!(drawn_here, i)
+        end
+        push!(indices, drawn_here)
     end
-    title = join(filter(!isempty, unique(String[string(getlabel(scale)) for scale in of_section])), ", ")
-    return LegendSection(samples, texts, title, indices)
+    titles = String[]
+    for scale in of_section
+        title = string(getlabel(scale))
+        isempty(title) || title in titles || push!(titles, title)
+    end
+    return LegendSection(samples, texts, join(titles, ", "), indices)
 end
 
 # The samples of one entry: one from each piece that drew a group with the entry's `values`, drawn
 # with the entry's `looks`, as `channel => look`.
-function entry_samples(looks, values, processed, groups)
+function entry_samples(looks::Dict{ScaleKey,Any}, values::Dict{ScaleKey,Any}, processed::Vector{ProcessedLayer}, groups::DrawnGroups)
     samples = LegendElement[]
-    for p in unique(piece, processed)
+    for (i, p) in enumerate(processed)
+        ## Each piece once.
+        any(other -> piece(other) == piece(p), view(processed, 1:i-1)) && continue
         mapping = channel_mapping(p)
         attributes = MixedArguments()
-        for key in [collect(keys(p.primary)); collect(keys(p.named))]
+        for key in Iterators.flatten((keys(p.primary), keys(p.named)))
             channel = scale_of(p, mapping, key)
             haskey(looks, channel) && (attributes[key] = looks[channel])
         end
-        drew = any(groups) do (drawn_by, group)
-            drawn_by == piece(p) && all(channel -> !haskey(group, channel) || drew_value(group[channel], values[channel]), keys(values))
+        isempty(attributes) && continue
+        drew = false
+        for (drawn_by, group) in groups
+            drawn_by == piece(p) || continue
+            shows = true
+            for (channel, value) in values
+                shows &= !haskey(group, channel) || drew_value(group[channel], value)
+            end
+            drew |= shows
         end
-        isempty(attributes) || !drew || append!(samples, _legend_elements(p, attributes))
+        drew && append!(samples, _legend_elements(p, attributes))
     end
     return samples
 end
@@ -758,11 +865,11 @@ end
 # The section of a continuous scale, such as marker sizes: an entry for each of its ticks.
 function continuous_section(channel::ScaleKey, scale, processed::Vector{ProcessedLayer})::LegendSection{Int}
     _, looks, labels = datavalues_plotvalues_datalabels(channel.channel, scale)
-    pieces = unique(piece, processed)
     samples = Vector{LegendElement}[]
     for look in looks
         found = LegendElement[]
-        for p in pieces
+        for (i, p) in enumerate(processed)
+            any(other -> piece(other) == piece(p), view(processed, 1:i-1)) && continue
             mapping = channel_mapping(p)
             attributes = MixedArguments()
             for key in keys(p.named)
@@ -772,7 +879,12 @@ function continuous_section(channel::ScaleKey, scale, processed::Vector{Processe
         end
         push!(samples, found)
     end
-    return LegendSection(samples, Any[string(label) for label in labels], string(getlabel(scale)), Vector{Int}[Int[] for _ in labels])
+    texts, indices = Any[], Vector{Int}[]
+    for label in labels
+        push!(texts, string(label))
+        push!(indices, Int[])
+    end
+    return LegendSection(samples, texts, string(getlabel(scale)), indices)
 end
 
 # Grafico-specific keys inside `Theme(Legend = ...)` and `Theme(Colorbar = ...)`, stripped before
