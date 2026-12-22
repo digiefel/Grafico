@@ -237,7 +237,7 @@ end
 
 @testset "apply groups rows in the order of their first rows, and missing is a group of its own" begin
     rows = (; site = ["b", missing, "a", "b", missing], v = [1.0, 2.0, 3.0, 4.0, 5.0])
-    columns = (; site = rows.site, v = rows.v)
+    columns = Grafico.table_of((; site = rows.site, v = rows.v))
     result = Grafico.Result(apply(:v => sum => :total), columns, Any[], Pair{Symbol,Any}[:group => :site])
     @test isequal(result.site, ["b", missing, "a"])
     @test result.total == [5.0, 7.0, 3.0]
