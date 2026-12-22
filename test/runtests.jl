@@ -667,6 +667,21 @@ end
     @test !isdefined(Grafico, :scale)
 end
 
+@testset "Every role that a plot type maps is one that Grafico scales" begin
+    plottypes = [Scatter, Lines, ScatterLines, Stairs, Stem, Makie.Text, LineSegments, MeshScatter, Violin, BoxPlot,
+        RainClouds, Hexbin, BarPlot, Hist, Density, ECDFPlot, Band, Errorbars, Rangebars, CrossBar, Arrows2D, Heatmap,
+        Contour, Contourf, Surface, Wireframe, HSpan, VSpan, HLines, VLines, ABLines, Poly]
+    for plottype in plottypes, form in Grafico.signatures(plottype)
+        ## A role that depends on a setting, such as `direction`, is a pair of the setting and the role for each value.
+        roles(role::Symbol) = [role]
+        roles((_, by_value)::Pair) = collect(values(by_value))
+        mapped = Grafico.channel_mapping(plottype, fill(Grafico.Continuous(), length(form))...)
+        @test issubset(reduce(vcat, map(roles, values(mapped))), Grafico.ROLES)
+    end
+    offsets = Grafico.channel_mapping(Annotation, fill(Grafico.Continuous(), 4)...)
+    @test issubset(union(values(offsets[1][2]), values(offsets[2][2])), Grafico.ROLES)
+end
+
 @testset "Dodged and halved plots stand side by side" begin
     rows = (site = ["north", "north", "south", "south"], count = [1.0, 2.0, 3.0, 4.0], species = ["oak", "birch", "oak", "birch"])
     for species in (:species, binned(:species))
@@ -682,5 +697,62 @@ end
         @test Set(reduce(vcat, [violin.side[] for violin in plots_of(fig, Violin)])) == Set([:left, :right])
         fig = figure(data(distribution) * mapping(binned(:site), :count; dodge = species) * visual(BoxPlot))
         @test Set(reduce(vcat, [box.dodge[] for box in plots_of(fig, BoxPlot)])) == Set([1, 2])
+    end
+end
+
+@testset "Dodge, stack and side take categories, bins and numbers" begin
+    rows = (site = repeat(["north", "south"], inner = 20), count = repeat(1.0:20.0, 2), year = repeat([2001, 2002], 20),
+        low = repeat(0.0:19.0, 2), high = repeat(2.0:21.0, 2))
+    upright, lying = mapping(binned(:site), :count), mapping(:count, binned(:site))
+    for year in (:year, binned(:year), :year => string)
+        for plottype in (BarPlot, BoxPlot, Violin, RainClouds), positions in (upright, lying)
+            fig = figure(data(rows) * positions * mapping(dodge = year) * visual(plottype))
+            @test Set(reduce(vcat, [plot.dodge[] for plot in plots_of(fig, plottype)])) == Set([1, 2])
+        end
+        fig = figure(data(rows) * mapping(binned(:site), :count, :low, :high; dodge = year) * visual(CrossBar))
+        @test Set(reduce(vcat, [plot.dodge[] for plot in plots_of(fig, CrossBar)])) == Set([1, 2])
+        for positions in (upright, lying)
+            fig = figure(data(rows) * positions * mapping(stack = year) * visual(BarPlot))
+            @test Set(reduce(vcat, [plot.stack[] for plot in plots_of(fig, BarPlot)])) == Set([1, 2])
+            fig = figure(data(rows) * positions * mapping(side = year) * visual(Violin))
+            @test Set(reduce(vcat, [plot.side[] for plot in plots_of(fig, Violin)])) == Set([:left, :right])
+        end
+    end
+end
+
+@testset "Dodged and stacked histograms count the rows of each group" begin
+    rows = (height = [1.0, 1.0, 2.0, 1.0, 2.0, 2.0], year = [2001, 2001, 2001, 2002, 2002, 2002])
+    for year in (:year, binned(:year), :year => string), role in (:dodge, :stack)
+        groups = mapping(; role => year, :color => binned(:year))
+        fig = figure(data(rows) * mapping(:height) * groups * visual(Hist; bins = [0.5, 1.5, 2.5]))
+        bars = only(plots_of(fig, BarPlot))
+        @test last.(bars[1][]) == [2, 1, 1, 2]
+        @test getproperty(bars, role)[] == [1, 1, 2, 2]
+        @test bars.color[][1] == bars.color[][2] != bars.color[][3] == bars.color[][4]
+    end
+end
+
+@testset "Dodged distributions share the width of their place equally" begin
+    rows = (site = fill("north", 40), count = repeat(1.0:20.0, 2), species = repeat(["oak", "birch"], inner = 20))
+    dodged = mapping(binned(:site), :count; dodge = :species, color = binned(:species))
+    for plottype in (BoxPlot, RainClouds)
+        boxes = plots_of(figure(data(rows) * dodged * visual(plottype)), CrossBar)
+        spans = reduce(vcat, [[(minimum(rect)[1], widths(rect)[1]) for rect in only(filter(part -> part isa Poly, box.plots))[1][]] for box in boxes])
+        @test allequal(round.(last.(spans); digits = 3))
+        @test length(unique(round.(first.(spans); digits = 3))) == 2
+    end
+end
+
+@testset "Points and error bars stand on the dodged bars" begin
+    rows = (site = ["north", "north", "south", "south"], count = [1.0, 2.0, 3.0, 4.0], error = [0.1, 0.2, 0.1, 0.2],
+        year = [2001, 2002, 2001, 2002])
+    bars = data(rows) * mapping(binned(:site), :count; dodge = :year) * visual(BarPlot)
+    on_bars = data(rows) * mapping(binned(:site), :count; dodge_x = :year) * visual(Scatter) +
+        data(rows) * mapping(binned(:site), :count, :error; dodge_x = :year) * visual(Errorbars)
+    fig = figure(bars + on_bars)
+    centers = sort([minimum(rect)[1] + widths(rect)[1] / 2 for bar in plots_of(fig, BarPlot) for rect in bar.plots[1][1][]])
+    for plottype in (Scatter, Errorbars)
+        drawn = filter(plot -> plot isa plottype, only(axes_of(fig)).scene.plots)
+        @test sort([point[1] for plot in drawn for point in plot[1][]]) ≈ centers
     end
 end

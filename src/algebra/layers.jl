@@ -574,6 +574,25 @@ function to_entry(P, p::ProcessedLayer, categoricalscales::AbstractDict, continu
     return Entry(P, positional, merge(p.attributes, named, primary))
 end
 
+# Makie draws the dodged or stacked groups of a histogram as one plot, which takes a color for each bar, while
+# `mapping` gives one for each row. The bars come group by group, in the order in which the groups appear.
+function to_entry(P::Type{<:Makie.Hist}, p::ProcessedLayer, categoricalscales::AbstractDict, continuousscales::AbstractDict)
+    entry = invoke(to_entry, Tuple{Any, ProcessedLayer, AbstractDict, AbstractDict}, P, p, categoricalscales, continuousscales)
+    color = get(entry.named, :color, nothing)
+    group_roles = [entry.named[role] for role in (:stack, :dodge) if get(entry.named, role, nothing) isa AbstractVector]
+    color isa AbstractVector && !isempty(group_roles) || return entry
+    rows_of = OrderedDict{Any, Vector{Int}}()
+    for (row, group) in enumerate(zip(group_roles...))
+        push!(get!(() -> Int[], rows_of, group), row)
+    end
+    all(rows -> allequal(view(color, rows)), values(rows_of)) ||
+        error("The bars of a histogram with `dodge` or `stack` have one color for each group: map `color` to the same column.")
+    bins = get(entry.named, :bins, Makie.default_theme(nothing, P)[:bins][])
+    bars = length(Makie.pick_hist_edges(only(entry.positional), bins)) - 1
+    entry.named[:color] = [color[first(rows)] for rows in values(rows_of) for _ in 1:bars]
+    return entry
+end
+
 function get_scale(key, channel, scale_mapping, categoricalscales, continuousscales)
     scale_id = get(scale_mapping, key, nothing)
     ## Without a scale, the data were passed `verbatim`.
@@ -596,7 +615,10 @@ function default_colormap()
     return Makie.current_default_theme().colormap[]
 end
 
-full_rescale(data, channel, scale::CategoricalScale) = rescale(data, scale)
+# The numbers of a role that only tells groups apart, such as a year for `dodge`, are categories, while a number
+# on an axis of categories is a place between them.
+full_rescale(data, role::Symbol, scale::CategoricalScale) =
+    rescale(data, scale; allow_continuous = !(role in (:dodge_x, :dodge_y, :stack, :side)))
 
 function nonsingular_colorrange(scale::ContinuousScale)
     cr = @something(scale.settings[:colorrange], scale.extrema)
@@ -771,7 +793,7 @@ function compute_dodge(data, key::Symbol, dodgevalues, scale_mapping, categorica
     scale_id = get(scale_mapping, key, nothing)
     scale = categoricalscales[ScaleKey(dodge_channel, scale_id)]
 
-    indices = rescale(dodgevalues isa AbstractArray ? dodgevalues : [dodgevalues], scale)
+    indices = rescale(dodgevalues isa AbstractArray ? dodgevalues : [dodgevalues], scale; allow_continuous = false)
 
     n = length(datavalues(scale))
     n == 1 && return data
