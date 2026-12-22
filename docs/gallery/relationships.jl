@@ -182,7 +182,7 @@ cf =
     visual(Contourf; levels = 12, colormap = :RdBu) *
     Axes(title = "Filled Contours", aspect = DataAspect())
 
-hm | cf
+Graphic([hm cf])
 #-
 #
 # ## Date Axes

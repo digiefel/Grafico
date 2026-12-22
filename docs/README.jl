@@ -466,9 +466,9 @@ end
 #
 # ## Composing Multi-Panel Figures
 #
-# Any two plots or shapes compose side by side with `|`, vertically with `/`, or in a 2D grid with
-# `[a b; c d]`. `Layout(sharelegend = true)` draws one legend for all of them, and
-# `Theme(Legend = ...)` sets its place and style:
+# `Graphic([a b; c d])` draws plots or shapes in a grid, which is a plot too, so grids can hold grids. To
+# let a plot span several cells, give its rows and columns. `Layout(sharelegend = true)` draws one legend
+# for all plots, `legendposition` says where, and `Theme(Legend = ...)` sets its style:
 #
 #-
 left_panel =
@@ -493,9 +493,8 @@ bottom_bar =
     apply(:rainfall => mean) *
     visual(BarPlot)
 
-((left_panel | right_panel) / bottom_bar) *
-    Layout(sharelegend = true) *
-    Theme(Legend = (; position = :bottom))
+Graphic([(1, 1) => left_panel, (1, 2) => right_panel, (2, 1:2) => bottom_bar]) *
+    Layout(sharelegend = true, legendposition = :bottom)
 #-
 #
 # ## Reactive Figures and `@manipulate`
@@ -609,7 +608,7 @@ readings = Observable((t = [0.0, 1.0, 2.0, 3.0, 4.0], y = [1.0, 2.4, 1.8, 3.1, 2
 colour = Observable(:navy)
 signal_panel = data(readings) * mapping(:t => "t", :y => "y") * visual(ScatterLines; color = colour)
 side_panel = Observable{Any}(signal_panel * Axes(x = (; limits = (0.0, 2.5))))
-fig = figure(signal_panel | side_panel)
+fig = figure([signal_panel side_panel])
 
 readings[] = (t = [0.0, 1.0, 2.0, 3.0, 4.0], y = [1.5, 3.6, 2.1, 4.0, 2.9])
 colour[] = :crimson
@@ -672,7 +671,7 @@ animation(fig, playback, "morph.gif") #hide
 #
 #-
 child = Observable{Any}(first_plot)
-fig = figure(child | signal_panel)
+fig = figure([child signal_panel])
 playback = Grafico.plan(to(child => next_plot))
 animation(fig, playback, "child.gif") #hide
 # ![The left panel morphs while the right panel stays fixed](docs/readme/child.gif)

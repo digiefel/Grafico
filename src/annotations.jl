@@ -100,8 +100,8 @@ end
 """
     Layout(; kwargs...) -> Layout
 
-Configure grid sizing, spacing, axis linking, and facet layout for a plot or
-[`ComposedFigure`](@ref). Use inside [`@plot`](@ref) or multiply with a plot (`plot * Layout(...)`).
+Configure grid sizing, spacing, axis linking, and facet layout for a plot, or for a grid of plots such as
+`Graphic([a b])` (see [`Graphic`](@ref)). Use inside [`@plot`](@ref) or multiply with a plot (`plot * Layout(...)`).
 
 ## Grid sizing and spacing
 
@@ -133,12 +133,17 @@ Forwarded to Makie's `GridLayout`:
     panels that share their ticks.
 - `sharexticks`, `shareyticks`: `true` draws the ticks and their numbers only on the outer panels, and `false` on
   each panel. By default, linked panels share them.
-- `sharelegend`: `true` draws one legend for several plots, as in `[a b] * Layout(sharelegend = true)`. The
+- `sharelegend`: `true` draws one legend for several plots, as in `Graphic([a b]) * Layout(sharelegend = true)`. The
   sections with the same title become one. By default, each plot has its own. The panels of a plot with facets
   always share a legend.
+- `legendposition`: where the legend of a plot, or the shared legend of a grid, stands. `:right`, the default,
+  `:left`, `:top` and `:bottom` put it beside the panels, and `:inside` over the first one. A cell such as `(2, 2)`
+  or `(2, 1:2)` puts it in that cell of the grid: over a panel, or in an empty cell. It takes the place of the
+  `position` of `Theme(Legend = ...)`, which gives the default. Beside the panels, the legend takes no part of
+  `colsizes` and `rowsizes`.
 
-These settings hold for the panels of a plot with facets, and for the plots of a [`ComposedFigure`](@ref). If
-several axes of combined plots have labels on the same side, such as `y2` and `y3` on the right, `:all` draws
+These settings hold for the panels of a plot with facets, and for the plots of a grid. If
+several axes of the plots in a grid have labels on the same side, such as `y2` and `y3` on the right, `:all` draws
 one label for each row.
 
 ## Faceting options
@@ -150,6 +155,9 @@ one label for each row.
 struct Layout
     settings::NamedTuple
 end
+
+# The settings of a `Layout` that arrange the facets of one plot.
+const _FACETING_KEYS = (:cols, :rows, :by_col, :wrap, :col, :row, :size)
 
 # The settings of Makie's `GridLayout`.
 const _GRID_LAYOUT_KEYS = (:colsizes, :rowsizes, :colgaps, :rowgaps, :alignmode, :tellheight, :tellwidth, :halign, :valign)
