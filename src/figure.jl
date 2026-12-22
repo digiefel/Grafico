@@ -190,7 +190,7 @@ end
 function panels_spec(plot::Graphic; axis=(;), legend=(;), colorbar=(;), facet=(;), _trace=nothing)
     ## The settings are kept in dictionaries, whose type is the same for any settings, so that the functions
     ## that take them compile once.
-    settings_of(blocks...) = merge(Dict{Symbol,Any}(), (Dict{Symbol,Any}(pairs(block)) for block in blocks)...)
+    settings_of(blocks...) = merge(OrderedDict{Symbol,Any}(), (OrderedDict{Symbol,Any}(pairs(block)) for block in blocks)...)
     legend = settings_of(legend_settings(plot.theme, plot.layout === nothing ? (;) : plot.layout.settings), legend)
     colorbar = settings_of(_theme_colorbar_settings(plot.theme), colorbar)
     facet_scales, facet_options = _layout_facet_scales_and_options(plot.layout)
