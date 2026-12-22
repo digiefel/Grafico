@@ -206,8 +206,8 @@ end
 # The name of the `index`-th scale of a role. The first has none, as in a plot with one scale.
 scale_name(role, index::Int) = index == 1 ? nothing : Symbol(role, " ", index)
 
-const _X_CHANNELS = (XChannel, DeltaXChannel)
-const _Y_CHANNELS = (YChannel, DeltaYChannel, ABInterceptChannel)
+const _X_CHANNELS = (:x, :deltax)
+const _Y_CHANNELS = (:y, :deltay, :intercept)
 
 # The settings of an axis that belong to its scale. The others are attributes of the Makie axis.
 const _SCALE_SETTINGS = (:label, :scale, :ticks, :tickformat, :categories, :unit)
@@ -305,7 +305,7 @@ function combined(plots::Vector{Graphic}, facet_scales, panel::AbstractDict, set
     look(i, key)::Tuple{Dict{Symbol,Any},Any} = (get(scales_of[i], key, Dict{Symbol,Any}()), text(plots[i], key))
     function maps(i, key)
         for (p, _) in processed[i], (_, channel) in shown_channels(p)
-            scale_key(channel) === key && return true
+            channel === key && return true
         end
         return false
     end
@@ -324,12 +324,12 @@ function combined(plots::Vector{Graphic}, facet_scales, panel::AbstractDict, set
             unused = look(i, key)
             all_drawn(plots[i]) || continue
             isequal(unused, (Dict{Symbol,Any}(), nothing)) || any(isequal(unused), found[key]) || throw(ArgumentError(
-                "`Scales($(lowercase(string(key))) = ...)` multiplies a plot that maps no $(lowercase(string(key)))."))
+                "`Scales($key = ...)` multiplies a plot that maps no $key."))
         end
         for (index, (given, label)) in enumerate(found[key])
-            name = scale_name(lowercase(string(key)), index)
+            name = scale_name(key, index)
             isempty(given) || (scales[something(name, key)] = _kwdict(given, key))
-            label === nothing || push!(texts, something(name, role(channel_for_symbol(key))) => (label isa Function ? label : _ -> string(label)))
+            label === nothing || push!(texts, something(name, key) => (label isa Function ? label : _ -> string(label)))
         end
     end
 
@@ -337,13 +337,13 @@ function combined(plots::Vector{Graphic}, facet_scales, panel::AbstractDict, set
     layers = Pair{ProcessedLayer,Any}[]
     mapped = Set{Symbol}()
     for i in eachindex(plots), (p, primary) in processed[i]
-        axis_of(channel) = channel in _X_CHANNELS ? p.axis_names[1] : channel in _Y_CHANNELS ? p.axis_names[2] : channel === ZChannel ? :z : nothing
+        axis_of(channel) = channel in _X_CHANNELS ? p.axis_names[1] : channel in _Y_CHANNELS ? p.axis_names[2] : channel === :z ? :z : nothing
         name(channel) = axis_of(channel) !== nothing ? axis_scale(axis_of(channel)) :
-            haskey(found, scale_key(channel)) ? scale_name(lowercase(string(scale_key(channel))), findfirst(isequal(look(i, scale_key(channel))), found[scale_key(channel)])) : nothing
+            haskey(found, channel) ? scale_name(channel, findfirst(isequal(look(i, channel)), found[channel])) : nothing
         scale_names = OrderedDict{KeyType,Symbol}()
         for (key, channel) in shown_channels(p)
             name(channel) === nothing || (scale_names[key] = name(channel))
-            channel in (XChannel, YChannel, ZChannel) && push!(mapped, axis_of(channel))
+            channel in (:x, :y, :z) && push!(mapped, axis_of(channel))
         end
         push!(layers, ProcessedLayer(p; scale_mapping=scale_names, axes=numbers[length(layers)+1]) => primary)
     end
@@ -352,7 +352,7 @@ function combined(plots::Vector{Graphic}, facet_scales, panel::AbstractDict, set
         for (key, value) in pairs(settings(name))
             key in _SCALE_SETTINGS && (given[key] = value)
         end
-        isempty(given) || (scales[something(axis_scale(name), Symbol(uppercase(string(name))))] = _kwdict(given, name))
+        isempty(given) || (scales[something(axis_scale(name), name)] = _kwdict(given, name))
     end
 
     ## A layer with a position on z draws in 3D.

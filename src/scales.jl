@@ -152,26 +152,31 @@ const VisualChannel = Union{
     StackChannel, LineStyleChannel, LineWidthChannel, RotationChannel, ViolinSideChannel, ContourColorChannel,
     PlaceholderChannel, ABInterceptChannel, ABSlopeChannel, AnnotationOffsetXChannel, AnnotationOffsetYChannel}
 
-"""
-    scale_key(channel::Type)
+# The roles of the values that a plot draws, as `mapping` names them. A role that is not an argument or an
+# attribute of Makie only tells groups apart, as `col` does, or places a value for Grafico, as `dodge_x` does.
+const ROLES = (:x, :y, :z, :deltax, :deltay, :deltaz, :wrap, :row, :col, :group, :color, :marker, :markersize,
+    :dodge_x, :dodge_y, :stack, :linestyle, :linewidth, :rotation, :side, :contourcolor, :placeholder, :intercept,
+    :slope, :offsetx, :offsety)
 
-Return the internal scale key for `channel` (its type name without the `Channel` suffix, e.g.
-`:Color` for `ColorChannel`). User-facing scale configuration uses lowercase role names in
-[`Scales`](@ref).
-"""
-scale_key(channel::Type{<:VisualChannel}) = Symbol(chopsuffix(string(nameof(channel)), "Channel"))
+# The role of each channel type that a field of a mark can have: the field `x::XChannel` goes through the
+# scale of `x`, and `size::SizeChannel` through that of `markersize`.
+const _FIELD_ROLES = Dict{Type,Symbol}(XChannel => :x, YChannel => :y, ZChannel => :z, DeltaXChannel => :deltax,
+    DeltaYChannel => :deltay, SizeChannel => :markersize, ColorChannel => :color, MarkerChannel => :marker,
+    LineStyleChannel => :linestyle)
+role(channel::Type) = _FIELD_ROLES[channel]
 
 struct Scales
     dict::OrderedDict{Symbol, OrderedDict{Symbol, Any}}
 end
 
+# The roles that `Scales` sets, by the names it takes: `size` is another name for `markersize`.
 const _USER_SCALE_ROLES = Dict(
-    :color => :Color,
-    :marker => :Marker,
-    :linestyle => :LineStyle,
-    :markersize => :Size,
-    :size => :Size,
-    :linewidth => :LineWidth,
+    :color => :color,
+    :marker => :marker,
+    :linestyle => :linestyle,
+    :markersize => :markersize,
+    :size => :markersize,
+    :linewidth => :linewidth,
 )
 
 const _DISALLOWED_SCALE_ROLES = Dict(
@@ -245,7 +250,7 @@ function Scales(; kwargs...)
     return Scales(dict)
 end
 
-# Internal constructor accepting raw channel keys (`:X`, `:Y`, `:Color`, `:Wrap`, ...).
+# The settings of the scales of any roles, such as `:x` and `:wrap`, by role.
 function _internal_scales(; kwargs...)
     dict = OrderedDict{Symbol, OrderedDict{Symbol, Any}}()
     for (kw, value) in pairs(kwargs)
@@ -440,21 +445,20 @@ end
 
 struct EmptyCategoricalProps <: CategoricalChannelProps end
 
-categorical_channel_props_type(::Type{<:VisualChannel}) = EmptyCategoricalProps
 
-categorical_channel_props(type::Type{<:VisualChannel}, props_dict::OrderedDict{Symbol, Any}) = channel_props(Val(:categorical), type, props_dict)
+categorical_channel_props(type::Symbol, props_dict::OrderedDict{Symbol, Any}) = channel_props(Val(:categorical), type, props_dict)
 
 const _CATEGORICAL_COMMON_SCALE_KEYS = (:legend, :show_labels, :hide_unused_legend, :label, :title, :labels, :categories, :palette, :colormap, :dim_labels)
 const _CONTINUOUS_COMMON_SCALE_KEYS = (:legend, :label, :title, :labels, :palette, :range)
 
-function _inactive_kind_scale_keys(::Val{:categorical}, type::Type{<:VisualChannel})
+function _inactive_kind_scale_keys(::Val{:categorical}, type::Symbol)
     return (_CONTINUOUS_COMMON_SCALE_KEYS..., fieldnames(continuous_channel_props_type(type))...)
 end
-function _inactive_kind_scale_keys(::Val{:continuous}, type::Type{<:VisualChannel})
+function _inactive_kind_scale_keys(::Val{:continuous}, type::Symbol)
     return (_CATEGORICAL_COMMON_SCALE_KEYS..., fieldnames(categorical_channel_props_type(type))...)
 end
 
-function channel_props(kind::Val, type::Type{<:VisualChannel}, props_dict::OrderedDict{Symbol, Any})
+function channel_props(kind::Val, type::Symbol, props_dict::OrderedDict{Symbol, Any})
     f_T(::Val{:categorical}) = categorical_channel_props_type
     f_T(::Val{:continuous}) = continuous_channel_props_type
     T = f_T(kind)(type)
@@ -491,7 +495,7 @@ struct CategoricalScale
     plot::Union{Nothing, Vector{Any}}
     label::Union{AbstractString, Nothing}
     props::CategoricalScaleProps
-    channel::Type{<:VisualChannel}
+    channel::Symbol
     CategoricalScale(data, plot, label, props, channel) =
         new(collect(Any, data), plot === nothing ? nothing : collect(Any, plot), label, props, channel)
 end
@@ -506,9 +510,9 @@ function _pop!(d::AbstractDict, key, default)
     end
 end
 
-function CategoricalScaleProps(channeltype::Type{<:VisualChannel}, props::AbstractDict)::CategoricalScaleProps
+function CategoricalScaleProps(channeltype::Symbol, props::AbstractDict)::CategoricalScaleProps
     props_copy = copy(props)
-    if channeltype <: Union{RowChannel, ColChannel, WrapChannel}
+    if channeltype in (:row, :col, :wrap)
         if haskey(props_copy, :show_labels) && haskey(props_copy, :legend)
             error("Found `show_labels` and `legend` keyword for the $channeltype scale, these are aliases and may not be set at the same time. Use of `legend` is suggested for consistency with other scales.")
         elseif haskey(props_copy, :show_labels)
@@ -526,7 +530,7 @@ function CategoricalScaleProps(channeltype::Type{<:VisualChannel}, props::Abstra
     label = _pop!(props_copy, :label, title)
     categories = _pop!(props_copy, :categories, nothing)
     palette = _pop!(props_copy, :palette, nothing)
-    if channeltype === ColorChannel
+    if channeltype === :color
         cmap = _pop!(props_copy, :colormap, nothing)
         palette === nothing && (palette = cmap)
     end
@@ -553,12 +557,13 @@ Base.@kwdef struct ColorCategoricalProps <: CategoricalChannelProps
     colorbar::Union{Makie.Automatic, Bool} = Makie.automatic
 end
 
-categorical_channel_props_type(::Type{DodgeXChannel}) = DodgeXCategoricalProps
-categorical_channel_props_type(::Type{DodgeYChannel}) = DodgeYCategoricalProps
-categorical_channel_props_type(::Type{ColorChannel}) = ColorCategoricalProps
+# The settings that a categorical scale of `role` takes beyond those of every scale.
+categorical_channel_props_type(role::Symbol)::Type{<:CategoricalChannelProps} =
+    role === :dodge_x ? DodgeXCategoricalProps : role === :dodge_y ? DodgeYCategoricalProps :
+    role === :color ? ColorCategoricalProps : EmptyCategoricalProps
 
 
-function CategoricalScale(channeltype::Type{<:VisualChannel}, data, label::Union{AbstractString, Nothing}, props)
+function CategoricalScale(channeltype::Symbol, data, label::Union{AbstractString, Nothing}, props)
     props_typed = CategoricalScaleProps(channeltype, props)
     return CategoricalScale(data, nothing, label, props_typed, channeltype)
 end
@@ -642,18 +647,18 @@ struct ContinuousScaleProps
     legend::Bool
 end
 
-function ContinuousScaleProps(channeltype::Type{<:VisualChannel}, props::AbstractDict)::ContinuousScaleProps
+function ContinuousScaleProps(channeltype::Symbol, props::AbstractDict)::ContinuousScaleProps
     props_copy = copy(props)
     legend = _pop!(props_copy, :legend, true)
     _pop!(props_copy, :labels, nothing)
     title = _pop!(props_copy, :title, nothing)
     label = _pop!(props_copy, :label, title)
-    if channeltype === ColorChannel
+    if channeltype === :color
         pal = _pop!(props_copy, :palette, nothing)
         pal !== nothing && !haskey(props_copy, :colormap) && (props_copy[:colormap] = pal)
         rng = _pop!(props_copy, :range, nothing)
         rng !== nothing && !haskey(props_copy, :colorrange) && (props_copy[:colorrange] = rng)
-    elseif channeltype <: Union{SizeChannel, LineWidthChannel}
+    elseif channeltype in (:markersize, :linewidth)
         rng = _pop!(props_copy, :range, nothing)
         rng !== nothing && !haskey(props_copy, :sizerange) && (props_copy[:sizerange] = rng)
     end
@@ -691,13 +696,12 @@ Base.@kwdef struct XYZContinuousProps <: ContinuousChannelProps
     tickformat = Makie.automatic
 end
 
-continuous_channel_props_type(::Type{<:VisualChannel}) = EmptyContinuousProps
-continuous_channel_props_type(::Type{ColorChannel}) = ColorContinuousProps
-continuous_channel_props_type(::Type{SizeChannel}) = SizeContinuousProps
-continuous_channel_props_type(::Type{LineWidthChannel}) = LineWidthContinuousProps
-continuous_channel_props_type(::Type{<:Union{XChannel, YChannel, ZChannel}}) = XYZContinuousProps
+# The settings that a continuous scale of `role` takes beyond those of every scale.
+continuous_channel_props_type(role::Symbol)::Type{<:ContinuousChannelProps} =
+    role === :color ? ColorContinuousProps : role === :markersize ? SizeContinuousProps :
+    role === :linewidth ? LineWidthContinuousProps : role in (:x, :y, :z) ? XYZContinuousProps : EmptyContinuousProps
 
-continuous_channel_props(type::Type{<:VisualChannel}, props_dict::OrderedDict{Symbol, Any}) = channel_props(Val(:continuous), type, props_dict)
+continuous_channel_props(type::Symbol, props_dict::OrderedDict{Symbol, Any}) = channel_props(Val(:continuous), type, props_dict)
 
 # `T` is the type of the values of the scale: `Float64`, as `as_float` makes the numbers of a table, or a
 # type of date or time. The code that reads `extrema` compiles once for each `T`.
@@ -710,7 +714,7 @@ end
 
 ContinuousScale(extrema, label, props; force = false) = ContinuousScale(extrema, label, force, props)
 
-function ContinuousScale(channeltype::Type{<:VisualChannel}, extrema, label, props; force = false)
+function ContinuousScale(channeltype::Symbol, extrema, label, props; force = false)
     props_typed = ContinuousScaleProps(channeltype, props)
     return ContinuousScale(extrema, label, force, props_typed)
 end

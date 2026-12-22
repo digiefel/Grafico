@@ -194,7 +194,7 @@ end
 analysis_typename(f::ComposedFunction) = analysis_typename(f.inner)
 analysis_typename(f) = nameof(typeof(f))
 
-function process(layer::Layer, axis_transforms = OrderedDict{Type{<:VisualChannel}, Base.Callable}())::ProcessedLayers
+function process(layer::Layer, axis_transforms = OrderedDict{Symbol, Base.Callable}())::ProcessedLayers
     ready = prepared(place_arguments(layer))
     ready isa Layer && return process_prepared(ready, axis_transforms)
     return ProcessedLayers(reduce(vcat, [process_prepared(prepared(l), axis_transforms).layers for l in ready.layers]))
@@ -269,7 +269,7 @@ placeable(T::DataType) = scientific_type(T) !== categorical
 placeable(::Type{Union{}}) = true
 
 # Channels whose roles take any column, since they only split rows or draw values as they are.
-const SPLITTING = Union{GroupChannel, WrapChannel, RowChannel, ColChannel, DodgeXChannel, DodgeYChannel, StackChannel, ViolinSideChannel, PlaceholderChannel}
+const SPLITTING = (:group, :wrap, :row, :col, :dodge_x, :dodge_y, :stack, :side, :placeholder)
 
 # The layer, checked for strings and other values that a scale cannot place unless binned, turned
 # by its binned argument when its plot type has an orientation, and with bins of numbers in its
@@ -281,8 +281,8 @@ function binned_positions(p::ProcessedLayer)
     role(key::Symbol) = string(key)
     for arguments in (pairs(p.positional), pairs(p.named), pairs(p.primary)), (key, values) in arguments
         channel = get(mapping, key, nothing)
-        channel isa Type || continue
-        channel <: SPLITTING && continue
+        channel isa Symbol || continue
+        channel in SPLITTING && continue
         ## The values of a role in `primary` are one value for each group; the others hold a vector for each group.
         all_placeable = true
         for group in values
