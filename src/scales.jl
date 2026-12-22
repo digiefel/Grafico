@@ -706,8 +706,10 @@ continuous_channel_props_type(::Type{<:Union{XChannel, YChannel, ZChannel}}) = X
 
 continuous_channel_props(type::Type{<:VisualChannel}, props_dict::OrderedDict{Symbol, Any}) = channel_props(Val(:continuous), type, props_dict)
 
-struct ContinuousScale
-    extrema::Tuple{Any, Any}
+# `T` is the type of the values of the scale: `Float64`, as `as_float` makes the numbers of a table, or a
+# type of date or time. The code that reads `extrema` compiles once for each `T`.
+struct ContinuousScale{T}
+    extrema::Tuple{T, T}
     label # nothing or some kind of label object
     force::Bool
     props::ContinuousScaleProps
