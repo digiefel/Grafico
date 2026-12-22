@@ -1323,7 +1323,7 @@ setting(analysis::Analysis, r, key, default) = get(get(analysis.axes, r, (;)), k
 # Axis limits never filter data before analyses.
 function taken(analysis::Analysis, columns)
     positional, named = analysis.positional, analysis.named
-    length(positional) >= 2 && is_list(positional[2]) || return Tables.columntable(columns), positional, named
+    length(positional) >= 2 && is_list(positional[2]) || return table_of(columns), positional, named
     table, y, named = one_y(columns, positional[2], named)
     return table, Any[positional[1], y, positional[3:end]...], named
 end
@@ -1345,16 +1345,16 @@ title(value) = !(value isa Pair) ? string(column(value)) : last(value) isa Abstr
 # `y`, and its title in the column `ydims`, which the roles that `ydims()` maps take. If no role takes it, each value of the list is a group
 # of its own. Returns the table, its y and its roles.
 function one_y(table, ys::AbstractVector, named::Vector)
-    columns = Tables.columntable(table)
-    repeated = [name => reduce(vcat, [columns[name] for _ in ys]) for name in keys(columns)]
-    count = length(first(columns))
+    columns = table_of(table)
+    count = length(first(values(columns)))
     y = haskey(columns, :y) ? Symbol("ydims.y") : :y
-    stacked = (; repeated..., y => reduce(vcat, [row_values(v, columns) for v in ys]),
-        ydims=reduce(vcat, [fill(title(v), count) for v in ys]))
+    stacked = Table(name => reduce(vcat, [values for _ in ys]) for (name, values) in columns)
+    stacked[y] = reduce(vcat, [row_values(v, columns) for v in ys])
+    stacked[:ydims] = reduce(vcat, [fill(title(v), count) for v in ys])
     if !any(((_, value),) -> column(value) === :ydims, named)
         index = findfirst(((role, _),) -> role === :group, named)
-        groups = index === nothing ? stacked.ydims : collect(zip(category.(Ref(last(named[index])), stacked[column(last(named[index]))]), stacked.ydims))
-        stacked = (; stacked..., ydims_group=groups)
+        groups = index === nothing ? stacked[:ydims] : collect(zip(category.(Ref(last(named[index])), stacked[column(last(named[index]))]), stacked[:ydims]))
+        stacked[:ydims_group] = groups
         named = [filter(((role, _),) -> role !== :group, named); :group => :ydims_group]
     end
     return stacked, y => (length(ys) == 1 ? title(only(ys)) : ""), named
@@ -1371,7 +1371,7 @@ function over_result(result::Result, table, layer)
     layer = layer isa Layers ? Layers(map(with_places, layer.layers)) : with_places(layer)
     ## A line with its own positions takes none of those that the result has on other axes, such as `y2`.
     roles(l) = filter(((role, _),) -> isempty(l.positional) || l.inherited || numbered(role) === nothing, getfield(result, :named))
-    over(l) = data(merge(getfield(result, :table), table)) * mapping(; roles(l)...) * l
+    over(l) = data(merge(getfield(result, :table), table_of(table))) * mapping(; roles(l)...) * l
     return layer isa Layers ? Layers(map(over, layer.layers)) : over(layer)
 end
 

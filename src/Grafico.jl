@@ -4,6 +4,7 @@ Declarative grammar of graphics built on `Makie` and `Makie.SpecApi`.
 module Grafico
 
 using Makie: Makie, Lines, Scatter, boundingbox
+using OrderedCollections: OrderedDict
 using PrecompileTools: @compile_workload, @setup_workload
 
 export Smooth
