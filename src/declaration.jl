@@ -150,7 +150,7 @@ need their data, and later changes of an `Observable` in their data or mapping h
 struct Graphic
     ## The layer that each line takes its data and mapping from, such as `data(df) * mapping(:x, :y)`
     ## in `@plot data(df) * mapping(:x, :y) begin ... end`; `nothing` for a plot without a block.
-    header::Any
+    header::Union{Nothing,Layer}
     ## The lines of the plot, drawn in order. Each holds what it adds to the header, until the plot
     ## is drawn: then it holds its layers over the data, after their computations.
     lines::Vector{PlotLine}
