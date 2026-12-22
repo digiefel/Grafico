@@ -2,7 +2,6 @@ using Base: tail
 using Dates: Dates, Date, DateTime, Millisecond, Period, Time, TimeType
 using Dictionaries: Dictionary
 using GeometryBasics: AbstractGeometry
-using GeoInterface: isgeometry
 using Makie: Makie, Automatic, Point, RGBAf, WilkinsonTicks, automatic, cgrad
 using PlotUtils: AbstractColorList
 import Accessors
@@ -1081,7 +1080,10 @@ function scientific_type(::Type{T}) where {T}
     NT <: Verbatim && return geometrical
     NT <: Union{Makie.StaticVector, Point, AbstractGeometry} && return geometrical
     NT <: AbstractArray && eltype(NT) <: Union{Point, AbstractGeometry} && return geometrical
-    isgeometry(NT) && return geometrical
+    ## Types that GeoInterface knows, such as the countries that GeoJSON reads, are geometries. Only its extension
+    ## can tell, and it is loaded with GeoInterface.
+    geo = Base.get_extension(@__MODULE__, :GraficoGeoInterfaceExt)
+    geo !== nothing && geo.isgeometry(NT) && return geometrical
     return categorical
 end
 
