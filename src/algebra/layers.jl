@@ -414,7 +414,7 @@ function compute_axes_grid(d::AbstractDrawable, scales::Scales = _internal_scale
         for (key, scale) in pairs(catscales)
             scale_id = get(processedlayer.scale_mapping, key, nothing)
             channel = hardcoded_or_mapped_channel(processedlayer, key, mapped_channels)
-            scaledict = get!(OrderedDict{Union{Nothing, Symbol}, CategoricalScale}, categoricalscales, channel)
+            scaledict = get!(OrderedDict{Union{Nothing, Symbol}, CategoricalScale}, categoricalscales, channel)::OrderedDict{Union{Nothing, Symbol}, CategoricalScale}
             scaledict[scale_id] = haskey(scaledict, scale_id) ? mergescales(scaledict[scale_id], scale::CategoricalScale) : scale
         end
     end
@@ -456,9 +456,8 @@ function compute_axes_grid(d::AbstractDrawable, scales::Scales = _internal_scale
         foreach(attributes -> _apply_facet_size!(attributes, facet_size, n_rows, n_cols), axes)
     end
 
-    indices = CartesianIndices(pls_grid)
-    axes_grid = map(indices) do c
-
+    axes_grid = AxisSpecEntries[]
+    for c in CartesianIndices(pls_grid)
         # for the subsequent logic, the x,y,z scales are kept per-facet, while
         # for all other scales the merged versions are picked (for example to keep
         # colorbars synchronized in pagination)
@@ -468,23 +467,17 @@ function compute_axes_grid(d::AbstractDrawable, scales::Scales = _internal_scale
                 mixed_continuousscales[channel] = continuousscales_grid[c][channel]
             end
         end
-
-        return AxisSpecEntries(
-            AxisSpec((c[1], c[2]), axes[get(Tuple(c), 3, 1)]),
-            entries_grid[c],
-            categoricalscales,
-            mixed_continuousscales,
-            pls_grid[c],
-        )
+        axis = AxisSpec((c[1], c[2]), axes[length(c) == 3 ? c[3] : 1])
+        push!(axes_grid, AxisSpecEntries(axis, entries_grid[c], categoricalscales, mixed_continuousscales, pls_grid[c]))
     end
 
     # Axis labels and ticks
-    for (c, ae) in pairs(axes_grid)
-        ndims = isaxis2d(ae) ? 2 : 3
+    for (i, c) in enumerate(CartesianIndices(pls_grid))
+        ae = axes_grid[i]
         names = runs === nothing ? (:x, :y, :z) : (runs[c[3]]..., :z)
-        for (channel, var, name) in zip((XChannel, YChannel, ZChannel)[1:ndims], (:x, :y, :z), names)
-            scale_id = axis_scale(name)
-            find(dict) = get(get(dict, channel, OrderedDict()), scale_id, nothing)
+        for dim in 1:(isaxis2d(ae) ? 2 : 3)
+            channel, var, scale_id = (XChannel, YChannel, ZChannel)[dim], (:x, :y, :z)[dim], axis_scale(names[dim])
+            find(dict) = haskey(dict, channel) ? get(dict[channel], scale_id, nothing) : nothing
             merged = find(merged_continuousscales)
             ## The scale of the panel, or of all panels in one without data, whose axis still shows it.
             scale = @something find(ae.categoricalscales) find(ae.continuousscales) merged Some(nothing)
@@ -499,9 +492,9 @@ function compute_axes_grid(d::AbstractDrawable, scales::Scales = _internal_scale
                 label = getlabel(scale)
                 # Use global scales for ticks for now
                 # TODO: requires a nicer mechanism that takes into account axis linking
-                scale = merged
+                scale = merged::ContinuousScale
                 # Only set attribute if it was not present beforehand
-                ndims == 2 && get!(ae.axis.attributes, Symbol(var, "scale"), scale.props.channelprops.scale) # TODO: remove ndims == 2 when Axis3 supports scales
+                isaxis2d(ae) && get!(ae.axis.attributes, Symbol(var, "scale"), scale.props.channelprops.scale) # TODO: remove ndims == 2 when Axis3 supports scales
                 if !(scale.extrema isa NTuple{2, TimeType})
                     get!(ae.axis.attributes, Symbol(var, "tickformat"), scale.props.channelprops.tickformat)
                 end
@@ -514,7 +507,7 @@ function compute_axes_grid(d::AbstractDrawable, scales::Scales = _internal_scale
     end
 
     foreach(ae -> axis_attributes!(ae.axis.type, ae.axis.attributes), axes_grid)
-    return axes_grid
+    return reshape(axes_grid, size(pls_grid))
 end
 
 # The axis settings above name the positions x, y and z. A polar axis calls x the angle, theta, and
