@@ -46,7 +46,7 @@ item indices for workspace computations.
 unnest_items(_; columns...) = unnest(; columns...)
 
 struct Scaled
-    channel::Any
+    channel::Symbol
 end
 
 """
