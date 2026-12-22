@@ -1,17 +1,34 @@
 using Dictionaries: Dictionary
 using Makie: Makie, BarPlot, BoxPlot, Plot, RainClouds, Violin, plot
-using PooledArrays: PooledArray
-using StructArrays: GroupPerm, StructArray
-
 ## Grouping machinery
 
-fast_hashed(v::AbstractVector) = isbitstype(eltype(v)) ? PooledArray(v) : v
+# The code of each value of `column`, where equal values have equal codes. Values of a bits type, such as
+# numbers, take codes in the order they first appear; other values, such as strings, in sorted order.
+function group_codes(column::AbstractVector)::Vector{Int}
+    found = isbitstype(eltype(column)) ? unique(column) : sort!(unique(column))
+    code = Dict(value => i for (i, value) in enumerate(found))
+    return [code[value] for value in column]
+end
 
-function permutation_ranges(cols)
-    isempty(cols) && return nothing, [:]
-    grouping_sa = StructArray(map(fast_hashed, cols))
-    gp = GroupPerm(grouping_sa)
-    return sortperm(gp), collect(gp)
+# The rows of the groups that `columns` make, in the order of their codes, and the range of each group
+# among those rows. The rows of a group keep their order.
+function permutation_ranges(columns::Vector{AbstractVector})
+    isempty(columns) && return nothing, [:]
+    ## One number for each combination of codes, as digits of a number whose base is the count of codes.
+    key = zeros(Int, length(first(columns)))
+    for codes in map(group_codes, columns)
+        key .= key .* maximum(codes; init = 0) .+ codes .- 1
+    end
+    perm = sortperm(key)
+    ranges = UnitRange{Int}[]
+    start = 1
+    for i in 2:(length(perm) + 1)
+        if i > length(perm) || key[perm[i]] != key[perm[start]]
+            push!(ranges, start:(i - 1))
+            start = i
+        end
+    end
+    return perm, ranges
 end
 
 # This file makes zero-dimensional arrays with `fill(x, ())`. CairoMakie loads a method `fill(::GraphicsContext)`,
@@ -58,7 +75,7 @@ function shiftdims(v)
 end
 
 function group(processedlayer::ProcessedLayer)
-    grouping = Tuple(only(v) for v in values(processedlayer.primary) if ndims(v) == 0)
+    grouping = AbstractVector[only(v) for v in values(processedlayer.primary) if ndims(v) == 0]
     perm, rgs = permutation_ranges(grouping)
     axs = shape(processedlayer)
 
