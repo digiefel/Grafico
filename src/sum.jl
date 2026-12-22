@@ -74,12 +74,12 @@ end
 
 # The settings that the `Axes` of `plot` and of the plots in its lines give the panel and each of its axes,
 # such as `(; title = "Oslo", y2 = (; label = "Rain"))`. All these plots have to agree.
-function panel_settings(plot::Graphic)::NamedArguments
+function panel_settings(plot::Graphic)::Dict{Symbol,Any}
     types = unique(step.axis for step in plot.axes if haskey(step, :axis))
     length(types) <= 1 || throw(ArgumentError(
         "Two Axes settings choose the axis types $(join(types, " and ")); a plot has one."))
     ## A later `Axes` replaces a setting, and merges the settings of an axis, such as `y = (; label = "Rain")`.
-    found = NamedArguments()
+    found = Dict{Symbol,Any}()
     for step in plot.axes, (key, value) in pairs(step)
         key === :points && continue
         old = get(found, key, nothing)
@@ -107,11 +107,11 @@ function axis_settings(given, theme::Union{Nothing,PlotTheme})
     given = Dict{Symbol,Any}(pairs(given))
     return AxisSettings(given, Dict{Symbol,Any}(pairs(_theme_block(theme, :Axis))), SamePlaces[get(given, :places, ())...])
 end
-function (settings::AxisSettings)(name::Symbol)::NamedArguments
+function (settings::AxisSettings)(name::Symbol)::Dict{Symbol,Any}
     (; given, defaults, places) = settings
     function own(name::Symbol)
         letter = axis_letter(name)
-        found = NamedArguments()
+        found = Dict{Symbol,Any}()
         for (key, part) in (:scale => :scale, :position => :axisposition)
             haskey(defaults, Symbol(letter, part)) && (found[key] = defaults[Symbol(letter, part)])
         end
@@ -133,10 +133,10 @@ struct RoleSettings <: Function
     axes::Function
 end
 role_settings(plot::Graphic, axes::Function) = RoleSettings(plot, axes)
-function (settings::RoleSettings)(role::Symbol)::NamedArguments
-    is_axis_name(role) && return settings.axes(role)::NamedArguments
+function (settings::RoleSettings)(role::Symbol)::Dict{Symbol,Any}
+    is_axis_name(role) && return settings.axes(role)::Dict{Symbol,Any}
     target(role) = get(_USER_SCALE_ROLES, role, role)
-    found = NamedArguments()
+    found = Dict{Symbol,Any}()
     for (name, value) in settings.plot.scales
         target(name) === target(role) || continue
         for (key, setting) in pairs(_normalize_scale_value(name, value))
@@ -225,7 +225,7 @@ of each axis, the Makie theme of the plot, and the attributes `axis` that overri
 - `texts`: the text of each legend entry, by role or name of scale.
 """
 function combined(plots::Vector{Graphic}, facet_scales, panel::AbstractDict, settings, theme::Makie.Attributes, axis)::@NamedTuple{
-        layers::Vector{Pair{ProcessedLayer,Any}}, runs::Vector{Tuple{Symbol,Symbol}}, axes::Vector{NamedArguments}, scales::Scales,
+        layers::Vector{Pair{ProcessedLayer,Any}}, runs::Vector{Tuple{Symbol,Symbol}}, axes::Vector{Dict{Symbol,Any}}, scales::Scales,
         texts::Vector{Pair{Symbol,Function}}}
     ## The lines of each plot, processed, and the settings of its scales. A line without a name is known by its
     ## place among the lines of all plots.
@@ -361,9 +361,9 @@ function combined(plots::Vector{Graphic}, facet_scales, panel::AbstractDict, set
         "Only an `Axis` draws several x or y axes; $(nameof(type)) has one of each."))
     link = linked_names(get(panel, :link, ()))
     allowed = _axis_attributes(type)
-    attributes = NamedArguments[]
+    attributes = Dict{Symbol,Any}[]
     for pair in runs
-        chosen = NamedArguments()
+        chosen = Dict{Symbol,Any}()
         for (key, value) in pairs(get(theme, nameof(type), Makie.Attributes()))
             chosen[key] = value
         end

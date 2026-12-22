@@ -376,7 +376,7 @@ Base.@kwdef struct ProcessedLayer <: AbstractDrawable
     positional::Arguments = Arguments()
     named::NamedArguments = NamedArguments()
     labels::MixedArguments = MixedArguments()
-    attributes::NamedArguments = NamedArguments()
+    attributes::Dict{Symbol,Any} = Dict{Symbol,Any}()
     scale_mapping::OrderedDict{KeyType, Symbol} = OrderedDict{KeyType, Symbol}() # the name of the scale of each value that does not take the first one of its channel, in a sum of plots
     label::Union{Nothing, Symbol} = nothing # for selective styling via `visual(target(label))`
     axis_names::Tuple{Symbol, Symbol} = (:x, :y) # the x and y axis of its panel that show its positions, such as `(:x, :y2)`

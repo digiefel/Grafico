@@ -363,7 +363,7 @@ function _apply_facet_size!(axis_dict, facet_size::FacetSize, n_rows::Int, n_col
 end
 
 function compute_axes_grid(d::AbstractDrawable, scales::Scales = _internal_scales(); axis = NamedTuple(), facet = NamedTuple(), header_labels = Dict{Symbol, Any}(),
-        runs::Union{Nothing, Vector{Tuple{Symbol, Symbol}}} = nothing, axes::Vector{NamedArguments} = [axis isa NamedArguments ? copy(axis) : NamedArguments(pairs(axis))])
+        runs::Union{Nothing, Vector{Tuple{Symbol, Symbol}}} = nothing, axes::Vector{Dict{Symbol,Any}} = [Dict{Symbol,Any}(pairs(axis))])
 
     ## The attributes of each Makie axis of a panel. All of them have the same size.
     axis_dict = first(axes)
@@ -514,7 +514,7 @@ function categorical_limits_pseudo_entry!(ae::AxisSpecEntries, channel, scale::C
     # was my first implementation attempt
     channel === :z && return
     positional = Any[collect(lims)]
-    named = NamedArguments(:color => :transparent)
+    named = Dict{Symbol,Any}(:color => :transparent)
     return push!(ae.entries, Entry(channel === :x ? VLines : HLines, positional, named))
 end
 
@@ -550,8 +550,8 @@ function to_entry(P, p::ProcessedLayer, categoricalscales::AbstractDict, continu
 
     positional = Any[full_rescale(p.positional[i], i, mapped_channels, scale_mapping, categoricalscales, continuousscales)
         for i in eachindex(p.positional)]
-    named = NamedArguments(key => full_rescale(value, key, mapped_channels, scale_mapping, categoricalscales, continuousscales) for (key, value) in pairs(p.named))
-    primary = NamedArguments()
+    named = Dict{Symbol,Any}(key => full_rescale(value, key, mapped_channels, scale_mapping, categoricalscales, continuousscales) for (key, value) in pairs(p.named))
+    primary = Dict{Symbol,Any}()
     for (key, values) in pairs(p.primary)
         primary[key] = if key in (:group, :wrap, :col, :row, :dodge_x, :dodge_y)
             values
@@ -573,7 +573,7 @@ function to_entry(P, p::ProcessedLayer, categoricalscales::AbstractDict, continu
                 mapped_channels[i] == axis_channel || continue
                 positional[i] = compute_dodge(positional[i], dodge, primary[dodge], scale_mapping, categoricalscales, dodge_channel)
             end
-            named = NamedArguments(key => mapped_channels[key] == axis_channel ? compute_dodge(values, dodge, primary[dodge], scale_mapping, categoricalscales, dodge_channel) : values
+            named = Dict{Symbol,Any}(key => mapped_channels[key] == axis_channel ? compute_dodge(values, dodge, primary[dodge], scale_mapping, categoricalscales, dodge_channel) : values
                 for (key, values) in pairs(named))
         end
     end
@@ -700,7 +700,7 @@ function to_entry(P::Type{Heatmap}, p::ProcessedLayer, categoricalscales::Abstra
 
     if scale isa CategoricalScale
         colormap = map(identity, plotvalues(scale))
-        color_attributes = NamedArguments(
+        color_attributes = Dict{Symbol,Any}(
             [
                 :colormap => colormap,
                 :colorrange => (1, length(colormap)),
@@ -708,7 +708,7 @@ function to_entry(P::Type{Heatmap}, p::ProcessedLayer, categoricalscales::Abstra
             ]
         )
     else
-        color_attributes = NamedArguments(
+        color_attributes = Dict{Symbol,Any}(
             [
                 :colormap => @something(scale.settings[:colormap], default_colormap()),
                 :colorrange => nonsingular_colorrange(scale),

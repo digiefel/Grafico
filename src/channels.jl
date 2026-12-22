@@ -64,7 +64,7 @@ function mandatory_attributes(T::Type{<:Plot})
     elseif T === Annotation
         push!(pairs, :labelspace => :relative_pixel)
     end
-    return OrderedDict{Symbol, Any}(pairs)
+    return Dict{Symbol,Any}(pairs)
 end
 
 function channel_mapping end
