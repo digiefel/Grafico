@@ -16,6 +16,14 @@ entry_points = map((Grafico._compile_plain_plot, Grafico.panels_spec, Grafico.ge
     found = [mi for m in methods(f) for mi in Base.specializations(m) if isdefined(mi, :cache)]
     (nameof(f), count(valid, found), length(found))
 end
+# All the method instances of Grafico and its extension that have compiled code, most of which the
+# workload compiled, and how many of them are still valid.
+own = Core.MethodInstance[]
+Base.visit(Core.methodtable) do m
+    parentmodule(m.module) === Grafico || m.module === Grafico || return
+    append!(own, mi for mi in Base.specializations(m) if isdefined(mi, :cache))
+end
+own_valid = count(valid, own)
 
 using SnoopCompile
 
@@ -39,3 +47,4 @@ println("\nentry points with valid compiled code:")
 for (name, n_valid, n) in entry_points
     println("  ", rpad(name, 22), n_valid, " of ", n, " compiled instances")
 end
+println("\nmethod instances of Grafico with valid compiled code: ", own_valid, " of ", length(own))
