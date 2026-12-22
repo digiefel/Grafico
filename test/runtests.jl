@@ -235,11 +235,55 @@ end
         visual(Lines)
     end
     @test sort([maximum(last.(line[1][])) for line in plots_of(figure(two), Lines)]) ≈ [2.0, 20.0]
-    scaled = @plot data(rows) * mapping(; x = :x, y = :I, y2 = :I => v -> 10v) begin
+    scaled = @plot data(rows) * mapping(:x, :I) begin
         visual(Lines)
-        Axes(y2 = (; scale = log10))
+        mapping(:x; y2 = :I => v -> 10v) * visual(Lines) * Axes(y2 = (; scale = log10, position = :right))
     end
     @test sort([axis.yaxisposition[] for axis in axes_of(figure(scaled))]) == [:left, :right]
+end
+
+@testset "Two axes linked by their places show one curve in two units" begin
+    spectrum = (; nm = 400.0:50:700, intensity = [1, 3, 6, 7, 5, 2, 1])
+    curve(x2; table = spectrum, settings...) = figure(data(table) * mapping(:nm => "nm", :intensity; x2) * visual(Lines) *
+        Axes(link = (scaled(:x), scaled(:x2)), x2 = (; label = "eV", position = :top)) * Axes(; settings...))
+    eV = :nm => (λ -> 1240 / λ)
+    axis_with(fig, label) = only(axis for axis in axes_of(fig) if axis.xlabel[] == label)
+    x_limits(axis) = extrema(axis.finallimits[])[1][1], extrema(axis.finallimits[])[2][1]
+    ## Each number on x2 stands where x shows the wavelength of that energy.
+    in_place(axis) = !isempty(axis.xaxis.tickvalues[]) &&
+        all(((place, number),) -> isapprox(place, 1240 / parse(Float64, number); rtol = 1e-6), zip(axis.xaxis.tickvalues[], axis.xaxis.ticklabels[]))
+
+    fig = curve(eV)
+    @test length(plots_of(fig, Lines)) == 1
+    @test in_place(axis_with(fig, "eV"))
+
+    ## Limits on either axis hold for both.
+    for settings in ((; x = (; limits = (496, 620))), (; x2 = (; limits = (2, 2.5))))
+        fig = curve(eV; settings...)
+        @test all(axis -> all(isapprox.(x_limits(axis), (496, 620))), axes_of(fig))
+        @test in_place(axis_with(fig, "eV"))
+    end
+
+    ## A scale places a column of its own, with or without its inverse.
+    columns = merge(spectrum, (; eV = 1240 ./ spectrum.nm))
+    for scale in (E -> 1240 / E, Makie.ReversibleScale(E -> 1240 / E, λ -> 1240 / λ))
+        @test in_place(axis_with(curve(:eV; table = columns, x2 = (; scale)), "eV"))
+    end
+
+    ## Values on x2 alone are at the places of their energies, and a computation on them is in eV.
+    lamps(eV) = data((; eV, height = fill(1.0, length(eV)))) * mapping(; x2 = :eV, y = :height)
+    linked = data(spectrum) * mapping(:nm, :intensity; x2 = eV) * visual(Lines) * Axes(link = (scaled(:x), scaled(:x2)))
+    drawn(added) = first.(only(plots_of(figure(added + linked), Scatter))[1][])
+    average(v) = sum(v) / length(v)
+    @test drawn(lamps([2.0, 2.5]) * visual(Scatter)) ≈ [620, 496]
+    @test drawn(lamps([2.0, 3.0]) * apply([:eV, :height] => ((e, h) -> (; eV = average(e), height = average(h)))) * visual(Scatter)) ≈ [496]
+    @test_throws ArgumentError figure(linked + lamps([0.0, 2.0]) * visual(Scatter))
+    @test_throws ArgumentError figure(linked + lamps([2.0, 2.5]) * visual(Hist))
+
+    ## Values that cannot be lined up are an error, instead of an axis with wrong numbers.
+    @test_throws ArgumentError curve(:nm => (λ -> abs(λ - 550)))
+    @test_throws ArgumentError curve(:intensity)
+    @test_throws ArgumentError curve(eV; x2 = (; scale = E -> 1000 / E))
 end
 
 @testset "Marks with units drawn per row have a legend" begin
@@ -345,13 +389,13 @@ end
     faceted = data(rows) * mapping(:month, :temp; wrap = :city) * visual(Lines) * Layout(cols = 3)
     @test length(axes_of(figure(faceted))) == 3
 
-    ## ComposedFigure merges repeated legends when opted in via Theme(Legend = (; merge = true)).
+    ## Several plots draw one legend with Layout(sharelegend = true).
     p1 = data(rows) * mapping(:month, :temp; color = binned(:city)) * visual(Lines)
     p2 = data(rows) * mapping(:month, :rain; color = binned(:city)) * visual(Lines)
     p3 = data(rows) * mapping(binned(:city), :rain; color = binned(:city)) * apply(:rain => sum) * visual(BarPlot)
     unmerged = figure((p1 | p2) / p3)
     @test count(b -> b isa Legend, unmerged.content) == 3
-    merged = figure(((p1 | p2) / p3) * Theme(Legend = (; merge = true, position = :bottom)))
+    merged = figure(((p1 | p2) / p3) * Layout(sharelegend = true) * Theme(Legend = (; position = :bottom)))
     @test count(b -> b isa Legend, merged.content) == 1
     leg_m = only(filter(b -> b isa Legend, merged.content))
     @test length(only(leg_m.entrygroups[])[2]) == 3
@@ -359,6 +403,33 @@ end
     ## Multiple Themes deep-merge rather than overwriting each other.
     th_merged = figure(p1 * Theme(Legend = (; position = :bottom)) * Theme(Legend = (; framevisible = false)))
     @test only(filter(b -> b isa Legend, th_merged.content)).framevisible[] == false
+end
+
+@testset "Panels share the label and the ticks of an axis" begin
+    rows = [(; x, y = x * k, col, row) for x in 1:3 for (k, col) in ((1, "a"), (2, "b")) for row in ("c", "d")]
+    panel = data(rows) * mapping(:x => "X", :y => "Y") * visual(Scatter)
+    facets = data(rows) * mapping(:x => "X", :y => "Y"; col = :col, row = :row) * visual(Scatter)
+    grid = [panel panel; panel panel] * Layout(linkyaxes = :all)
+    ## The number of panels with a y label and with numbers on y, and of labels that several panels share.
+    function drawn(plot; settings...)
+        fig = figure(plot * Layout(; settings...))
+        axes = axes_of(fig)
+        return count(a -> a.ylabelvisible[], axes), count(a -> a.yticklabelsvisible[], axes), count(b -> b isa Label && b.text[] == "Y", fig.content)
+    end
+    @test drawn(facets) == (0, 2, 1)
+    @test drawn(grid) == (2, 2, 0)
+    for plot in (facets, grid)
+        @test drawn(plot; shareylabel = true) == (0, 2, 1)
+        @test drawn(plot; shareylabel = :rowwise) == (2, 2, 0)
+        @test drawn(plot; shareylabel = false) == (4, 2, 0)
+        @test drawn(plot; shareylabel = false, shareyticks = false) == (4, 4, 0)
+    end
+    ## Combined plots with facets have one label too, and different labels cannot be shared.
+    @test drawn([facets; facets]; shareylabel = true)[[1, 3]] == (0, 1)
+    other = data(rows) * mapping(:x => "X", :y => "Z") * visual(Scatter)
+    @test drawn([panel other]; linkyaxes = :all) == (2, 1, 0)
+    @test_throws ArgumentError figure([panel; other] * Layout(shareylabel = true))
+    @test_throws ArgumentError Layout(shareylabels = true)
 end
 
 @testset "Native Date ticks, tickformat, and colliding axis labels" begin
@@ -507,14 +578,14 @@ end
         for site in ("north", "south") for s in ("birch", "oak", "pine") for i in 1:4
     ]
 
-    ## Column facets with bottom legend and singlexlabel:
+    ## Column facets with bottom legend and sharexlabel:
     ## - Legend spans both columns (1:2) in row 2
     ## - Spanning xlabel Label is added and per-axis xlabels are hidden
     ## - Axes above the bottom legend do NOT get Protrusion(0) (which would collide with the legend)
     p_col = data(rows) *
         mapping(:x => "Diameter (cm)", :y => "Height (m)"; color = binned(:species) => "Species", col = :site) *
         visual(Scatter) *
-        Layout(linkxaxes = :all, linkyaxes = :all, singlexlabel = true) *
+        Layout(linkxaxes = :all, linkyaxes = :all, sharexlabel = true) *
         Theme(Legend = (; position = :bottom))
     sp_col = spec(p_col)
     leg_pos = only([pos for (pos, child) in sp_col.content if child isa Makie.BlockSpec && child.type === :Legend])
@@ -534,11 +605,11 @@ end
     @test length(axes_of(figure(p_col * Theme(Legend = (; position = :top))))) == 2
     @test length(axes_of(figure(p_col * Theme(Legend = (; position = :left))))) == 2
 
-    ## Row facets with singleylabel and left legend:
+    ## Row facets with shareylabel and left legend:
     p_row = data(rows) *
         mapping(:x => "Diameter (cm)", :y => "Height (m)"; color = binned(:species) => "Species", row = :site) *
         visual(Scatter) *
-        Layout(linkxaxes = :all, linkyaxes = :all, singleylabel = true) *
+        Layout(linkxaxes = :all, linkyaxes = :all, shareylabel = true) *
         Theme(Legend = (; position = :left))
     sp_row = spec(p_row)
     @test only([pos for (pos, c) in sp_row.content if c isa Makie.BlockSpec && c.type === :Legend])[1:2] == (1:2, 1:1)
@@ -551,7 +622,7 @@ end
     p_wrap = data(rows) *
         mapping(:x => "Diameter (cm)", :y => "Height (m)"; color = binned(:site) => "Site", wrap = :species) *
         visual(Scatter) *
-        Layout(cols = 2, singlexlabel = true, singleylabel = true) *
+        Layout(cols = 2, sharexlabel = true, shareylabel = true) *
         Theme(Legend = (; position = :bottom))
     fig_wrap = figure(p_wrap)
     @test length(axes_of(fig_wrap)) == 3
@@ -562,7 +633,7 @@ end
     p_hole = data(rows) *
         mapping(:x => "Diameter (cm)", :y => "Height (m)"; color = binned(:site) => "Site", wrap = :species) *
         visual(Scatter) *
-        Layout(cols = 2, singlexlabel = true, singleylabel = true) *
+        Layout(cols = 2, sharexlabel = true, shareylabel = true) *
         Theme(Legend = (; position = (2, 2)))
     sp_hole = spec(p_hole)
     leg_hole_pos, leg_hole = only([(pos, c) for (pos, c) in sp_hole.content if c isa Makie.BlockSpec && c.type === :Legend])

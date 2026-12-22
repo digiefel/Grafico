@@ -6,7 +6,6 @@ _hasobs(::Makie.Observable) = true
 _hasobs(x::Tuple) = any(_hasobs, x)
 _hasobs(x::NamedTuple) = any(_hasobs, values(x))
 _hasobs(x::Pair) = _hasobs(first(x)) || _hasobs(last(x))
-_hasobs(x::YScaleLayers) = any(p -> _hasobs(last(p)), x.layers)
 _hasobs(x::InputLine) = _hasobs(x.layer)
 _hasobs(x::Graphic) = any(line -> _hasobs(line.layers), x.lines) || any(step -> haskey(step,:points) && _hasobs(step.points),x.axes)
 
@@ -26,7 +25,6 @@ function _sources!(out, x::Union{Tuple,NamedTuple})
     out
 end
 _sources!(out, x::Pair) = (_sources!(out, first(x)); _sources!(out, last(x)); out)
-_sources!(out, x::YScaleLayers) = (foreach(p -> _sources!(out,last(p)),x.layers); out)
 _sources!(out, x::InputLine) = _sources!(out, x.layer)
 function _sources!(out,x::Graphic)
     foreach(line -> _sources!(out, line.layers), x.lines)
@@ -99,8 +97,7 @@ inherit(a::Layer,b::ObservablePlot) = _lift_call(inherit,a,b)
 
 _snapshot(x) = x
 _snapshot(x::Makie.Observable) = _snapshot(x[])
-_snapshot(x::YScaleLayers) = YScaleLayers([role => _snapshot(layer) for (role,layer) in x.layers])
-_snapshot(x::InputLine) = InputLine(_snapshot(x.layer), x.result, x.yroles)
+_snapshot(x::InputLine) = InputLine(_snapshot(x.layer), x.result)
 _snapshot(x::Graphic) = Accessors.setproperties(map_layers(_snapshot, x), axes =
     NamedTuple[(; (key => (key === :points ? _unobserve(value) : value) for (key,value) in pairs(step))...) for step in x.axes])
 
@@ -216,6 +213,21 @@ function _axis_obs(value)
 end
 
 # Coordinate display settings may contain Observables inside a tuple of limits.
+# The attributes that the settings of a plot give each drawn axis, which a theme leaves as they are.
+const AXIS_ATTRIBUTES = WeakKeyDict{Any,Set{Symbol}}()
+
+# The hook that keeps them when the axis is drawn.
+struct GivenAttributes <: Function
+    names::Set{Symbol}
+end
+(given::GivenAttributes)(axis) = (AXIS_ATTRIBUTES[axis] = given.names; nothing)
+
+function keep_attributes!(block::Makie.BlockSpec)
+    filter!(hook -> !(hook isa GivenAttributes), block.then_funcs)
+    block.then(GivenAttributes(Set(keys(block.kwargs))))
+    return block
+end
+
 function _axis_spec(axis,plots)
     kw = Dict{Symbol, Any}()
     for (key, value) in pairs(axis.attributes)
@@ -227,7 +239,7 @@ function _axis_spec(axis,plots)
         _hasobs(value) || continue
         block.then(_AxisBinding(key, _axis_obs(value)))
     end
-    block
+    return keep_attributes!(block)
 end
 
 # Makie keeps disconnected blocks for reuse, but removes them from Figure.content.
@@ -357,7 +369,7 @@ function _compile_plot(composed::ComposedFigure,args...;layout=(;),kwargs...)
             [filter(i -> i != changed,collect(eachindex(nodes))); changed]
         make_grid() = begin
             grid = S.GridLayout([first(composed.cells[i]) => nodes[i].specification[] for i in order])
-            grid = _apply_composed_guides(grid, composed.theme)
+            grid = _apply_composed_guides(grid, composed.theme, shares_legend(effective_layout))
             _layout_spec(grid, effective_layout)
         end
         composed.theme === nothing ? make_grid() : Makie.with_theme(make_grid, makie_theme(composed.theme))

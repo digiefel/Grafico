@@ -79,7 +79,7 @@ Base.:+(plot::Makie.Observable, m::AbstractMark) =
     _contains_plot(m) ? _PlotOverlay(plot, m) : _lift_call(+, plot, m)
 function Base.:+(m::AbstractMark, plot::Graphic)
     _contains_plot(m) && return m + MarkTransform() * plot
-    return Accessors.@set plot.lines = [PlotLine(InputLine(m, nothing, ()), Symbol[], true); plot.lines]
+    return Accessors.@set plot.lines = [PlotLine(InputLine(m, nothing), Symbol[], true); plot.lines]
 end
 Base.:+(m::AbstractMark, plot::Makie.Observable) =
     _contains_plot(m) ? m + MarkTransform() * plot : _lift_call((value, annotation) -> annotation + value, plot, m)
@@ -105,13 +105,7 @@ function _graphic_leaves!(leaves, m::PrimitiveMark, placement)
     # Its native axis is transparent and has no guides.
     layer = _lift_call(placement) do value
         S.GridLayout([(1, 1) => S.Axis(; plots = mark_plotspecs(value * m),
-            limits = (0, 1, 0, 1), backgroundcolor = :transparent,
-            xgridvisible = false, ygridvisible = false,
-            xticksvisible = false, yticksvisible = false,
-            xticklabelsvisible = false, yticklabelsvisible = false,
-            xlabelvisible = false, ylabelvisible = false,
-            leftspinevisible = false, rightspinevisible = false,
-            topspinevisible = false, bottomspinevisible = false)])
+            limits = (0, 1, 0, 1), backgroundcolor = :transparent, _BLANK_AXIS...)])
     end
     push!(leaves, (layer, MarkTransform(), false))
     leaves

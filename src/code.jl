@@ -160,6 +160,7 @@ Base.show(io::IO, u::_Unnamed) = _unnamed(io, u.what)
 Base.show(io::IO, text::LegendText) = _kept(io, text.code)
 Base.show(io::IO, formula::Formula) = _kept(io, formula.code)
 # A theme with a base, such as Makie's `theme_dark()`, prints as that base merged with its settings.
+# TODO: `theme_blank()` prints as the `Theme(...)` of all its settings; print it by name.
 function Base.show(io::IO, theme::PlotTheme)
     theme.base === nothing && return _call(io, "Theme", (), pairs(theme.settings))
     print(io, "merge("); _call(io, "Theme", (), pairs(theme.settings)); print(io, ", theme_", theme.base, "())")
@@ -204,9 +205,28 @@ code(io::IO, s::Symbol) = show(io, s)
 Base.show(io::IO, n::Named) = print(io, n.name)
 code(io::IO, q::QuoteNode) = show(io, q.value)
 
+# A plot inside other code, such as a term of a sum: a plot of one line prints as a product, such as
+# `data(df) * mapping(:x, :y) * Scales(color = :blues)`, and another as its `@plot` block.
+function code(io::IO, plot::Graphic)
+    is_sum(plot) && return (print(io, "("); show(io, plot); print(io, ")"))
+    plot.header === nothing && isempty(plot.steps) && length(plot.lines) == 1 && only(plot.lines).drawn ||
+        return (print(io, "("); show(io, plot); print(io, ")"))
+    line = sprint(_line_code, only(plot.lines); context=io)
+    several = only(plot.lines).layers.layer isa Layers && length(only(plot.lines).layers.layer.layers) > 1
+    join(io, [several ? "($line)" : line; _setting_lines(io, plot)], " * ")
+end
+
+# A sum prints as its terms and the settings of its panel, such as `(a + b * Axes(...)) * Theme(...)`.
+function _show_sum(io::IO, plot::Graphic)
+    settings = _setting_lines(io, plot)
+    added = join([sprint(_line_code, line; context=io) for line in plot.lines], " + ")
+    join(io, [isempty(settings) ? added : "($added)"; settings], " * ")
+end
+
 # A plot as a `@plot` block: its header, its named lines, its lines and its settings. A plot without
 # a header prints its only line as the header, or else `mapping()`, which adds nothing to the lines.
 function Base.show(io::IO, plot::Graphic)
+    is_sum(plot) && return _show_sum(io, plot)
     settings = _setting_lines(io, plot)
     steps = [string(name, " = ", sprint(show, line; context=io)) for (name, line) in plot.steps]
     lines = [sprint(_line_code, line; context=io) for line in plot.lines]
