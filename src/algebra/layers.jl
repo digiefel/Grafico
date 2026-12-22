@@ -324,21 +324,6 @@ function compute_scale_properties(processedlayers::Vector{ProcessedLayer}, scale
     return dict
 end
 
-function compute_axes_grid(
-        fig, d::AbstractDrawable, scales::Scales = _internal_scales();
-        axis = NamedTuple(), facet = NamedTuple()
-    )
-
-    axes_grid = compute_axes_grid(d, scales; axis, facet)
-    sz = size(axes_grid)
-    if sz != (1, 1) && fig isa Axis
-        msg = "You can only pass an `Axis` to `draw!` if the calculated layout only contains one element. Elements: $(sz)"
-        throw(ArgumentError(msg))
-    end
-
-    return map(ae -> AxisEntries(ae, fig), axes_grid)
-end
-
 hardcoded_mapping(_::Int) = nothing
 function hardcoded_mapping(key::Symbol)
     return key === :wrap ? WrapChannel :
@@ -845,7 +830,7 @@ function compute_dodge(data, key::Symbol, dodgevalues, scale_mapping, categorica
     width = if props.width !== nothing
         props.width
     else
-        error("Tried to compute dodging offsets but the `width` attribute of the dodging scale was `nothing`. This happens if only plots participate in the dodge that do not have an inherent width. For example, a scatter plot has no width but a barplot does. You can pass a width manually like `draw(..., scales($(scale_setting_name(scale_id, dodge_channel)) = (; width = 0.6))`.")
+        error("Tried to compute dodging offsets but the `width` attribute of the dodging scale was `nothing`. This happens if only plots participate in the dodge that do not have an inherent width. For example, a scatter plot has no width but a barplot does. You can pass a width manually like `Scales($(scale_setting_name(scale_id, dodge_channel)) = (; width = 0.6))`.")
     end
     # scale to 0-1, center around 0, shrink to width (like centers of bins that added together result in width)
     offsets = ((indices .- 1) ./ (n - 1) .- 0.5) .* width * (n - 1) / n
@@ -866,7 +851,7 @@ function set_dodge_width_default!(categoricalscales, processedlayers)
                 if width === nothing
                     width = _width
                 elseif _width !== nothing
-                    width == _width || error("Determined at least two different auto-widths for the `$(scale_setting_name(scale_id, dodgetype))` scale, $width and $_width. Grafico tried to determine dodge with because you specified that a width-less plot type such as Scatter or Errorbars should be dodged. Some plot types like Barplot may have an inherent width for dodging which can often be auto-determined, so Grafico looked for such widths in all other plot types in this plot. Because multiple such widths were detected, Grafico gives up and you have to specify the dodge width for your width-less plots manually, like `draw(..., scales($(scale_setting_name(scale_id, dodgetype)) = (; width = 0.5))`")
+                    width == _width || error("Determined at least two different auto-widths for the `$(scale_setting_name(scale_id, dodgetype))` scale, $width and $_width. Grafico tried to determine dodge with because you specified that a width-less plot type such as Scatter or Errorbars should be dodged. Some plot types like Barplot may have an inherent width for dodging which can often be auto-determined, so Grafico looked for such widths in all other plot types in this plot. Because multiple such widths were detected, Grafico gives up and you have to specify the dodge width for your width-less plots manually, like `Scales($(scale_setting_name(scale_id, dodgetype)) = (; width = 0.5))`")
                 end
             end
             if width !== nothing
