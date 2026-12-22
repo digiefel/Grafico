@@ -230,6 +230,16 @@ Refer to [`mapping`](@ref) for more information.
 """
 pregrouped(args...; kwargs...) = data(Pregrouped()) * mapping(args...; kwargs...)
 
+# A table that Grafico computes, such as the result of `apply`: its columns by name, in order. Its type is the
+# same for any columns, so the code that computes on tables compiles once. It is a Tables.jl table.
+const Table = OrderedDict{Symbol,AbstractVector}
+
+# The columns of `table`, any table that Tables.jl reads.
+function table_of(table)::Table
+    columns = Tables.columns(table)
+    return Table(name => Tables.getcolumn(columns, name) for name in Tables.columnnames(columns))
+end
+
 # A table of data as columns. `code` is the code that gave the table in a `@plot` block, such as
 # `rows` for `data(rows)`, or `nothing`. `form` turns a group of the columns back into the kind of
 # table that was given, which `apply(f)` passes to `f`.

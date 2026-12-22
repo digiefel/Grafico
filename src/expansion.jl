@@ -380,7 +380,7 @@ end
 
 function _slice_result(result::Result, indices::Vector{Int})::Result
     table = getfield(result, :table)
-    sub_table = (; (k => table[k][indices] for k in keys(table))...)
+    sub_table = Table(k => table[k][indices] for k in keys(table))
     return Result(sub_table, getfield(result, :positional), getfield(result, :named), getfield(result, :keys))
 end
 
