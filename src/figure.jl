@@ -253,51 +253,10 @@ function panels_spec(plot::Graphic; axis=(;), legend=(;), colorbar=(;), facet=(;
         _append_inset_axes!(cells, placed.cell(first(inset_axes)), inset_plots, insets)
     end
 
-    ## The place of the legend. Its row and column count panels, so they skip the rows and columns that
-    ## hold only an axis.
     shift = (0, 0)
     if get(legend, :show, true)
         sections = legend_sections(ae, texts, get(legend, :merge, nothing), drawn_groups(layers))
-        if !isempty(sections)
-            position = get(legend, :position, :right)
-            rows, cols = size(ae, 1), size(ae, 2)
-            if position isa Tuple{Any,Any}
-                rr, cc = _grid_range(position[1], rows)::UnitRange{Int}, _grid_range(position[2], cols)::UnitRange{Int}
-                in_grid = first(rr) >= 1 && last(rr) <= rows && first(cc) >= 1 && last(cc) <= cols
-                mode = any(panel -> panel[1] in rr && panel[2] in cc && placed.present[panel], CartesianIndices((rows, cols))) ? :inside :
-                    in_grid ? :empty_cell : :outside
-                default_orient = if mode === :inside
-                    :vertical
-                elseif mode === :empty_cell
-                    length(cc) > length(rr) ? :horizontal : :vertical
-                else
-                    (last(rr) > rows || first(rr) < 1) ? :horizontal : :vertical
-                end
-                span(range, at) = length(range) == 1 ? at(only(range)) : (at(first(range)):at(last(range)))
-                area = (span(rr, placed.row), span(cc, placed.col))
-                if mode === :empty_cell
-                    # Don't let an axis above the legend protrude into this now-occupied cell.
-                    for (p, s) in cells
-                        if s isa Makie.BlockSpec && s.type === :Axis && p isa Tuple{Int,Int} &&
-                                p[1] == placed.row(first(rr)) - 1 && p[2] in placed.col(first(cc)):placed.col(last(cc)) &&
-                                get(s.kwargs, :alignmode, nothing) == Makie.Mixed(bottom = Makie.GridLayoutBase.Protrusion(0))
-                            delete!(s.kwargs, :alignmode)
-                        end
-                    end
-                end
-            else
-                mode, default_orient = :none, :none
-                whole(at, count) = count == 1 ? at(1) : (at(1):at(count))
-                all_rows, all_cols = whole(placed.row, rows), whole(placed.col, cols)
-                position === :top && (shift = (1, 0))
-                position === :left && (shift = (0, 1))
-                area = position === :inside ? placed.cell(CartesianIndex(1, 1)) : position === :top ? (0, all_cols) : position === :left ? (all_rows, 0) :
-                    position === :bottom ? (placed.size[1] + 1, all_cols) : (all_rows, placed.size[2] + 1)
-            end
-            leg_spec = _legend_block_spec(sections, legend; mode, default_orient)
-            leg_spec.then(_LegendBindHook(leg_spec, sections, plot_slots))
-            push!(cells, Pair{Any,Any}(area, leg_spec))
-        end
+        isempty(sections) || (shift = place_legend!(cells, sections, legend, placed, size(ae, 1), size(ae, 2), plot_slots))
     end
     rows_down, cols_right = shift
     ## A row or column, or a range of them, moved by `by`.
@@ -306,24 +265,74 @@ function panels_spec(plot::Graphic; axis=(;), legend=(;), colorbar=(;), facet=(;
     any(!=(0), shift) && (cells = [(moved(p[1], rows_down), moved(p[2], cols_right), p[3:end]...) => s for (p, s) in cells])
     grid = S.GridLayout(cells; placed.xaxislinks, placed.yaxislinks)::Makie.GridLayoutSpec
     grid = sized_layout(grid, placed, shift, plot.layout === nothing ? Dict{Symbol,Any}() : Dict{Symbol,Any}(pairs(plot.layout.settings)))
-    if get(colorbar,:show,true)
-        guides = compute_colorbars(ae[:, :, 1])
-        if !isempty(guides)
-            position = get(colorbar,:position,:right)
-            vertical = get(colorbar,:vertical,default_isvertical(position))
-            options = (;(key=>value for (key,value) in pairs(colorbar)
-                          if key ∉ (:show,:position,:vertical))...)
-            bars = S.GridLayout([(vertical ? (1,i) : (i,1)) =>
-                S.Colorbar(;guide...,vertical,options...) for (i,guide) in enumerate(guides)])::Makie.GridLayoutSpec
-            both = position === :left ? [(1,1)=>bars,(1,2)=>grid] :
-                   position === :top ? [(1,1)=>bars,(2,1)=>grid] :
-                   position === :bottom ? [(1,1)=>grid,(2,1)=>bars] :
-                   [(1,1)=>grid,(1,2)=>bars]
-            ## Makie links axes only as the outermost grid says.
-            grid = S.GridLayout(both; grid.xaxislinks, grid.yaxislinks)::Makie.GridLayoutSpec
+    return with_colorbars(grid, ae, colorbar)
+end
+
+# Add the legend of `sections` to `cells`, where the setting `position` of `legend` says: a tuple of the rows and
+# columns of panels that it takes, `:inside` the first panel, or `:top`, `:bottom`, `:left` or `:right` of the
+# panels. Its rows and columns count panels, so they skip the rows and columns that hold only an axis. Returns
+# how many rows and columns the cells move down and right to make room for the legend.
+function place_legend!(cells::Vector{Pair{Any,Any}}, sections, legend::AbstractDict, placed, rows::Int, cols::Int, plot_slots)::Tuple{Int,Int}
+    shift = (0, 0)
+    position = get(legend, :position, :right)
+    if position isa Tuple{Any,Any}
+        rr, cc = _grid_range(position[1], rows)::UnitRange{Int}, _grid_range(position[2], cols)::UnitRange{Int}
+        in_grid = first(rr) >= 1 && last(rr) <= rows && first(cc) >= 1 && last(cc) <= cols
+        mode = any(panel -> panel[1] in rr && panel[2] in cc && placed.present[panel], CartesianIndices((rows, cols))) ? :inside :
+            in_grid ? :empty_cell : :outside
+        default_orient = if mode === :inside
+            :vertical
+        elseif mode === :empty_cell
+            length(cc) > length(rr) ? :horizontal : :vertical
+        else
+            (last(rr) > rows || first(rr) < 1) ? :horizontal : :vertical
         end
+        span(range, at) = length(range) == 1 ? at(only(range)) : (at(first(range)):at(last(range)))
+        area = (span(rr, placed.row), span(cc, placed.col))
+        if mode === :empty_cell
+            ## An axis above the legend stops reaching into the cell that the legend takes.
+            for (p, s) in cells
+                if s isa Makie.BlockSpec && s.type === :Axis && p isa Tuple{Int,Int} &&
+                        p[1] == placed.row(first(rr)) - 1 && p[2] in placed.col(first(cc)):placed.col(last(cc)) &&
+                        get(s.kwargs, :alignmode, nothing) == Makie.Mixed(bottom = Makie.GridLayoutBase.Protrusion(0))
+                    delete!(s.kwargs, :alignmode)
+                end
+            end
+        end
+    else
+        mode, default_orient = :none, :none
+        whole(at, count) = count == 1 ? at(1) : (at(1):at(count))
+        all_rows, all_cols = whole(placed.row, rows), whole(placed.col, cols)
+        position === :top && (shift = (1, 0))
+        position === :left && (shift = (0, 1))
+        area = position === :inside ? placed.cell(CartesianIndex(1, 1)) : position === :top ? (0, all_cols) : position === :left ? (all_rows, 0) :
+            position === :bottom ? (placed.size[1] + 1, all_cols) : (all_rows, placed.size[2] + 1)
     end
-    return grid
+    leg_spec = _legend_block_spec(sections, legend; mode, default_orient)
+    leg_spec.then(_LegendBindHook(leg_spec, sections, plot_slots))
+    push!(cells, Pair{Any,Any}(area, leg_spec))
+    return shift
+end
+
+# `grid` with the colorbars of the panels `ae` beside it, where the setting `position` of `colorbar` says.
+function with_colorbars(grid::Makie.GridLayoutSpec, ae::Array{AxisSpecEntries,3}, colorbar::AbstractDict)::Makie.GridLayoutSpec
+    get(colorbar, :show, true) || return grid
+    guides = compute_colorbars(ae[:, :, 1])
+    isempty(guides) && return grid
+    position = get(colorbar, :position, :right)
+    vertical = get(colorbar, :vertical, default_isvertical(position))::Bool
+    options = (; (key => value for (key, value) in pairs(colorbar) if key ∉ (:show, :position, :vertical))...)
+    cells = Pair{Any,Any}[]
+    for (i, guide) in enumerate(guides)
+        push!(cells, Pair{Any,Any}(vertical ? (1, i) : (i, 1), S.Colorbar(; guide..., vertical, options...)))
+    end
+    bars = S.GridLayout(cells)::Makie.GridLayoutSpec
+    both = position === :left ? [(1, 1) => bars, (1, 2) => grid] :
+           position === :top ? [(1, 1) => bars, (2, 1) => grid] :
+           position === :bottom ? [(1, 1) => grid, (2, 1) => bars] :
+           [(1, 1) => grid, (1, 2) => bars]
+    ## Makie links axes only as the outermost grid says.
+    return S.GridLayout(both; grid.xaxislinks, grid.yaxislinks)::Makie.GridLayoutSpec
 end
 
 function _format_inspector_values(value, names::Union{Nothing,Dict}, digits::Int)::Vector{String}
@@ -621,25 +630,11 @@ end
 # shows, by the scale.
 const DrawnGroups = Vector{Pair{Tuple{Type,Dict{Symbol,Any}},Dict{ScaleKey,Any}}}
 
-# The legend's sections: the categorical scales' sections, then one for each continuous scale, then one
-# for the pieces with their own label. A section without entries is left out. `all_groups` are the
-# values of every group's roles, as `figure` takes them.
-function legend_sections(grid::Array{AxisSpecEntries,3}, texts::Vector{Pair{Symbol,Function}}, merge, all_groups::Vector{Dict{Symbol,Any}})
-    ## The scales that the legend shows, each once, in the order of the panels.
-    categorical, continuous = OrderedDict{ScaleKey,Any}(), OrderedDict{ScaleKey,Any}()
-    for entry in grid
-        for (key, scale) in legendable_scales(Val(:categorical), entry.categoricalscales)
-            get!(categorical, key, scale)
-        end
-        for (key, scale) in legendable_scales(Val(:continuous), entry.continuousscales)
-            get!(continuous, key, scale)
-        end
-    end
-    order = collect(keys(categorical))
-    processed = ProcessedLayer[]
-    for entry in grid
-        append!(processed, entry.processedlayers)
-    end
+# The groups that the processed layers drew, each with the value of each categorical scale in `order` that it
+# shows. A layer that does not map a scale still shows its value if all groups of `all_groups` with the values of
+# its group agree on one.
+function legend_groups(processed::Vector{ProcessedLayer}, categorical::OrderedDict{ScaleKey,Any}, order::Vector{ScaleKey},
+        all_groups::Vector{Dict{Symbol,Any}})::DrawnGroups
     groups = DrawnGroups()
     for p in processed
         mapping = channel_mapping(p)
@@ -665,8 +660,31 @@ function legend_sections(grid::Array{AxisSpecEntries,3}, texts::Vector{Pair{Symb
             end
             length(found) == 1 && (values[channel] = only(found))
         end
-        push!(groups, piece(p) => values)
+        push!(groups, eltype(DrawnGroups)(piece(p), values))
     end
+    return groups
+end
+
+# The legend's sections: the categorical scales' sections, then one for each continuous scale, then one
+# for the pieces with their own label. A section without entries is left out. `all_groups` are the
+# values of every group's roles, as `figure` takes them.
+function legend_sections(grid::Array{AxisSpecEntries,3}, texts::Vector{Pair{Symbol,Function}}, merge, all_groups::Vector{Dict{Symbol,Any}})
+    ## The scales that the legend shows, each once, in the order of the panels.
+    categorical, continuous = OrderedDict{ScaleKey,Any}(), OrderedDict{ScaleKey,Any}()
+    for entry in grid
+        for (key, scale) in legendable_scales(Val(:categorical), entry.categoricalscales)
+            get!(categorical, key, scale)
+        end
+        for (key, scale) in legendable_scales(Val(:continuous), entry.continuousscales)
+            get!(continuous, key, scale)
+        end
+    end
+    order = collect(keys(categorical))
+    processed = ProcessedLayer[]
+    for entry in grid
+        append!(processed, entry.processedlayers)
+    end
+    groups = legend_groups(processed, categorical, order, all_groups)
     keys_of_order = Symbol[label_key(channel) for channel in order]
     for (r, _) in texts
         r in keys_of_order || error("The legend text is given for $r, which no categorical role of the plot maps")
@@ -692,31 +710,29 @@ function legend_sections(grid::Array{AxisSpecEntries,3}, texts::Vector{Pair{Symb
     for (channel, scale) in continuous
         push!(sections, continuous_section(channel, scale, processed))
     end
-    ## A section for the pieces with their own label: one entry for each label, with the samples of
-    ## the pieces that have it.
+    push!(sections, labeled_section(processed))
+    return filter(section -> !isempty(section.texts), sections)
+end
+
+# The section of the legend for the processed layers with their own label: one entry for each label, with the
+# samples of the layers that have it.
+function labeled_section(processed::Vector{ProcessedLayer})::LegendSection{Int}
     labels = Any[]
     for p in processed
         haskey(p.attributes, :label) && !(p.attributes[:label] in labels) && push!(labels, p.attributes[:label])
     end
-    if !isempty(labels)
-        samples, indices = Vector{LegendElement}[], Vector{Int}[]
-        for label in labels
-            found, drawn = LegendElement[], Int[]
-            for (i, p) in enumerate(processed)
-                get(p.attributes, :label, nothing) == label || continue
-                push!(drawn, i)
-                any(other -> piece(other) == piece(p), view(processed, 1:i-1)) || append!(found, _legend_elements(p, MixedArguments()))
-            end
-            push!(samples, found)
-            push!(indices, drawn)
+    samples, indices = Vector{LegendElement}[], Vector{Int}[]
+    for label in labels
+        found, drawn = LegendElement[], Int[]
+        for (i, p) in enumerate(processed)
+            get(p.attributes, :label, nothing) == label || continue
+            push!(drawn, i)
+            any(other -> piece(other) == piece(p), view(processed, 1:i-1)) || append!(found, _legend_elements(p, MixedArguments()))
         end
-        push!(sections, LegendSection(samples, labels, nothing, indices))
+        push!(samples, found)
+        push!(indices, drawn)
     end
-    kept = LegendSection{Int}[]
-    for section in sections
-        isempty(section.texts) || push!(kept, section)
-    end
-    return kept
+    return LegendSection(samples, labels, nothing, indices)
 end
 
 # The values of each drawn group in `section`, a vector of channels: one tuple for each distinct
