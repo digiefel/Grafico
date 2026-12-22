@@ -401,7 +401,7 @@ function Result(step::Apply, columns::Table, positional::Vector, named::Vector; 
 end
 
 # A result draws as a layer: its table, with the mapping of its columns' roles.
-layer_of(result::Result) = data(getfield(result, :table)) *
+layer_of(result::Result)::Layer = data(getfield(result, :table)) *
     mapping(getfield(result, :positional)...; getfield(result, :named)...)
 
 Base.:*(result::Result, layer::AbstractAlgebraic) = layer_of(result) * layer

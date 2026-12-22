@@ -1381,7 +1381,7 @@ end
 
 # Whether the visuals of `layer` fix all the arguments of a form of its plot type, so that it draws a
 # shape of its own.
-function fixes_all(layer::Layer)
+function fixes_all(layer::Layer)::Bool
     isempty(layer.positional) && isempty(layer.named) || return false
     return _fixes_all(layer.transformation, layer)
 end
@@ -1612,7 +1612,7 @@ end
 
 # A result without a visual draws its rows as points.
 drawable(result::Result) = result * visual(Scatter)
-function drawable(layer::Layer)
+function drawable(layer::Layer)::Union{Layer,Layers}
     drawn = [on_axes(names, _drawable(part, fixed_shape(part))) for (names, part) in per_axis(layer)]
     return length(drawn) == 1 ? only(drawn) : Layers(reduce(vcat, map(_layers, drawn)))
 end

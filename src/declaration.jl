@@ -94,7 +94,7 @@ struct PlotLine
 end
 
 # A line that gives a Makie theme, such as `Theme(fontsize = 18)` or `theme_blank()`.
-is_theme_call(line) = Meta.isexpr(line, :call) && (line.args[1] === :Theme || startswith(string(line.args[1]), "theme_"))
+is_theme_call(line)::Bool = Meta.isexpr(line, :call) && (line.args[1] === :Theme || startswith(string(line.args[1]), "theme_"))
 
 # The `theme(...)` line of a plot: one of Makie's themes by name, such as `:dark` for `theme_dark` or
 # `:default`, or `nothing` for the theme in use, and the settings that change it.

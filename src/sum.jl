@@ -14,8 +14,8 @@
 
 # The plot that a line draws with settings of its own, or `nothing`. Until the plot is drawn over its
 # input, an `InputLine` holds it.
-term(line::PlotLine) = term(line.layers)
-term(line::InputLine) = term(line.layer)
+term(line::PlotLine)::Union{Nothing,Graphic} = term(line.layers)
+term(line::InputLine)::Union{Nothing,Graphic} = term(line.layer)
 term(plot::Graphic) = plot
 term(_) = nothing
 

@@ -185,7 +185,7 @@ names of a form of the plot type in order, so `mapping(:a, :b)` is `mapping(x = 
 `Scatter`. The arguments of a line replace those of the header of its plot. An argument that a
 layer gives twice, by place and by name, or mapped and fixed in `visual`, is an error.
 """
-function place_arguments(layer::Layer)
+function place_arguments(layer::Layer)::Layer
     ## A mark with all its fields fixed sits at the origin.
     origin = _at_origin(layer.transformation, layer)
     origin === nothing || return origin
@@ -259,7 +259,7 @@ _at_origin(_, ::Layer) = nothing
 
 # The layer with x, y and z by name in the first three places, for an `apply` to compute on. A
 # place that nothing fills stays empty, `nothing`.
-function _positions_placed(layer::Layer)
+function _positions_placed(layer::Layer)::Layer
     any(in((:x, :y, :z)), keys(layer.named)) || return layer
     positional = Any[layer.positional...]
     for (place, name) in enumerate((:x, :y, :z))
@@ -635,7 +635,7 @@ function rescale(p::ProcessedLayer, categoricalscales::ScaleDict{CategoricalScal
 end
 
 # Determine whether entries from a `ProcessedLayer` should be merged
-function mergeable(processedlayer::ProcessedLayer)
+function mergeable(processedlayer::ProcessedLayer)::Bool
     plottype, primary = processedlayer.plottype, processedlayer.primary
     return mergeable(plottype, primary)
 end
