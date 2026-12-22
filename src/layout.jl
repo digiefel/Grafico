@@ -32,14 +32,17 @@ function _panel_content(grid::Makie.GridLayoutSpec)
 end
 _panel_content(block) = [block]
 
-function _layout_axes(block::Makie.BlockSpec)
-    block.type === :Axis ? [block] : Makie.BlockSpec[]
+_layout_axes(block::Makie.BlockSpec)::Vector{Makie.BlockSpec} = block.type === :Axis ? [block] : Makie.BlockSpec[]
+function _layout_axes(grid::Makie.GridLayoutSpec)::Vector{Makie.BlockSpec}
+    found = Makie.BlockSpec[]
+    for (_, child) in grid.content
+        append!(found, _layout_axes(child))
+    end
+    return found
 end
-_layout_axes(grid::Makie.GridLayoutSpec) =
-    reduce(vcat, (_layout_axes(child) for (_, child) in grid.content); init = Makie.BlockSpec[])
 
-function _layout_links(grid::Makie.GridLayoutSpec, dimension)
-    groups = copy(getproperty(grid, Symbol(dimension, :axislinks)))
+function _layout_links(grid::Makie.GridLayoutSpec, dimension::Symbol)::Vector{Vector{Makie.BlockSpec}}
+    groups = copy(dimension === :x ? grid.xaxislinks : grid.yaxislinks)
     for (_, child) in grid.content
         child isa Makie.GridLayoutSpec || continue
         append!(groups, _layout_links(child, dimension))
@@ -242,22 +245,33 @@ function _layout_spec(original::Makie.GridLayoutSpec, settings::Dict{Symbol,Any}
     copies = IdDict{Any,Any}()
     grid = _copy_layout(original, copies)
     cells = Pair{Any,Any}[position => content for (position, child) in grid.content for content in _panel_content(child)]
-    records = [(; rows = position[1], cols = position[2], axis)
-               for (position, child) in cells for axis in _layout_axes(child)]
+    ## Each axis of the grid, at its rows and columns.
+    records = @NamedTuple{rows::UnitRange{Int}, cols::UnitRange{Int}, axis::Makie.BlockSpec}[]
+    for (position, child) in cells, axis in _layout_axes(child)
+        push!(records, (; rows = position[1], cols = position[2], axis))
+    end
     xlinks, ylinks = _layout_links(grid, :x), _layout_links(grid, :y)
     for (dimension, links) in ((:x, xlinks), (:y, ylinks))
         directional = dimension === :x ? :colwise : :rowwise
         labels = _layout_labels(cells, dimension)
-        placed = [(; record..., side = _axis_side(record.axis, dimension)) for record in records]
+        placed = @NamedTuple{rows::UnitRange{Int}, cols::UnitRange{Int}, axis::Makie.BlockSpec, side::Symbol}[
+            (; record..., side = _axis_side(record.axis, dimension)) for record in records]
+        names = Symbol[]
+        for record in records
+            name = axis_name(record.axis, dimension)
+            name === nothing || name in names || push!(names, name)
+        end
         ## The axes with the same name link, such as the `y2` of two plots.
-        for name in filter(!isnothing, unique(axis_name(record.axis, dimension) for record in records))
+        for name in names
             named = filter(record -> axis_name(record.axis, dimension) === name, placed)
             directional_groups = _layout_groups(named, dimension, directional)
             mode = normalize_link(get(settings, Symbol(:link, dimension, :axes), :none),
                 dimension, _consistent_layout_axis(named, dimension),
                 all(group -> _consistent_layout_axis(group, dimension), directional_groups))
             groups = _layout_groups(named, dimension, mode)
-            append!(links, [[record.axis for record in group] for group in groups])
+            for group in groups
+                push!(links, Makie.BlockSpec[record.axis for record in group])
+            end
             shares_ticks = normalize_share_ticks(get(settings, Symbol(:share, dimension, :ticks), Makie.automatic), mode, dimension)
             shares_ticks && _share_layout_ticks!(mode === :none ? directional_groups : groups, dimension)
             own = filter(label -> label.name === name, labels)
