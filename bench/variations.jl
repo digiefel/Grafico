@@ -5,8 +5,9 @@
 #
 # Run it in a fresh session, with Grafico precompiled as users get it, with its workload. The script
 # draws a scatter, then the same scatter with one change each, such as a label of an axis or other
-# column names. A change of a value keeps the types of the plot and should compile nothing. A change
-# that only adds a setting should compile little: the types that carry the settings stay the same.
+# column names, and then each other kind of plot of `figures.jl`. A change of a value keeps the types
+# of the plot and should compile nothing. A change that only adds a setting should compile little: the
+# types that carry the settings stay the same.
 #
 # With `why`, each change also prints the calls that started inference, by the line of Grafico that
 # made them, and their time with all they infer.
@@ -33,6 +34,9 @@ variations = [
     "* Scales(color = (; palette = [:red, :blue]))" => base * Scales(color = (; palette = [:red, :blue])),
     "other column names" => data(other_rows) * mapping(:a, :b; color = binned(:g)) * visual(Scatter),
 ]
+# Then each other kind of plot of `figures.jl`, after the scatter and all the changes above.
+include("figures.jl")
+append!(variations, ["kind: " * name => plot for (name, plot) in grafico_figures()[2:end]])
 
 WHY && using SnoopCompile
 grafico_src = joinpath(pkgdir(Grafico), "src")
@@ -45,7 +49,7 @@ function why(tinf)
             "$(trace[frame].func)  $(relpath(string(trace[frame].file), pkgdir(Grafico))):$(trace[frame].line)"
         by_line[line] = get(by_line, line, 0.0) + SnoopCompile.inclusive(child)
     end
-    for (line, t) in first(sort!(collect(by_line); by = last, rev = true), 6)
+    for (line, t) in first(sort!(collect(by_line); by = last, rev = true), 10)
         println("      ", rpad(round(t; digits = 2), 6), line)
     end
 end
