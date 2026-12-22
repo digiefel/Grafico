@@ -655,11 +655,11 @@ function values_to_linewidth(data, sizerange, extrema)
     widthspan = widthmax - widthmin
     scalemin, scalemax = extrema
     scalewidth = scalemax - scalemin
-    return map(data) do value
-        fraction = ((value - scalemin) / scalewidth)
-        linewidth = widthmin + fraction * widthspan
-        return linewidth
+    widths = similar(data, Float64)
+    for i in eachindex(data, widths)
+        widths[i] = widthmin + (data[i] - scalemin) / scalewidth * widthspan
     end
+    return widths
 end
 
 function values_to_markersizes(data, sizerange, extrema)
@@ -668,12 +668,12 @@ function values_to_markersizes(data, sizerange, extrema)
     areawidth = areamax - areamin
     scalemin, scalemax = extrema
     scalewidth = scalemax - scalemin
-    return map(data) do value
-        fraction = ((value - scalemin) / scalewidth)
-        markerarea = areamin + fraction * areawidth
-        markersize = sqrt(markerarea)
-        return markersize
+    ## The area of a marker grows with the value.
+    sizes = similar(data, Float64)
+    for i in eachindex(data, sizes)
+        sizes[i] = sqrt(areamin + (data[i] - scalemin) / scalewidth * areawidth)
     end
+    return sizes
 end
 
 function numerical_rescale(values, key, mapped_channels, scale_mapping, categoricalscales, continuousscales)

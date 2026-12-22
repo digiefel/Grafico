@@ -287,9 +287,14 @@ function follower(places::SamePlaces, name::Symbol, label, rows::Tuple{Vector{Fl
         back = something(Makie.inverse_transform(scale), place -> place_of(scale, place, own_range))
         return Follower(back ∘ main_scale, unscaled(main_scale) ∘ scale, label, nothing)
     end
-    found = filter(i -> isfinite(rows[1][i]) && isfinite(rows[2][i]), eachindex(rows...))
-    isempty(found) && return Follower(identity, identity, label, nothing)
-    a, b = argmin(i -> rows[1][i], found), argmax(i -> rows[1][i], found)
+    ## The rows with the smallest and the largest finite value of the main axis.
+    a, b = 0, 0
+    for i in eachindex(rows...)
+        isfinite(rows[1][i]) && isfinite(rows[2][i]) || continue
+        (a == 0 || rows[1][i] < rows[1][a]) && (a = i)
+        (b == 0 || rows[1][i] > rows[1][b]) && (b = i)
+    end
+    a == 0 && return Follower(identity, identity, label, nothing)
     slope = a == b ? 1.0 : (rows[2][b] - rows[2][a]) / (rows[1][b] - rows[1][a])
     slope == 0 && cannot_follow(places, name, "its values do not change")
     return Follower(v -> rows[2][a] + slope * (v - rows[1][a]), w -> rows[1][a] + (w - rows[2][a]) / slope, label, nothing)

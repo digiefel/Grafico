@@ -929,10 +929,15 @@ iscontinuous(u) = scientific_eltype(u) === continuous
 
 extend_extrema((l1, u1), (l2, u2)) = promote(min(l1, l2), max(u1, u2))
 
+# The smallest and largest finite value of `v`, leaving out `missing`.
 function extrema_finite(v::AbstractArray)
-    iter = Iterators.filter(isfinite, skipmissing(v))
-    init = typemax(eltype(iter)), typemin(eltype(iter))
-    return mapreduce(t -> (t, t), extend_extrema, iter; init)
+    T = nonmissingtype(eltype(v))
+    low, high = typemax(T), typemin(T)
+    for value in v
+        (value === missing || !isfinite(value)) && continue
+        low, high = extend_extrema((low, high), (value, value))
+    end
+    return low, high
 end
 
 push_different!(v, val) = (!isempty(v) && isequal(last(v), val) || push!(v, val); v)
