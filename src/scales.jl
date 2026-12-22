@@ -483,9 +483,11 @@ function channel_props(kind::Val, type::Type{<:VisualChannel}, props_dict::Dicti
     throw(ArgumentError("Unknown scale$(length(invalid_keys) == 1 ? "" : "s") attribute $(join((repr(key) for key in invalid_keys), ", ", " and ")) for $(sym(kind)) scale with channel $type. $(isempty(fieldnames(T)) ? "$T does not accept any attributes." : "Available attributes for $T are $(join((repr(key) for key in fieldnames(T)), ", ", " and ")).")"))
 end
 
-struct CategoricalScale{S, T}
-    data::S
-    plot::T
+# A scale holds a few values, so it keeps them without their types, and the functions that take a scale
+# compile once for any data and any palette.
+struct CategoricalScale
+    data::Any
+    plot::Any
     label::Union{AbstractString, Nothing}
     props::CategoricalScaleProps
     channel::Type{<:VisualChannel}
@@ -708,8 +710,8 @@ continuous_channel_props_type(::Type{<:Union{XChannel, YChannel, ZChannel}}) = X
 
 continuous_channel_props(type::Type{<:VisualChannel}, props_dict::Dictionary{Symbol, Any}) = channel_props(Val(:continuous), type, props_dict)
 
-struct ContinuousScale{T}
-    extrema::NTuple{2, T}
+struct ContinuousScale
+    extrema::Tuple{Any, Any}
     label # nothing or some kind of label object
     force::Bool
     props::ContinuousScaleProps
