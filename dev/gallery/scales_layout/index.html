@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>Scales, Axes, Annotations &amp; Layout · Grafico.jl</title><meta name="title" content="Scales, Axes, Annotations &amp; Layout · Grafico.jl"/><meta property="og:title" content="Scales, Axes, Annotations &amp; Layout · Grafico.jl"/><meta property="twitter:title" content="Scales, Axes, Annotations &amp; Layout · Grafico.jl"/><meta name="description" content="Documentation for Grafico.jl."/><meta property="og:description" content="Documentation for Grafico.jl."/><meta property="twitter:description" content="Documentation for Grafico.jl."/><script data-outdated-warner src="../../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL="../.."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../../assets/documenter.js"></script><script src="../../search_index.js"></script><script src="../../siteinfo.js"></script><script src="../../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../../assets/themeswap.js"></script><link href="../../assets/gallery.css" rel="stylesheet" type="text/css"/></head><body><div id="documenter"><nav class="docs-sidebar"><div class="docs-package-name"><span class="docs-autofit"><a href="../../">Grafico.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../../">Home</a></li><li><span class="tocitem">Gallery</span><ul><li><a class="tocitem" href="../">Overview</a></li><li><input class="collapse-toggle" id="menuitem-2-2" type="checkbox" checked/><label class="tocitem" for="menuitem-2-2"><span class="docs-label">Core Recipes</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../distributions/">Distributions &amp; Comparisons</a></li><li><a class="tocitem" href="../relationships/">Relationships &amp; Trends</a></li><li><a class="tocitem" href="../grouping/">Grouping &amp; Data Transforms</a></li><li class="is-active"><a class="tocitem" href>Scales, Axes, Annotations &amp; Layout</a><ul class="internal"><li><a class="tocitem" href="#Shared-Example-Data"><span>Shared Example Data</span></a></li><li><a class="tocitem" href="#Custom-Palettes-and-Size-Ranges"><span>Custom Palettes and Size Ranges</span></a></li><li><a class="tocitem" href="#Deriving-Stroke-Color-from-Mapped-Fill-Color"><span>Deriving Stroke Color from Mapped Fill Color</span></a></li><li><a class="tocitem" href="#Faceting-with-Layout"><span>Faceting with <code>Layout</code></span></a></li><li><a class="tocitem" href="#Multi-Panel-Dashboards-with-Custom-Column-Ratios"><span>Multi-Panel Dashboards with Custom Column Ratios</span></a></li><li><a class="tocitem" href="#Annotations"><span>Annotations</span></a></li><li><a class="tocitem" href="#Zoom-Insets"><span>Zoom Insets</span></a></li><li><a class="tocitem" href="#Customizing-Themes-and-Inside-Legends"><span>Customizing Themes and Inside Legends</span></a></li></ul></li><li><a class="tocitem" href="../marks_shapes/">Shapes, Units &amp; Custom Marks</a></li><li><a class="tocitem" href="../motion_interactivity/">Interactivity, Animation &amp; Export</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-2-3" type="checkbox"/><label class="tocitem" for="menuitem-2-3"><span class="docs-label">Showcase</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../showcase/periodic_table/">Periodic Table to Ranked Bars</a></li><li><a class="tocitem" href="../showcase/pulsar/">Stacked Pulse Profiles</a></li><li><a class="tocitem" href="../showcase/electric_field/">Electric Field of Point Charges</a></li><li><a class="tocitem" href="../showcase/weather_map/">Synoptic Weather Map</a></li><li><a class="tocitem" href="../showcase/focal_mechanisms/">Earthquake Focal Mechanisms</a></li><li><a class="tocitem" href="../showcase/feynman/">Feynman Diagram</a></li><li><a class="tocitem" href="../showcase/climate_sparklines/">Seasonal Climate Sparklines</a></li><li><a class="tocitem" href="../showcase/lorenz/">Lorenz Attractor in 3D</a></li><li><a class="tocitem" href="../showcase/antenna_pattern/">Antenna Array Beam Pattern</a></li><li><a class="tocitem" href="../showcase/mondrian/">Generative Mondrian</a></li><li><a class="tocitem" href="../showcase/clifford/">Clifford Attractor (2M Points)</a></li></ul></li></ul></li><li><span class="tocitem">Reference</span><ul><li><a class="tocitem" href="../../reference/">Overview</a></li><li><a class="tocitem" href="../../reference/layers/">Layers &amp; @plot</a></li><li><a class="tocitem" href="../../reference/transforms/">Grouping &amp; Transforms</a></li><li><a class="tocitem" href="../../reference/settings/">Axes, Scales, Layout &amp; Theme</a></li><li><a class="tocitem" href="../../reference/marks/">Shapes, Marks &amp; Units</a></li><li><a class="tocitem" href="../../reference/rendering/">Rendering, Export &amp; Editing</a></li><li><a class="tocitem" href="../../reference/motion/">Motion &amp; Morphing</a></li><li><a class="tocitem" href="../../reference/lowlevel/">Low-Level API</a></li></ul></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li><a class="is-disabled">Gallery</a></li><li><a class="is-disabled">Core Recipes</a></li><li class="is-active"><a href>Scales, Axes, Annotations &amp; Layout</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Scales, Axes, Annotations &amp; Layout</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/digiefel/Grafico" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-navbar-link" href="https://github.com/digiefel/Grafico/blob/main/docs/src/gallery/scales_layout.md" title="Edit source on GitHub"><span class="docs-icon fa-solid"></span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><p>&lt;!– Written from docs/gallery/scales_layout.jl: edit that file, not this one. –&gt;</p><h1 id="Scales,-Axes,-Annotations-and-Layout"><a class="docs-heading-anchor" href="#Scales,-Axes,-Annotations-and-Layout">Scales, Axes, Annotations &amp; Layout</a><a id="Scales,-Axes,-Annotations-and-Layout-1"></a><a class="docs-heading-anchor-permalink" href="#Scales,-Axes,-Annotations-and-Layout" title="Permalink"></a></h1><p>Controlling palettes, independent legends, facets, dashboards, annotations, insets, and Makie themes.</p><h2 id="Shared-Example-Data"><a class="docs-heading-anchor" href="#Shared-Example-Data">Shared Example Data</a><a id="Shared-Example-Data-1"></a><a class="docs-heading-anchor-permalink" href="#Shared-Example-Data" title="Permalink"></a></h2><pre><code class="language-julia hljs">using Grafico, CairoMakie
+using Statistics: mean
+
+noise(i) = sin(12.9898i) * 43758.5453 % 1
+
+trees = [
+    begin
+        diameter = round(10 + 45abs(noise(7(100s + 10k + j))); digits = 1)
+        (;
+            species,
+            site,
+            diameter,
+            height = round(a * diameter^b * (1 + 0.08noise(100s + 10k + j)); digits = 1),
+        )
+    end for (s, (species, a, b)) in enumerate((
+        (&quot;oak&quot;, 2.0, 0.55),
+        (&quot;pine&quot;, 1.2, 0.8),
+        (&quot;birch&quot;, 3.0, 0.4),
+    )) for (k, site) in enumerate((&quot;north&quot;, &quot;south&quot;)) for j = 1:15
+]
+trees</code></pre><pre><code class="nohighlight hljs">90-element Vector{@NamedTuple{species::String, site::String, diameter::Float64, height::Float64}}:
+ (species = &quot;oak&quot;, site = &quot;north&quot;, diameter = 14.1, height = 9.0)
+ (species = &quot;oak&quot;, site = &quot;north&quot;, diameter = 37.3, height = 13.5)
+ (species = &quot;oak&quot;, site = &quot;north&quot;, diameter = 54.3, height = 16.6)
+ (species = &quot;oak&quot;, site = &quot;north&quot;, diameter = 48.2, height = 16.2)
+ (species = &quot;oak&quot;, site = &quot;north&quot;, diameter = 30.0, height = 12.4)
+ ⋮
+ (species = &quot;birch&quot;, site = &quot;south&quot;, diameter = 46.1, height = 14.9)
+ (species = &quot;birch&quot;, site = &quot;south&quot;, diameter = 15.6, height = 8.5)
+ (species = &quot;birch&quot;, site = &quot;south&quot;, diameter = 43.9, height = 13.6)</code></pre><pre><code class="language-julia hljs">month_ticks = (1:2:12, [&quot;Jan&quot;, &quot;Mar&quot;, &quot;May&quot;, &quot;Jul&quot;, &quot;Sep&quot;, &quot;Nov&quot;])
+weather = [
+    (
+        city = city,
+        month = m,
+        temperature = round(
+            base + swing * sin(2π * (m - phase) / 12);
+            digits = 1,
+        ),
+        rainfall = round(
+            max(0, rain * (1.2 + cos(2π * (m - 1) / 12)) + 7sin(2m));
+            digits = 1,
+        ),
+    ) for (city, base, swing, rain, phase) in (
+        (&quot;Oslo&quot;, 6.0, 9.0, 60.0, 4),
+        (&quot;Rome&quot;, 16.0, 8.0, 50.0, 4),
+        (&quot;Lima&quot;, 19.0, 3.0, 8.0, 10),
+    ) for m = 1:12
+]
+weather</code></pre><pre><code class="nohighlight hljs">36-element Vector{@NamedTuple{city::String, month::Int64, temperature::Float64, rainfall::Float64}}:
+ (city = &quot;Oslo&quot;, month = 1, temperature = -3.0, rainfall = 138.4)
+ (city = &quot;Oslo&quot;, month = 2, temperature = -1.8, rainfall = 118.7)
+ (city = &quot;Oslo&quot;, month = 3, temperature = 1.5, rainfall = 100.0)
+ (city = &quot;Oslo&quot;, month = 4, temperature = 6.0, rainfall = 78.9)
+ (city = &quot;Oslo&quot;, month = 5, temperature = 10.5, rainfall = 38.2)
+ ⋮
+ (city = &quot;Lima&quot;, month = 10, temperature = 19.0, rainfall = 16.0)
+ (city = &quot;Lima&quot;, month = 11, temperature = 20.5, rainfall = 13.5)
+ (city = &quot;Lima&quot;, month = 12, temperature = 21.6, rainfall = 10.2)</code></pre><h2 id="Custom-Palettes-and-Size-Ranges"><a class="docs-heading-anchor" href="#Custom-Palettes-and-Size-Ranges">Custom Palettes and Size Ranges</a><a id="Custom-Palettes-and-Size-Ranges-1"></a><a class="docs-heading-anchor-permalink" href="#Custom-Palettes-and-Size-Ranges" title="Permalink"></a></h2><p><code>Scales</code> accepts shorthand palettes or ranges, or a <code>NamedTuple</code> to combine <code>palette</code>, <code>title</code>, <code>ticks</code>, <code>lowclip</code>, <code>highclip</code>, and more.</p><pre><code class="language-julia hljs">data(trees) *
+mapping(
+    :diameter =&gt; &quot;Diameter (cm)&quot;,
+    :height =&gt; &quot;Height (m)&quot;;
+    color = binned(:species),
+    markersize = :height,
+) *
+visual(Scatter; alpha = 0.85) *
+Scales(
+    color = (; palette = [&quot;#2a9d8f&quot;, &quot;#e76f51&quot;, &quot;#264653&quot;], title = &quot;Species&quot;),
+    size = (; range = (6, 20), title = &quot;Height (m)&quot;),
+)</code></pre><p><img src="../images/scales_layout/scales_layout-5.png" alt/></p><h2 id="Deriving-Stroke-Color-from-Mapped-Fill-Color"><a class="docs-heading-anchor" href="#Deriving-Stroke-Color-from-Mapped-Fill-Color">Deriving Stroke Color from Mapped Fill Color</a><a id="Deriving-Stroke-Color-from-Mapped-Fill-Color-1"></a><a class="docs-heading-anchor-permalink" href="#Deriving-Stroke-Color-from-Mapped-Fill-Color" title="Permalink"></a></h2><p><code>pixels(:color =&gt; f)</code> transforms each point&#39;s resolved fill color after the color scale runs.</p><pre><code class="language-julia hljs">darker(c) = RGBAf(0.6c.r, 0.6c.g, 0.6c.b, c.alpha)
+
+data(trees) *
+mapping(
+    :diameter =&gt; &quot;Diameter (cm)&quot;,
+    :height =&gt; &quot;Height (m)&quot;;
+    color = binned(:species) =&gt; &quot;Species&quot;,
+    strokecolor = pixels(:color =&gt; darker),
+) *
+visual(Scatter; markersize = 11, strokewidth = 2)</code></pre><p><img src="../images/scales_layout/scales_layout-7.png" alt/></p><h2 id="Faceting-with-Layout"><a class="docs-heading-anchor" href="#Faceting-with-Layout">Faceting with <code>Layout</code></a><a id="Faceting-with-Layout-1"></a><a class="docs-heading-anchor-permalink" href="#Faceting-with-Layout" title="Permalink"></a></h2><p>Map <code>col</code>, <code>row</code>, or <code>wrap</code> to split data across subplots. <code>Layout</code> controls wrapping dimensions, axis linking, and inner decoration hiding.</p><pre><code class="language-julia hljs">data(trees) *
+mapping(
+    :diameter =&gt; &quot;Diameter (cm)&quot;,
+    :height =&gt; &quot;Height (m)&quot;;
+    color = binned(:species) =&gt; &quot;Species&quot;,
+    col = :site,
+) *
+visual(Scatter) *
+Layout(linkxaxes = :all, linkyaxes = :all, singlexlabel = true) *
+Theme(Legend = (; position = :bottom))</code></pre><p><img src="../images/scales_layout/scales_layout-9.png" alt/></p><h2 id="Multi-Panel-Dashboards-with-Custom-Column-Ratios"><a class="docs-heading-anchor" href="#Multi-Panel-Dashboards-with-Custom-Column-Ratios">Multi-Panel Dashboards with Custom Column Ratios</a><a id="Multi-Panel-Dashboards-with-Custom-Column-Ratios-1"></a><a class="docs-heading-anchor-permalink" href="#Multi-Panel-Dashboards-with-Custom-Column-Ratios" title="Permalink"></a></h2><p>Combine panels with <code>|</code>, <code>/</code>, or <code>[a b; c d]</code>. Multiply the resulting <code>ComposedFigure</code> by <code>Layout(...)</code> for relative widths and <code>Theme(Legend = (; merge = true))</code> to merge matching legends.</p><pre><code class="language-julia hljs">temp_panel =
+    data(weather) *
+    mapping(:month =&gt; &quot;Month&quot;, :temperature =&gt; &quot;Temperature (°C)&quot;; color = binned(:city) =&gt; &quot;City&quot;) *
+    visual(Lines; linewidth = 2) *
+    Axes(x = (; ticks = month_ticks), title = &quot;Monthly Temperature&quot;)
+
+rain_panel =
+    data(weather) *
+    mapping(binned(:city) =&gt; &quot;City&quot;, :rainfall =&gt; &quot;Mean rainfall (mm)&quot;; color = binned(:city) =&gt; &quot;City&quot;) *
+    apply(:rainfall =&gt; mean) *
+    visual(BarPlot) *
+    Axes(title = &quot;Annual Mean Rainfall&quot;)
+
+(temp_panel | rain_panel) *
+    Layout(colsizes = [Auto(1.6), Auto(1.0), Auto()], colgaps = 20) *
+    Theme(Legend = (; merge = true, position = :right))</code></pre><p><img src="../images/scales_layout/scales_layout-11.png" alt/></p><h2 id="Annotations"><a class="docs-heading-anchor" href="#Annotations">Annotations</a><a id="Annotations-1"></a><a class="docs-heading-anchor-permalink" href="#Annotations" title="Permalink"></a></h2><p><code>annotate(PlotType, ...)</code> places non-data overlays (<code>VSpan</code>, <code>HLines</code>, <code>Makie.Text</code>, <code>Callout</code>, <code>LabelBox</code>, and more) with mixed data/pixel/relative/scaled coordinates. Unlike <code>visual</code>, annotations never inherit header mappings or grouping, stay out of legends, and leave axis autolimits unchanged by default. They can also read named <code>apply</code> results directly.</p><pre><code class="language-julia hljs">t = range(0, 10; length = 200)
+damped = (; t = collect(t), y = exp.(-0.35 .* t) .* sin.(3 .* t))
+
+@plot data(damped) * mapping(:t =&gt; &quot;Time (s)&quot;, :y =&gt; &quot;Amplitude&quot;) begin
+    annotate(VSpan, 0.0, 2.5; color = (:gold, 0.16))
+    annotate(Makie.Text, 0.12, relative(0.04); text = &quot;Transient&quot;, align = (:left, :bottom))
+    annotate(HLines, 0.0; linestyle = :dash, color = :gray45)
+    annotate(Makie.Text, 9.9, 0.0 + pixels(5); text = &quot;Zero&quot;, color = :gray45, align = (:right, :bottom))
+    visual(Lines; color = :navy, linewidth = 2)
+
+    peak = apply([:t, :y] =&gt; (t, y) -&gt; (; t = t[argmax(y)], y = maximum(y)))
+    annotate(
+        Callout,
+        peak.t,
+        peak.y;
+        text = &quot;Peak: $(round(peak.y; digits = 2))&quot;,
+        offset = (pixels(65), pixels(-18)),
+        color = :crimson,
+    )
+end</code></pre><p><img src="../images/scales_layout/scales_layout-13.png" alt/></p><h2 id="Zoom-Insets"><a class="docs-heading-anchor" href="#Zoom-Insets">Zoom Insets</a><a id="Zoom-Insets-1"></a><a class="docs-heading-anchor-permalink" href="#Zoom-Insets" title="Permalink"></a></h2><p><code>inset</code> embeds a zoomed copy of the panel inside a fractional bounding box <code>(xmin, xmax, ymin, ymax)</code> and highlights the zoomed region on the host axes.</p><pre><code class="language-julia hljs">@plot data(damped) * mapping(:t =&gt; &quot;Time (s)&quot;, :y =&gt; &quot;Amplitude&quot;) begin
+    visual(Lines; color = :teal, linewidth = 2)
+    inset(
+        bbox = (0.56, 0.96, 0.60, 0.95),
+        xlimits = (4.0, 8.0),
+        ylimits = (-0.25, 0.25),
+        bordercolor = :crimson,
+        title = &quot;Late decay&quot;,
+    )
+    Axes(y = (; limits = (-0.7, 0.95)))
+end</code></pre><p><img src="../images/scales_layout/scales_layout-15.png" alt/></p><h2 id="Customizing-Themes-and-Inside-Legends"><a class="docs-heading-anchor" href="#Customizing-Themes-and-Inside-Legends">Customizing Themes and Inside Legends</a><a id="Customizing-Themes-and-Inside-Legends-1"></a><a class="docs-heading-anchor-permalink" href="#Customizing-Themes-and-Inside-Legends" title="Permalink"></a></h2><p>Any Makie <code>Theme</code> multiplies onto a plot. Grafico extends the <code>Legend</code> block with <code>position</code>, <code>show</code>, <code>merge</code>, <code>halign</code>, and <code>valign</code>.</p><pre><code class="language-julia hljs">data(weather) *
+mapping(:month =&gt; &quot;Month&quot;, :temperature =&gt; &quot;Temperature (°C)&quot;; color = binned(:city) =&gt; &quot;City&quot;) *
+visual(ScatterLines; linewidth = 2) *
+Axes(x = (; ticks = month_ticks), y = (; limits = (-10, 27))) *
+Theme(
+    fontsize = 14,
+    Axis = (; xgridvisible = false, topspinevisible = false, rightspinevisible = false),
+    Legend = (; position = :inside, halign = 0.96, valign = 0.05, titlevisible = false),
+)</code></pre><p><img src="../images/scales_layout/scales_layout-17.png" alt/></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../grouping/">« Grouping &amp; Data Transforms</a><a class="docs-footer-nextpage" href="../marks_shapes/">Shapes, Units &amp; Custom Marks »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Tuesday 22 December 2026 10:18">Tuesday 22 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>

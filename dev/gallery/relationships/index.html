@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>Relationships &amp; Trends · Grafico.jl</title><meta name="title" content="Relationships &amp; Trends · Grafico.jl"/><meta property="og:title" content="Relationships &amp; Trends · Grafico.jl"/><meta property="twitter:title" content="Relationships &amp; Trends · Grafico.jl"/><meta name="description" content="Documentation for Grafico.jl."/><meta property="og:description" content="Documentation for Grafico.jl."/><meta property="twitter:description" content="Documentation for Grafico.jl."/><script data-outdated-warner src="../../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL="../.."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../../assets/documenter.js"></script><script src="../../search_index.js"></script><script src="../../siteinfo.js"></script><script src="../../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../../assets/themeswap.js"></script><link href="../../assets/gallery.css" rel="stylesheet" type="text/css"/></head><body><div id="documenter"><nav class="docs-sidebar"><div class="docs-package-name"><span class="docs-autofit"><a href="../../">Grafico.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../../">Home</a></li><li><span class="tocitem">Gallery</span><ul><li><a class="tocitem" href="../">Overview</a></li><li><input class="collapse-toggle" id="menuitem-2-2" type="checkbox" checked/><label class="tocitem" for="menuitem-2-2"><span class="docs-label">Core Recipes</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../distributions/">Distributions &amp; Comparisons</a></li><li class="is-active"><a class="tocitem" href>Relationships &amp; Trends</a><ul class="internal"><li><a class="tocitem" href="#Shared-Example-Data"><span>Shared Example Data</span></a></li><li><a class="tocitem" href="#Grouped-Scatter-Plot"><span>Grouped Scatter Plot</span></a></li><li><a class="tocitem" href="#Derived-Columns-Inline"><span>Derived Columns Inline</span></a></li><li><a class="tocitem" href="#Smooth-Curves-per-Group-and-Overall"><span>Smooth Curves per Group and Overall</span></a></li><li><a class="tocitem" href="#Uncertainty-Ribbons-with-Band"><span>Uncertainty Ribbons with <code>Band</code></span></a></li><li><a class="tocitem" href="#Dual-Vertical-Axes"><span>Dual Vertical Axes</span></a></li><li><a class="tocitem" href="#Heatmaps-and-Filled-Contours"><span>Heatmaps and Filled Contours</span></a></li><li><a class="tocitem" href="#Date-Axes"><span>Date Axes</span></a></li></ul></li><li><a class="tocitem" href="../grouping/">Grouping &amp; Data Transforms</a></li><li><a class="tocitem" href="../scales_layout/">Scales, Axes, Annotations &amp; Layout</a></li><li><a class="tocitem" href="../marks_shapes/">Shapes, Units &amp; Custom Marks</a></li><li><a class="tocitem" href="../motion_interactivity/">Interactivity, Animation &amp; Export</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-2-3" type="checkbox"/><label class="tocitem" for="menuitem-2-3"><span class="docs-label">Showcase</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../showcase/periodic_table/">Periodic Table to Ranked Bars</a></li><li><a class="tocitem" href="../showcase/pulsar/">Stacked Pulse Profiles</a></li><li><a class="tocitem" href="../showcase/electric_field/">Electric Field of Point Charges</a></li><li><a class="tocitem" href="../showcase/weather_map/">Synoptic Weather Map</a></li><li><a class="tocitem" href="../showcase/focal_mechanisms/">Earthquake Focal Mechanisms</a></li><li><a class="tocitem" href="../showcase/feynman/">Feynman Diagram</a></li><li><a class="tocitem" href="../showcase/climate_sparklines/">Seasonal Climate Sparklines</a></li><li><a class="tocitem" href="../showcase/lorenz/">Lorenz Attractor in 3D</a></li><li><a class="tocitem" href="../showcase/antenna_pattern/">Antenna Array Beam Pattern</a></li><li><a class="tocitem" href="../showcase/mondrian/">Generative Mondrian</a></li><li><a class="tocitem" href="../showcase/clifford/">Clifford Attractor (2M Points)</a></li></ul></li></ul></li><li><span class="tocitem">Reference</span><ul><li><a class="tocitem" href="../../reference/">Overview</a></li><li><a class="tocitem" href="../../reference/layers/">Layers &amp; @plot</a></li><li><a class="tocitem" href="../../reference/transforms/">Grouping &amp; Transforms</a></li><li><a class="tocitem" href="../../reference/settings/">Axes, Scales, Layout &amp; Theme</a></li><li><a class="tocitem" href="../../reference/marks/">Shapes, Marks &amp; Units</a></li><li><a class="tocitem" href="../../reference/rendering/">Rendering, Export &amp; Editing</a></li><li><a class="tocitem" href="../../reference/motion/">Motion &amp; Morphing</a></li><li><a class="tocitem" href="../../reference/lowlevel/">Low-Level API</a></li></ul></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li><a class="is-disabled">Gallery</a></li><li><a class="is-disabled">Core Recipes</a></li><li class="is-active"><a href>Relationships &amp; Trends</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Relationships &amp; Trends</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/digiefel/Grafico" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-navbar-link" href="https://github.com/digiefel/Grafico/blob/main/docs/src/gallery/relationships.md" title="Edit source on GitHub"><span class="docs-icon fa-solid"></span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><p>&lt;!– Written from docs/gallery/relationships.jl: edit that file, not this one. –&gt;</p><h1 id="Relationships-and-Trends"><a class="docs-heading-anchor" href="#Relationships-and-Trends">Relationships &amp; Trends</a><a id="Relationships-and-Trends-1"></a><a class="docs-heading-anchor-permalink" href="#Relationships-and-Trends" title="Permalink"></a></h1><p>Recipes for scatter plots, trend smoothing, uncertainty ribbons, dual axes, 2D scalar fields, and date-indexed time series.</p><h2 id="Shared-Example-Data"><a class="docs-heading-anchor" href="#Shared-Example-Data">Shared Example Data</a><a id="Shared-Example-Data-1"></a><a class="docs-heading-anchor-permalink" href="#Shared-Example-Data" title="Permalink"></a></h2><pre><code class="language-julia hljs">using Grafico, CairoMakie, Dates
+
+noise(i) = sin(12.9898i) * 43758.5453 % 1
+
+trees = [
+    begin
+        diameter = round(10 + 45abs(noise(7(100s + j))); digits = 1)
+        (;
+            species,
+            diameter,
+            height = round(a * diameter^b * (1 + 0.08noise(100s + j)); digits = 1),
+        )
+    end for (s, (species, a, b)) in enumerate((
+        (&quot;oak&quot;, 2.0, 0.55),
+        (&quot;pine&quot;, 1.2, 0.8),
+        (&quot;birch&quot;, 3.0, 0.4),
+    )) for j = 1:25
+]
+trees</code></pre><pre><code class="nohighlight hljs">75-element Vector{@NamedTuple{species::String, diameter::Float64, height::Float64}}:
+ (species = &quot;oak&quot;, diameter = 22.0, height = 10.9)
+ (species = &quot;oak&quot;, diameter = 19.0, height = 9.4)
+ (species = &quot;oak&quot;, diameter = 29.7, height = 12.1)
+ (species = &quot;oak&quot;, diameter = 44.8, height = 16.8)
+ (species = &quot;oak&quot;, diameter = 51.3, height = 18.7)
+ ⋮
+ (species = &quot;birch&quot;, diameter = 35.9, height = 11.9)
+ (species = &quot;birch&quot;, diameter = 28.0, height = 11.0)
+ (species = &quot;birch&quot;, diameter = 50.3, height = 13.6)</code></pre><pre><code class="language-julia hljs">month_ticks = (1:2:12, [&quot;Jan&quot;, &quot;Mar&quot;, &quot;May&quot;, &quot;Jul&quot;, &quot;Sep&quot;, &quot;Nov&quot;])
+weather = [
+    (
+        city = city,
+        month = m,
+        temperature = round(
+            base + swing * sin(2π * (m - phase) / 12);
+            digits = 1,
+        ),
+        rainfall = round(
+            max(0, rain * (1.2 + cos(2π * (m - 1) / 12)) + 7sin(2m));
+            digits = 1,
+        ),
+    ) for (city, base, swing, rain, phase) in (
+        (&quot;Oslo&quot;, 6.0, 9.0, 60.0, 4),
+        (&quot;Rome&quot;, 16.0, 8.0, 50.0, 4),
+        (&quot;Lima&quot;, 19.0, 3.0, 8.0, 10),
+    ) for m = 1:12
+]
+weather</code></pre><pre><code class="nohighlight hljs">36-element Vector{@NamedTuple{city::String, month::Int64, temperature::Float64, rainfall::Float64}}:
+ (city = &quot;Oslo&quot;, month = 1, temperature = -3.0, rainfall = 138.4)
+ (city = &quot;Oslo&quot;, month = 2, temperature = -1.8, rainfall = 118.7)
+ (city = &quot;Oslo&quot;, month = 3, temperature = 1.5, rainfall = 100.0)
+ (city = &quot;Oslo&quot;, month = 4, temperature = 6.0, rainfall = 78.9)
+ (city = &quot;Oslo&quot;, month = 5, temperature = 10.5, rainfall = 38.2)
+ ⋮
+ (city = &quot;Lima&quot;, month = 10, temperature = 19.0, rainfall = 16.0)
+ (city = &quot;Lima&quot;, month = 11, temperature = 20.5, rainfall = 13.5)
+ (city = &quot;Lima&quot;, month = 12, temperature = 21.6, rainfall = 10.2)</code></pre><h2 id="Grouped-Scatter-Plot"><a class="docs-heading-anchor" href="#Grouped-Scatter-Plot">Grouped Scatter Plot</a><a id="Grouped-Scatter-Plot-1"></a><a class="docs-heading-anchor-permalink" href="#Grouped-Scatter-Plot" title="Permalink"></a></h2><pre><code class="language-julia hljs">data(trees) *
+mapping(
+    :diameter =&gt; &quot;Diameter (cm)&quot;,
+    :height =&gt; &quot;Height (m)&quot;;
+    color = binned(:species) =&gt; &quot;Species&quot;,
+) *
+visual(Scatter; markersize = 8)</code></pre><p><img src="../images/relationships/relationships-5.png" alt/></p><h2 id="Derived-Columns-Inline"><a class="docs-heading-anchor" href="#Derived-Columns-Inline">Derived Columns Inline</a><a id="Derived-Columns-Inline-1"></a><a class="docs-heading-anchor-permalink" href="#Derived-Columns-Inline" title="Permalink"></a></h2><p>Passing a vector of columns <code>[:height, :diameter] =&gt; f =&gt; &quot;Label&quot;</code> computes a new value per row without modifying the source table.</p><pre><code class="language-julia hljs">data(trees) *
+mapping(
+    :diameter =&gt; &quot;Diameter (cm)&quot;,
+    [:height, :diameter] =&gt; ((h, d) -&gt; 100h / d) =&gt; &quot;Slenderness ratio (cm/cm)&quot;;
+    color = binned(:species) =&gt; &quot;Species&quot;,
+) *
+visual(Scatter; markersize = 8)</code></pre><p><img src="../images/relationships/relationships-7.png" alt/></p><h2 id="Smooth-Curves-per-Group-and-Overall"><a class="docs-heading-anchor" href="#Smooth-Curves-per-Group-and-Overall">Smooth Curves per Group and Overall</a><a id="Smooth-Curves-per-Group-and-Overall-1"></a><a class="docs-heading-anchor-permalink" href="#Smooth-Curves-per-Group-and-Overall" title="Permalink"></a></h2><p><code>visual(Smooth)</code> fits a Loess curve for each group. Clearing <code>color = nothing</code> in a second layer fits an additional dashed curve across all observations combined.</p><pre><code class="language-julia hljs">@plot data(trees) * mapping(
+    :diameter =&gt; &quot;Diameter (cm)&quot;,
+    :height =&gt; &quot;Height (m)&quot;;
+    color = binned(:species) =&gt; &quot;Species&quot;,
+) begin
+    visual(Scatter; alpha = 0.5)
+    visual(Smooth; linewidth = 2)
+    mapping(color = nothing) * visual(Smooth; color = :black, linestyle = :dash, linewidth = 2)
+end</code></pre><p><img src="../images/relationships/relationships-9.png" alt/></p><h2 id="Uncertainty-Ribbons-with-Band"><a class="docs-heading-anchor" href="#Uncertainty-Ribbons-with-Band">Uncertainty Ribbons with <code>Band</code></a><a id="Uncertainty-Ribbons-with-Band-1"></a><a class="docs-heading-anchor-permalink" href="#Uncertainty-Ribbons-with-Band" title="Permalink"></a></h2><p>Map <code>x</code>, <code>lower</code>, and <code>upper</code> (or pass them positionally) to <code>visual(Band)</code> beneath a line layer.</p><pre><code class="language-julia hljs">x_grid = range(0, 6; length = 80)
+ribbon = [
+    (; x, y = sin(x) + 0.15x, lo = sin(x) + 0.15x - 0.35, hi = sin(x) + 0.15x + 0.35) for
+    x in x_grid
+]
+
+@plot data(ribbon) * mapping(:x =&gt; &quot;Time (s)&quot;) begin
+    mapping(lower = :lo, upper = :hi) * visual(Band; color = (:steelblue, 0.25))
+    mapping(y = :y) * visual(Lines; color = :steelblue, linewidth = 2)
+    Axes(y = (; label = &quot;Response&quot;))
+end</code></pre><p><img src="../images/relationships/relationships-11.png" alt/></p><h2 id="Dual-Vertical-Axes"><a class="docs-heading-anchor" href="#Dual-Vertical-Axes">Dual Vertical Axes</a><a id="Dual-Vertical-Axes-1"></a><a class="docs-heading-anchor-permalink" href="#Dual-Vertical-Axes" title="Permalink"></a></h2><p>Map secondary series with <code>y2</code> and distinguish them with <code>color = ydims()</code>. Adding <code>y2</code> inside <code>Axes(...)</code> gives the secondary series its own right-hand axis and scale.</p><pre><code class="language-julia hljs">oslo = filter(row -&gt; row.city == &quot;Oslo&quot;, weather)
+
+@plot data(oslo) * mapping(;
+    x = :month =&gt; &quot;Month&quot;,
+    y = :temperature =&gt; &quot;Temperature&quot;,
+    y2 = :rainfall =&gt; &quot;Rainfall&quot;,
+    color = ydims(),
+) begin
+    visual(Lines; linewidth = 2.2)
+    Axes(
+        x = (; ticks = month_ticks),
+        y = (; label = &quot;Temperature (°C)&quot;),
+        y2 = (; label = &quot;Rainfall (mm)&quot;),
+    )
+end</code></pre><p><img src="../images/relationships/relationships-13.png" alt/></p><h2 id="Heatmaps-and-Filled-Contours"><a class="docs-heading-anchor" href="#Heatmaps-and-Filled-Contours">Heatmaps and Filled Contours</a><a id="Heatmaps-and-Filled-Contours-1"></a><a class="docs-heading-anchor-permalink" href="#Heatmaps-and-Filled-Contours" title="Permalink"></a></h2><p>Both <code>Heatmap</code> and <code>Contourf</code> consume tabular <code>(x, y, z)</code> grids directly.</p><pre><code class="language-julia hljs">field = [
+    (x = x, y = y, z = exp(-(x^2 + y^2) / 3) * cos(2x) * cos(1.5y)) for
+    x in range(-3, 3; length = 60) for y in range(-3, 3; length = 60)
+]
+
+hm =
+    data(field) *
+    mapping(:x, :y, :z =&gt; &quot;Amplitude&quot;) *
+    visual(Heatmap) *
+    Scales(color = :RdBu) *
+    Axes(title = &quot;Heatmap&quot;, aspect = DataAspect())
+
+cf =
+    data(field) *
+    mapping(:x, :y, :z =&gt; &quot;Amplitude&quot;) *
+    visual(Contourf; levels = 12, colormap = :RdBu) *
+    Axes(title = &quot;Filled Contours&quot;, aspect = DataAspect())
+
+hm | cf</code></pre><p><img src="../images/relationships/relationships-15.png" alt/></p><h2 id="Date-Axes"><a class="docs-heading-anchor" href="#Date-Axes">Date Axes</a><a id="Date-Axes-1"></a><a class="docs-heading-anchor-permalink" href="#Date-Axes" title="Permalink"></a></h2><p><code>Date</code> and <code>DateTime</code> columns map naturally onto continuous axes with automatic date ticks. Pass <code>Date</code> ranges directly to <code>ticks</code> and a format string (such as <code>&quot;u yyyy&quot;</code>) or function to <code>tickformat</code> inside <code>Axes</code> to customize them.</p><pre><code class="language-julia hljs">dates = Date(2025, 1, 1):Day(14):Date(2025, 12, 31)
+ts = [
+    (date = d, demand = round(100 + 28sin(2π * dayofyear(d) / 365) + 6noise(i); digits = 1)) for
+    (i, d) in enumerate(dates)
+]
+q_ticks = Date(2025, 1, 1):Month(3):Date(2025, 10, 1)
+
+data(ts) *
+mapping(:date =&gt; &quot;Date&quot;, :demand =&gt; &quot;Load (MW)&quot;) *
+visual(ScatterLines; color = :teal, linewidth = 2) *
+Axes(x = (; ticks = q_ticks, tickformat = &quot;u yyyy&quot;))</code></pre><p><img src="../images/relationships/relationships-17.png" alt/></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../distributions/">« Distributions &amp; Comparisons</a><a class="docs-footer-nextpage" href="../grouping/">Grouping &amp; Data Transforms »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Tuesday 22 December 2026 10:18">Tuesday 22 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>

@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>Distributions &amp; Comparisons · Grafico.jl</title><meta name="title" content="Distributions &amp; Comparisons · Grafico.jl"/><meta property="og:title" content="Distributions &amp; Comparisons · Grafico.jl"/><meta property="twitter:title" content="Distributions &amp; Comparisons · Grafico.jl"/><meta name="description" content="Documentation for Grafico.jl."/><meta property="og:description" content="Documentation for Grafico.jl."/><meta property="twitter:description" content="Documentation for Grafico.jl."/><script data-outdated-warner src="../../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL="../.."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../../assets/documenter.js"></script><script src="../../search_index.js"></script><script src="../../siteinfo.js"></script><script src="../../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../../assets/themeswap.js"></script><link href="../../assets/gallery.css" rel="stylesheet" type="text/css"/></head><body><div id="documenter"><nav class="docs-sidebar"><div class="docs-package-name"><span class="docs-autofit"><a href="../../">Grafico.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../../">Home</a></li><li><span class="tocitem">Gallery</span><ul><li><a class="tocitem" href="../">Overview</a></li><li><input class="collapse-toggle" id="menuitem-2-2" type="checkbox" checked/><label class="tocitem" for="menuitem-2-2"><span class="docs-label">Core Recipes</span><i class="docs-chevron"></i></label><ul class="collapsed"><li class="is-active"><a class="tocitem" href>Distributions &amp; Comparisons</a><ul class="internal"><li><a class="tocitem" href="#Shared-Example-Data"><span>Shared Example Data</span></a></li><li><a class="tocitem" href="#Normalized-Histograms-by-Group"><span>Normalized Histograms by Group</span></a></li><li><a class="tocitem" href="#Coloring-Histogram-Bars-by-Count"><span>Coloring Histogram Bars by Count</span></a></li><li><a class="tocitem" href="#Overlaying-Group-Means-on-Density-Curves"><span>Overlaying Group Means on Density Curves</span></a></li><li><a class="tocitem" href="#Box-Plots-with-Raw-Observations"><span>Box Plots with Raw Observations</span></a></li><li><a class="tocitem" href="#Violin-Plots-Ordered-by-Median"><span>Violin Plots Ordered by Median</span></a></li><li><a class="tocitem" href="#Annotating-a-Difference-Between-Groups"><span>Annotating a Difference Between Groups</span></a></li><li><a class="tocitem" href="#Bar-Charts-with-Count-Labels"><span>Bar Charts with Count Labels</span></a></li><li><a class="tocitem" href="#Dodged-vs.-Stacked-Bar-Charts"><span>Dodged vs. Stacked Bar Charts</span></a></li></ul></li><li><a class="tocitem" href="../relationships/">Relationships &amp; Trends</a></li><li><a class="tocitem" href="../grouping/">Grouping &amp; Data Transforms</a></li><li><a class="tocitem" href="../scales_layout/">Scales, Axes, Annotations &amp; Layout</a></li><li><a class="tocitem" href="../marks_shapes/">Shapes, Units &amp; Custom Marks</a></li><li><a class="tocitem" href="../motion_interactivity/">Interactivity, Animation &amp; Export</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-2-3" type="checkbox"/><label class="tocitem" for="menuitem-2-3"><span class="docs-label">Showcase</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../showcase/periodic_table/">Periodic Table to Ranked Bars</a></li><li><a class="tocitem" href="../showcase/pulsar/">Stacked Pulse Profiles</a></li><li><a class="tocitem" href="../showcase/electric_field/">Electric Field of Point Charges</a></li><li><a class="tocitem" href="../showcase/weather_map/">Synoptic Weather Map</a></li><li><a class="tocitem" href="../showcase/focal_mechanisms/">Earthquake Focal Mechanisms</a></li><li><a class="tocitem" href="../showcase/feynman/">Feynman Diagram</a></li><li><a class="tocitem" href="../showcase/climate_sparklines/">Seasonal Climate Sparklines</a></li><li><a class="tocitem" href="../showcase/lorenz/">Lorenz Attractor in 3D</a></li><li><a class="tocitem" href="../showcase/antenna_pattern/">Antenna Array Beam Pattern</a></li><li><a class="tocitem" href="../showcase/mondrian/">Generative Mondrian</a></li><li><a class="tocitem" href="../showcase/clifford/">Clifford Attractor (2M Points)</a></li></ul></li></ul></li><li><span class="tocitem">Reference</span><ul><li><a class="tocitem" href="../../reference/">Overview</a></li><li><a class="tocitem" href="../../reference/layers/">Layers &amp; @plot</a></li><li><a class="tocitem" href="../../reference/transforms/">Grouping &amp; Transforms</a></li><li><a class="tocitem" href="../../reference/settings/">Axes, Scales, Layout &amp; Theme</a></li><li><a class="tocitem" href="../../reference/marks/">Shapes, Marks &amp; Units</a></li><li><a class="tocitem" href="../../reference/rendering/">Rendering, Export &amp; Editing</a></li><li><a class="tocitem" href="../../reference/motion/">Motion &amp; Morphing</a></li><li><a class="tocitem" href="../../reference/lowlevel/">Low-Level API</a></li></ul></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li><a class="is-disabled">Gallery</a></li><li><a class="is-disabled">Core Recipes</a></li><li class="is-active"><a href>Distributions &amp; Comparisons</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Distributions &amp; Comparisons</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/digiefel/Grafico" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-navbar-link" href="https://github.com/digiefel/Grafico/blob/main/docs/src/gallery/distributions.md" title="Edit source on GitHub"><span class="docs-icon fa-solid"></span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><p>&lt;!– Written from docs/gallery/distributions.jl: edit that file, not this one. –&gt;</p><h1 id="Distributions-and-Comparisons"><a class="docs-heading-anchor" href="#Distributions-and-Comparisons">Distributions &amp; Comparisons</a><a id="Distributions-and-Comparisons-1"></a><a class="docs-heading-anchor-permalink" href="#Distributions-and-Comparisons" title="Permalink"></a></h1><p>Common ways to inspect distributions and compare categorical groups using <code>Hist</code>, <code>Density</code>, <code>BoxPlot</code>, <code>Violin</code>, and <code>BarPlot</code>.</p><h2 id="Shared-Example-Data"><a class="docs-heading-anchor" href="#Shared-Example-Data">Shared Example Data</a><a id="Shared-Example-Data-1"></a><a class="docs-heading-anchor-permalink" href="#Shared-Example-Data" title="Permalink"></a></h2><pre><code class="language-julia hljs">using Grafico, CairoMakie
+using Statistics: mean, median
+
+noise(i) = sin(12.9898i) * 43758.5453 % 1
+
+function make_tree(i, species, a, b, site)
+    diameter = round(10 + 45abs(noise(7i)); digits = 1)
+    return (;
+        species,
+        site,
+        diameter,
+        height = round(a * diameter^b * (1 + 0.08noise(i)); digits = 1),
+    )
+end
+
+trees = [
+    make_tree(100s + 10k + j, species, a, b, site) for
+    (s, (species, a, b)) in enumerate((
+        (&quot;oak&quot;, 2.0, 0.55),
+        (&quot;pine&quot;, 1.2, 0.8),
+        (&quot;birch&quot;, 3.0, 0.4),
+    )) for (k, site) in enumerate((&quot;north&quot;, &quot;south&quot;)) for j = 1:10
+]
+trees</code></pre><pre><code class="nohighlight hljs">60-element Vector{@NamedTuple{species::String, site::String, diameter::Float64, height::Float64}}:
+ (species = &quot;oak&quot;, site = &quot;north&quot;, diameter = 14.1, height = 9.0)
+ (species = &quot;oak&quot;, site = &quot;north&quot;, diameter = 37.3, height = 13.5)
+ (species = &quot;oak&quot;, site = &quot;north&quot;, diameter = 54.3, height = 16.6)
+ (species = &quot;oak&quot;, site = &quot;north&quot;, diameter = 48.2, height = 16.2)
+ (species = &quot;oak&quot;, site = &quot;north&quot;, diameter = 30.0, height = 12.4)
+ ⋮
+ (species = &quot;birch&quot;, site = &quot;south&quot;, diameter = 38.7, height = 13.6)
+ (species = &quot;birch&quot;, site = &quot;south&quot;, diameter = 23.4, height = 11.3)
+ (species = &quot;birch&quot;, site = &quot;south&quot;, diameter = 44.7, height = 14.7)</code></pre><pre><code class="language-julia hljs">answers = (&quot;yes&quot;, &quot;no&quot;, &quot;maybe&quot;)
+survey = [
+    (
+        country = country,
+        answer = answers[1+floor(Int, 3abs(noise(i+offset)))%3],
+    ) for (country, offset) in ((&quot;Norway&quot;, 0), (&quot;Peru&quot;, 500)) for i = 1:120
+]
+survey</code></pre><pre><code class="nohighlight hljs">240-element Vector{@NamedTuple{country::String, answer::String}}:
+ (country = &quot;Norway&quot;, answer = &quot;maybe&quot;)
+ (country = &quot;Norway&quot;, answer = &quot;yes&quot;)
+ (country = &quot;Norway&quot;, answer = &quot;no&quot;)
+ (country = &quot;Norway&quot;, answer = &quot;no&quot;)
+ (country = &quot;Norway&quot;, answer = &quot;no&quot;)
+ ⋮
+ (country = &quot;Peru&quot;, answer = &quot;no&quot;)
+ (country = &quot;Peru&quot;, answer = &quot;maybe&quot;)
+ (country = &quot;Peru&quot;, answer = &quot;maybe&quot;)</code></pre><h2 id="Normalized-Histograms-by-Group"><a class="docs-heading-anchor" href="#Normalized-Histograms-by-Group">Normalized Histograms by Group</a><a id="Normalized-Histograms-by-Group-1"></a><a class="docs-heading-anchor-permalink" href="#Normalized-Histograms-by-Group" title="Permalink"></a></h2><p>Standard Makie keyword arguments pass straight through <code>visual</code>. Setting <code>normalization = :pdf</code> normalizes each group&#39;s histogram to unit area so groups remain comparable.</p><pre><code class="language-julia hljs">data(trees) *
+mapping(:height =&gt; &quot;Height (m)&quot;; color = binned(:species) =&gt; &quot;Species&quot;) *
+visual(Hist; bins = 12, normalization = :pdf, alpha = 0.6)</code></pre><p><img src="../images/distributions/distributions-5.png" alt/></p><h2 id="Coloring-Histogram-Bars-by-Count"><a class="docs-heading-anchor" href="#Coloring-Histogram-Bars-by-Count">Coloring Histogram Bars by Count</a><a id="Coloring-Histogram-Bars-by-Count-1"></a><a class="docs-heading-anchor-permalink" href="#Coloring-Histogram-Bars-by-Count" title="Permalink"></a></h2><p><code>scaled(:y)</code> reads the post-binning bar height computed by <code>Hist</code>, letting you encode bin count directly in the color scale.</p><pre><code class="language-julia hljs">data(trees) *
+mapping(:height =&gt; &quot;Height (m)&quot;; color = scaled(:y)) *
+visual(Hist; bins = 12) *
+Scales(color = (; title = &quot;Count&quot;))</code></pre><p><img src="../images/distributions/distributions-7.png" alt/></p><h2 id="Overlaying-Group-Means-on-Density-Curves"><a class="docs-heading-anchor" href="#Overlaying-Group-Means-on-Density-Curves">Overlaying Group Means on Density Curves</a><a id="Overlaying-Group-Means-on-Density-Curves-1"></a><a class="docs-heading-anchor-permalink" href="#Overlaying-Group-Means-on-Density-Curves" title="Permalink"></a></h2><p>Because <code>color = binned(:species)</code> groups the data by species, <code>apply(:diameter =&gt; mean)</code> computes one mean per species and inherits the matching color when passed to <code>visual(VLines)</code>.</p><pre><code class="language-julia hljs">@plot data(trees) * mapping(:diameter =&gt; &quot;Diameter (cm)&quot;; color = binned(:species) =&gt; &quot;Species&quot;) begin
+    visual(Density; alpha = 0.35)
+    apply(:diameter =&gt; mean) * visual(VLines; linestyle = :dash, linewidth = 2)
+end</code></pre><p><img src="../images/distributions/distributions-9.png" alt/></p><h2 id="Box-Plots-with-Raw-Observations"><a class="docs-heading-anchor" href="#Box-Plots-with-Raw-Observations">Box Plots with Raw Observations</a><a id="Box-Plots-with-Raw-Observations-1"></a><a class="docs-heading-anchor-permalink" href="#Box-Plots-with-Raw-Observations" title="Permalink"></a></h2><p>Layering <code>Scatter</code> over <code>BoxPlot</code> reveals sample size, spread, and clustering alongside the quartiles.</p><pre><code class="language-julia hljs">@plot data(trees) * mapping(binned(:species) =&gt; &quot;Species&quot;, :height =&gt; &quot;Height (m)&quot;) begin
+    visual(BoxPlot; show_outliers = false)
+    visual(Scatter; alpha = 0.55, markersize = 7)
+end</code></pre><p><img src="../images/distributions/distributions-11.png" alt/></p><h2 id="Violin-Plots-Ordered-by-Median"><a class="docs-heading-anchor" href="#Violin-Plots-Ordered-by-Median">Violin Plots Ordered by Median</a><a id="Violin-Plots-Ordered-by-Median-1"></a><a class="docs-heading-anchor-permalink" href="#Violin-Plots-Ordered-by-Median" title="Permalink"></a></h2><p>Use <code>binned(:species; by = :height =&gt; median)</code> to order categories by a summary statistic instead of alphabetically, and <code>renamer</code> to format display labels.</p><pre><code class="language-julia hljs">species_labels = renamer(&quot;birch&quot; =&gt; &quot;Birch&quot;, &quot;oak&quot; =&gt; &quot;Oak&quot;, &quot;pine&quot; =&gt; &quot;Pine&quot;)
+
+data(trees) *
+mapping(
+    binned(:species; by = :height =&gt; median) =&gt; &quot;Species&quot;,
+    :height =&gt; &quot;Height (m)&quot;;
+    color = binned(:species =&gt; species_labels) =&gt; &quot;Species&quot;,
+) *
+visual(Violin; show_median = true) *
+Theme(Legend = (; show = false))</code></pre><p><img src="../images/distributions/distributions-13.png" alt/></p><h2 id="Annotating-a-Difference-Between-Groups"><a class="docs-heading-anchor" href="#Annotating-a-Difference-Between-Groups">Annotating a Difference Between Groups</a><a id="Annotating-a-Difference-Between-Groups-1"></a><a class="docs-heading-anchor-permalink" href="#Annotating-a-Difference-Between-Groups" title="Permalink"></a></h2><p>On categorical axes, <code>scaled(&quot;oak&quot;)</code> and <code>scaled(&quot;pine&quot;)</code> resolve directly to each category&#39;s position at draw time and support arithmetic. Dropping <code>x</code> with <code>mapping(x = nothing)</code> runs <code>apply</code> across all rows in the panel, and shape lines read its fields (<code>m.oak</code>, <code>m.pine</code>, <code>m.mid</code>, <code>m.diff</code>) directly—keeping the annotation reactive and facet-safe with no external precomputation.</p><pre><code class="language-julia hljs">x_bar = scaled(&quot;oak&quot;) + 0.38
+
+@plot data(trees) * mapping(binned(:species) =&gt; &quot;Species&quot;, :height =&gt; &quot;Height (m)&quot;) begin
+    visual(BoxPlot; width = 0.36, color = (:steelblue, 0.45), medianlinewidth = 2)
+    m = mapping(x = nothing) * apply(rows -&gt; begin
+        oak = median(r.height for r in rows if r.species == &quot;oak&quot;)
+        pine = median(r.height for r in rows if r.species == &quot;pine&quot;)
+        (; oak, pine, mid = (oak + pine) / 2, diff = round(pine - oak; digits = 1))
+    end)
+    visual(
+        LineSegments,
+        [scaled(&quot;oak&quot;) + 0.18, x_bar, x_bar, scaled(&quot;pine&quot;) - 0.18],
+        [m.oak, m.oak, m.pine, m.pine];
+        color = :gray35,
+        linestyle = :dash,
+    )
+    visual(ScatterLines, [x_bar, x_bar], [m.oak, m.pine]; color = :crimson, linewidth = 2, markersize = 7)
+    T(x_bar, m.mid) * T(pixels(6), 0) * visual(
+        Makie.Text,
+        0,
+        0;
+        text = &quot;Δ median\n+$(m.diff) m&quot;,
+        color = :crimson,
+        fontsize = 10,
+        align = (:left, :center),
+    )
+    Axes(y = (; limits = (5, 34)))
+end</code></pre><p><img src="../images/distributions/distributions-15.png" alt/></p><h2 id="Bar-Charts-with-Count-Labels"><a class="docs-heading-anchor" href="#Bar-Charts-with-Count-Labels">Bar Charts with Count Labels</a><a id="Bar-Charts-with-Count-Labels-1"></a><a class="docs-heading-anchor-permalink" href="#Bar-Charts-with-Count-Labels" title="Permalink"></a></h2><p>An un-dotted aggregation call inside <code>mapping</code>, such as <code>length(:answer) =&gt; :count</code>, summarizes each group once. The <code>Text</code> layer reuses the resulting <code>:count</code> column to label each bar.</p><pre><code class="language-julia hljs">@plot data(survey) * mapping(
+    binned(:answer) =&gt; &quot;Answer&quot;,
+    length(:answer) =&gt; :count;
+    color = binned(:answer) =&gt; &quot;Answer&quot;,
+    col = :country,
+) begin
+    visual(BarPlot)
+    mapping(text = :count) * visual(Makie.Text; align = (:center, :bottom), offset = (0, 3))
+    Axes(y = (; label = &quot;Responses&quot;, limits = (0, 56)))
+    Theme(Legend = (; show = false))
+end</code></pre><p><img src="../images/distributions/distributions-17.png" alt/></p><h2 id="Dodged-vs.-Stacked-Bar-Charts"><a class="docs-heading-anchor" href="#Dodged-vs.-Stacked-Bar-Charts">Dodged vs. Stacked Bar Charts</a><a id="Dodged-vs.-Stacked-Bar-Charts-1"></a><a class="docs-heading-anchor-permalink" href="#Dodged-vs.-Stacked-Bar-Charts" title="Permalink"></a></h2><p>Use <code>dodge</code> to place subgroups side by side or <code>stack</code> to stack them on top of each other.</p><pre><code class="language-julia hljs">dodged = @plot data(survey) * mapping(
+    binned(:answer) =&gt; &quot;Answer&quot;,
+    length(:answer) =&gt; :count;
+    color = binned(:country) =&gt; &quot;Country&quot;,
+    dodge = :country,
+) begin
+    visual(BarPlot)
+    Axes(title = &quot;Dodged&quot;, y = (; label = &quot;Responses&quot;))
+end
+
+stacked = @plot data(survey) * mapping(
+    binned(:answer) =&gt; &quot;Answer&quot;,
+    length(:answer) =&gt; :count;
+    color = binned(:country) =&gt; &quot;Country&quot;,
+    stack = :country,
+) begin
+    visual(BarPlot)
+    Axes(title = &quot;Stacked&quot;, y = (; label = &quot;Responses&quot;))
+end
+
+(dodged | stacked) * Theme(Legend = (; merge = true, position = :bottom))</code></pre><p><img src="../images/distributions/distributions-19.png" alt/></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../">« Overview</a><a class="docs-footer-nextpage" href="../relationships/">Relationships &amp; Trends »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Tuesday 22 December 2026 10:18">Tuesday 22 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>

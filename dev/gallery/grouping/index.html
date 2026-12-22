@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>Grouping &amp; Data Transforms · Grafico.jl</title><meta name="title" content="Grouping &amp; Data Transforms · Grafico.jl"/><meta property="og:title" content="Grouping &amp; Data Transforms · Grafico.jl"/><meta property="twitter:title" content="Grouping &amp; Data Transforms · Grafico.jl"/><meta name="description" content="Documentation for Grafico.jl."/><meta property="og:description" content="Documentation for Grafico.jl."/><meta property="twitter:description" content="Documentation for Grafico.jl."/><script data-outdated-warner src="../../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL="../.."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../../assets/documenter.js"></script><script src="../../search_index.js"></script><script src="../../siteinfo.js"></script><script src="../../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../../assets/themeswap.js"></script><link href="../../assets/gallery.css" rel="stylesheet" type="text/css"/></head><body><div id="documenter"><nav class="docs-sidebar"><div class="docs-package-name"><span class="docs-autofit"><a href="../../">Grafico.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../../">Home</a></li><li><span class="tocitem">Gallery</span><ul><li><a class="tocitem" href="../">Overview</a></li><li><input class="collapse-toggle" id="menuitem-2-2" type="checkbox" checked/><label class="tocitem" for="menuitem-2-2"><span class="docs-label">Core Recipes</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../distributions/">Distributions &amp; Comparisons</a></li><li><a class="tocitem" href="../relationships/">Relationships &amp; Trends</a></li><li class="is-active"><a class="tocitem" href>Grouping &amp; Data Transforms</a><ul class="internal"><li><a class="tocitem" href="#Shared-Example-Data"><span>Shared Example Data</span></a></li><li><a class="tocitem" href="#Group-Means-and-Error-Bars"><span>Group Means and Error Bars</span></a></li><li><a class="tocitem" href="#Within-Group-Proportions"><span>Within-Group Proportions</span></a></li><li><a class="tocitem" href="#Geometric-Mean-on-a-Logarithmic-Axis"><span>Geometric Mean on a Logarithmic Axis</span></a></li><li><a class="tocitem" href="#Binned-Summary-Statistics-over-Raw-Data"><span>Binned Summary Statistics over Raw Data</span></a></li><li><a class="tocitem" href="#Running-Totals-per-Group"><span>Running Totals per Group</span></a></li><li><a class="tocitem" href="#Highlighting-Group-Extrema"><span>Highlighting Group Extrema</span></a></li><li><a class="tocitem" href="#Coloring-Observations-by-a-Group-Statistic"><span>Coloring Observations by a Group Statistic</span></a></li><li><a class="tocitem" href="#Broadcasting-a-Group-Mean-Across-Rows"><span>Broadcasting a Group Mean Across Rows</span></a></li></ul></li><li><a class="tocitem" href="../scales_layout/">Scales, Axes, Annotations &amp; Layout</a></li><li><a class="tocitem" href="../marks_shapes/">Shapes, Units &amp; Custom Marks</a></li><li><a class="tocitem" href="../motion_interactivity/">Interactivity, Animation &amp; Export</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-2-3" type="checkbox"/><label class="tocitem" for="menuitem-2-3"><span class="docs-label">Showcase</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../showcase/periodic_table/">Periodic Table to Ranked Bars</a></li><li><a class="tocitem" href="../showcase/pulsar/">Stacked Pulse Profiles</a></li><li><a class="tocitem" href="../showcase/electric_field/">Electric Field of Point Charges</a></li><li><a class="tocitem" href="../showcase/weather_map/">Synoptic Weather Map</a></li><li><a class="tocitem" href="../showcase/focal_mechanisms/">Earthquake Focal Mechanisms</a></li><li><a class="tocitem" href="../showcase/feynman/">Feynman Diagram</a></li><li><a class="tocitem" href="../showcase/climate_sparklines/">Seasonal Climate Sparklines</a></li><li><a class="tocitem" href="../showcase/lorenz/">Lorenz Attractor in 3D</a></li><li><a class="tocitem" href="../showcase/antenna_pattern/">Antenna Array Beam Pattern</a></li><li><a class="tocitem" href="../showcase/mondrian/">Generative Mondrian</a></li><li><a class="tocitem" href="../showcase/clifford/">Clifford Attractor (2M Points)</a></li></ul></li></ul></li><li><span class="tocitem">Reference</span><ul><li><a class="tocitem" href="../../reference/">Overview</a></li><li><a class="tocitem" href="../../reference/layers/">Layers &amp; @plot</a></li><li><a class="tocitem" href="../../reference/transforms/">Grouping &amp; Transforms</a></li><li><a class="tocitem" href="../../reference/settings/">Axes, Scales, Layout &amp; Theme</a></li><li><a class="tocitem" href="../../reference/marks/">Shapes, Marks &amp; Units</a></li><li><a class="tocitem" href="../../reference/rendering/">Rendering, Export &amp; Editing</a></li><li><a class="tocitem" href="../../reference/motion/">Motion &amp; Morphing</a></li><li><a class="tocitem" href="../../reference/lowlevel/">Low-Level API</a></li></ul></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li><a class="is-disabled">Gallery</a></li><li><a class="is-disabled">Core Recipes</a></li><li class="is-active"><a href>Grouping &amp; Data Transforms</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Grouping &amp; Data Transforms</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/digiefel/Grafico" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-navbar-link" href="https://github.com/digiefel/Grafico/blob/main/docs/src/gallery/grouping.md" title="Edit source on GitHub"><span class="docs-icon fa-solid"></span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><p>&lt;!– Written from docs/gallery/grouping.jl: edit that file, not this one. –&gt;</p><h1 id="Grouping-and-Data-Transforms"><a class="docs-heading-anchor" href="#Grouping-and-Data-Transforms">Grouping &amp; Data Transforms</a><a id="Grouping-and-Data-Transforms-1"></a><a class="docs-heading-anchor-permalink" href="#Grouping-and-Data-Transforms" title="Permalink"></a></h1><p><code>apply</code> runs a function once per group on whole columns (rather than row by row) and returns a <code>Result</code> table whose columns can be plotted directly or inspected via <code>results(plot)</code>.</p><h2 id="Shared-Example-Data"><a class="docs-heading-anchor" href="#Shared-Example-Data">Shared Example Data</a><a id="Shared-Example-Data-1"></a><a class="docs-heading-anchor-permalink" href="#Shared-Example-Data" title="Permalink"></a></h2><pre><code class="language-julia hljs">using Grafico, CairoMakie
+using Statistics: mean, median, std
+
+noise(i) = sin(12.9898i) * 43758.5453 % 1
+
+trees = [
+    begin
+        diameter = round(10 + 45abs(noise(7(100s + j))); digits = 1)
+        (;
+            species,
+            diameter,
+            height = round(a * diameter^b * (1 + 0.08noise(100s + j)); digits = 1),
+        )
+    end for (s, (species, a, b)) in enumerate((
+        (&quot;oak&quot;, 2.0, 0.55),
+        (&quot;pine&quot;, 1.2, 0.8),
+        (&quot;birch&quot;, 3.0, 0.4),
+    )) for j = 1:20
+]
+trees</code></pre><pre><code class="nohighlight hljs">60-element Vector{@NamedTuple{species::String, diameter::Float64, height::Float64}}:
+ (species = &quot;oak&quot;, diameter = 22.0, height = 10.9)
+ (species = &quot;oak&quot;, diameter = 19.0, height = 9.4)
+ (species = &quot;oak&quot;, diameter = 29.7, height = 12.1)
+ (species = &quot;oak&quot;, diameter = 44.8, height = 16.8)
+ (species = &quot;oak&quot;, diameter = 51.3, height = 18.7)
+ ⋮
+ (species = &quot;birch&quot;, diameter = 17.3, height = 10.0)
+ (species = &quot;birch&quot;, diameter = 52.4, height = 15.7)
+ (species = &quot;birch&quot;, diameter = 32.0, height = 11.8)</code></pre><pre><code class="language-julia hljs">month_ticks = (1:2:12, [&quot;Jan&quot;, &quot;Mar&quot;, &quot;May&quot;, &quot;Jul&quot;, &quot;Sep&quot;, &quot;Nov&quot;])
+weather = [
+    (
+        city = city,
+        year = year,
+        month = m,
+        temperature = round(
+            base + swing * sin(2π * (m - phase) / 12) + 1.5noise(m + 13year);
+            digits = 1,
+        ),
+        rainfall = round(
+            max(0, rain * (1.2 + cos(2π * (m - 1) / 12)) + 7noise(m + 7year));
+            digits = 1,
+        ),
+    ) for (city, base, swing, rain, phase) in (
+        (&quot;Oslo&quot;, 6.0, 9.0, 60.0, 4),
+        (&quot;Rome&quot;, 16.0, 8.0, 50.0, 4),
+        (&quot;Lima&quot;, 19.0, 3.0, 8.0, 10),
+    ) for year = 2021:2024 for m = 1:12
+]
+weather</code></pre><pre><code class="nohighlight hljs">144-element Vector{@NamedTuple{city::String, year::Int64, month::Int64, temperature::Float64, rainfall::Float64}}:
+ (city = &quot;Oslo&quot;, year = 2021, month = 1, temperature = -4.4, rainfall = 134.6)
+ (city = &quot;Oslo&quot;, year = 2021, month = 2, temperature = -2.6, rainfall = 122.9)
+ (city = &quot;Oslo&quot;, year = 2021, month = 3, temperature = 1.4, rainfall = 101.5)
+ (city = &quot;Oslo&quot;, year = 2021, month = 4, temperature = 5.5, rainfall = 70.8)
+ (city = &quot;Oslo&quot;, year = 2021, month = 5, temperature = 9.0, rainfall = 41.5)
+ ⋮
+ (city = &quot;Lima&quot;, year = 2024, month = 10, temperature = 17.8, rainfall = 14.6)
+ (city = &quot;Lima&quot;, year = 2024, month = 11, temperature = 19.7, rainfall = 7.2)
+ (city = &quot;Lima&quot;, year = 2024, month = 12, temperature = 21.5, rainfall = 16.4)</code></pre><pre><code class="language-julia hljs">answers = (&quot;yes&quot;, &quot;no&quot;, &quot;maybe&quot;)
+survey = [
+    (
+        country = country,
+        answer = answers[1+floor(Int, 3abs(noise(i+offset)))%3],
+    ) for (country, offset) in ((&quot;Norway&quot;, 0), (&quot;Peru&quot;, 500)) for i = 1:120
+]
+survey</code></pre><pre><code class="nohighlight hljs">240-element Vector{@NamedTuple{country::String, answer::String}}:
+ (country = &quot;Norway&quot;, answer = &quot;maybe&quot;)
+ (country = &quot;Norway&quot;, answer = &quot;yes&quot;)
+ (country = &quot;Norway&quot;, answer = &quot;no&quot;)
+ (country = &quot;Norway&quot;, answer = &quot;no&quot;)
+ (country = &quot;Norway&quot;, answer = &quot;no&quot;)
+ ⋮
+ (country = &quot;Peru&quot;, answer = &quot;no&quot;)
+ (country = &quot;Peru&quot;, answer = &quot;maybe&quot;)
+ (country = &quot;Peru&quot;, answer = &quot;maybe&quot;)</code></pre><h2 id="Group-Means-and-Error-Bars"><a class="docs-heading-anchor" href="#Group-Means-and-Error-Bars">Group Means and Error Bars</a><a id="Group-Means-and-Error-Bars-1"></a><a class="docs-heading-anchor-permalink" href="#Group-Means-and-Error-Bars" title="Permalink"></a></h2><p>Returning a <code>NamedTuple</code> from <code>apply</code> creates multiple columns in the result table. Here <code>group = :month</code> splits each city into monthly groups so <code>spread</code> computes the four-year mean and standard deviation.</p><pre><code class="language-julia hljs">spread(t) = (; temperature = mean(t), sd = std(t))
+
+@plot data(weather) * mapping(
+    :month =&gt; &quot;Month&quot;,
+    :temperature =&gt; &quot;Temperature (°C)&quot;;
+    color = binned(:city) =&gt; &quot;City&quot;,
+    group = :month,
+) begin
+    s = apply(:temperature =&gt; spread)
+    s * visual(ScatterLines)
+    mapping(s.month, s.temperature, s.sd) * visual(Errorbars)
+    Axes(x = (; ticks = month_ticks))
+end</code></pre><p><img src="../images/grouping/grouping-6.png" alt/></p><h2 id="Within-Group-Proportions"><a class="docs-heading-anchor" href="#Within-Group-Proportions">Within-Group Proportions</a><a id="Within-Group-Proportions-1"></a><a class="docs-heading-anchor-permalink" href="#Within-Group-Proportions" title="Permalink"></a></h2><p>Returning a table of vectors (one value per subgroup) lets <code>apply</code> normalize counts within each group. Call <code>results(plot)</code> to inspect the computed table directly.</p><pre><code class="language-julia hljs">function proportions(vals)
+    levels = unique(vals)
+    return (; answer = levels, share = [count(==(v), vals) for v in levels] ./ length(vals))
+end
+
+shares = @plot data(survey) * mapping(
+    color = binned(:country) =&gt; &quot;Country&quot;,
+    dodge = :country,
+) begin
+    s = apply(:answer =&gt; proportions)
+    s * mapping(binned(:answer) =&gt; &quot;Answer&quot;, :share =&gt; &quot;Proportion&quot;) * visual(BarPlot)
+end
+
+results(shares).s</code></pre><pre><code class="nohighlight hljs">Result with 6 rows
+ country  answer  share 
+ ───────  ──────  ──────
+ Norway   maybe   0.375 
+ Norway   yes     0.275 
+ Norway   no      0.35  
+ Peru     no      0.3917
+ Peru     maybe   0.3583
+ Peru     yes     0.25  </code></pre><pre><code class="language-julia hljs">shares</code></pre><p><img src="../images/grouping/grouping-9.png" alt/></p><h2 id="Geometric-Mean-on-a-Logarithmic-Axis"><a class="docs-heading-anchor" href="#Geometric-Mean-on-a-Logarithmic-Axis">Geometric Mean on a Logarithmic Axis</a><a id="Geometric-Mean-on-a-Logarithmic-Axis-1"></a><a class="docs-heading-anchor-permalink" href="#Geometric-Mean-on-a-Logarithmic-Axis" title="Permalink"></a></h2><p><code>scaled(:y)</code> reads values after the axis transform is applied. Averaging <code>scaled(:y)</code> on a <code>log10</code> axis and mapping back yields the geometric mean.</p><pre><code class="language-julia hljs">@plot data(trees) * mapping(
+    binned(:species) =&gt; &quot;Species&quot;,
+    :height =&gt; &quot;Height (m)&quot;;
+    color = binned(:species) =&gt; &quot;Species&quot;,
+) begin
+    visual(Scatter; alpha = 0.45)
+    g = apply(scaled(:y) =&gt; mean)
+    g * visual(Scatter; marker = :hline, markersize = 40)
+    Axes(y = (; scale = log10))
+    Theme(Legend = (; show = false))
+end</code></pre><p><img src="../images/grouping/grouping-11.png" alt/></p><h2 id="Binned-Summary-Statistics-over-Raw-Data"><a class="docs-heading-anchor" href="#Binned-Summary-Statistics-over-Raw-Data">Binned Summary Statistics over Raw Data</a><a id="Binned-Summary-Statistics-over-Raw-Data-1"></a><a class="docs-heading-anchor-permalink" href="#Binned-Summary-Statistics-over-Raw-Data" title="Permalink"></a></h2><p><code>binned(:diameter, 0:10:60)</code> groups diameters into 10 cm bins positioned at their midpoints, letting binned means and error bars share the continuous axis with the underlying observations.</p><pre><code class="language-julia hljs">height_spread(h) = (; height = mean(h), sd = std(h))
+
+@plot data(trees) * mapping(
+    :diameter =&gt; &quot;Diameter (cm)&quot;,
+    :height =&gt; &quot;Height (m)&quot;;
+    color = binned(:species) =&gt; &quot;Species&quot;,
+) begin
+    visual(Scatter; alpha = 0.3)
+    s = mapping(binned(:diameter, 0:10:60), :height) * apply(:height =&gt; height_spread)
+    s * visual(Scatter; markersize = 11)
+    mapping(s.diameter, s.height, s.sd) * visual(Errorbars)
+end</code></pre><p><img src="../images/grouping/grouping-13.png" alt/></p><h2 id="Running-Totals-per-Group"><a class="docs-heading-anchor" href="#Running-Totals-per-Group">Running Totals per Group</a><a id="Running-Totals-per-Group-1"></a><a class="docs-heading-anchor-permalink" href="#Running-Totals-per-Group" title="Permalink"></a></h2><p>When <code>apply</code> returns a vector of the same length as its input group, all other columns in the group are preserved.</p><pre><code class="language-julia hljs">data_2024 = filter(row -&gt; row.year == 2024, weather)
+
+@plot data(data_2024) * mapping(
+    :month =&gt; &quot;Month&quot;,
+    :rainfall =&gt; &quot;Cumulative rainfall (mm)&quot;;
+    color = binned(:city) =&gt; &quot;City&quot;,
+) begin
+    r = apply(:rainfall =&gt; cumsum)
+    r * visual(ScatterLines)
+    Axes(x = (; ticks = month_ticks))
+end</code></pre><p><img src="../images/grouping/grouping-15.png" alt/></p><h2 id="Highlighting-Group-Extrema"><a class="docs-heading-anchor" href="#Highlighting-Group-Extrema">Highlighting Group Extrema</a><a id="Highlighting-Group-Extrema-1"></a><a class="docs-heading-anchor-permalink" href="#Highlighting-Group-Extrema" title="Permalink"></a></h2><p>Calling <code>apply(f)</code> without a source column passes each group&#39;s sub-table directly to <code>f</code>. Here <code>argmax</code> picks the warmest month for Oslo and Rome so a marker and text label highlight each peak.</p><pre><code class="language-julia hljs">hottest(rows) = argmax(row -&gt; row.temperature, rows)
+oslo_rome = filter(row -&gt; row.year == 2024 &amp;&amp; row.city != &quot;Lima&quot;, weather)
+
+@plot data(oslo_rome) * mapping(
+    :month =&gt; &quot;Month&quot;,
+    :temperature =&gt; &quot;Temperature (°C)&quot;;
+    color = binned(:city) =&gt; &quot;City&quot;,
+) begin
+    visual(Lines; linewidth = 2)
+    p = apply(hottest)
+    p * visual(Scatter; markersize = 9)
+    p * mapping(text = :city) * visual(Makie.Text; align = (:center, :bottom), offset = (0, 6))
+    Axes(x = (; ticks = month_ticks), y = (; limits = (-6, 30)))
+end</code></pre><p><img src="../images/grouping/grouping-17.png" alt/></p><h2 id="Coloring-Observations-by-a-Group-Statistic"><a class="docs-heading-anchor" href="#Coloring-Observations-by-a-Group-Statistic">Coloring Observations by a Group Statistic</a><a id="Coloring-Observations-by-a-Group-Statistic-1"></a><a class="docs-heading-anchor-permalink" href="#Coloring-Observations-by-a-Group-Statistic" title="Permalink"></a></h2><p>Results bound in a <code>@plot</code> block can drive visual attributes of the raw rows—here each tree is colored by its species&#39; median height while marker shape identifies the species.</p><pre><code class="language-julia hljs">@plot data(trees) * mapping(
+    :diameter =&gt; &quot;Diameter (cm)&quot;,
+    :height =&gt; &quot;Height (m)&quot;;
+    marker = binned(:species) =&gt; &quot;Species&quot;,
+) begin
+    m = apply(:height =&gt; median)
+    mapping(color = m.height =&gt; &quot;Median height (m)&quot;) * visual(Scatter; markersize = 10)
+end</code></pre><p><img src="../images/grouping/grouping-19.png" alt/></p><h2 id="Broadcasting-a-Group-Mean-Across-Rows"><a class="docs-heading-anchor" href="#Broadcasting-a-Group-Mean-Across-Rows">Broadcasting a Group Mean Across Rows</a><a id="Broadcasting-a-Group-Mean-Across-Rows-1"></a><a class="docs-heading-anchor-permalink" href="#Broadcasting-a-Group-Mean-Across-Rows" title="Permalink"></a></h2><p>Inside <code>@plot</code>, an un-dotted call like <code>mean(:height)</code> broadcasts the group&#39;s scalar summary back onto every row in that group (<code>apply(...; rows = true)</code>), drawing horizontal mean lines spanning each group&#39;s <code>x</code> range.</p><pre><code class="language-julia hljs">@plot data(trees) * mapping(
+    :diameter =&gt; &quot;Diameter (cm)&quot;,
+    :height =&gt; &quot;Height (m)&quot;;
+    color = binned(:species) =&gt; &quot;Species&quot;,
+) begin
+    visual(Scatter; alpha = 0.5)
+    mapping(y = mean(:height)) * visual(Lines; linewidth = 2, linestyle = :dash)
+end</code></pre><p><img src="../images/grouping/grouping-21.png" alt/></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../relationships/">« Relationships &amp; Trends</a><a class="docs-footer-nextpage" href="../scales_layout/">Scales, Axes, Annotations &amp; Layout »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Tuesday 22 December 2026 10:18">Tuesday 22 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>

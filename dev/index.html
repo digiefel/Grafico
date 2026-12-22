@@ -1,22 +1,26 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>Home · Grafico.jl</title><meta name="title" content="Home · Grafico.jl"/><meta property="og:title" content="Home · Grafico.jl"/><meta property="twitter:title" content="Home · Grafico.jl"/><meta name="description" content="Documentation for Grafico.jl."/><meta property="og:description" content="Documentation for Grafico.jl."/><meta property="twitter:description" content="Documentation for Grafico.jl."/><script data-outdated-warner src="assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL="."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="assets/documenter.js"></script><script src="search_index.js"></script><script src="siteinfo.js"></script><script src="../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="assets/themeswap.js"></script></head><body><div id="documenter"><nav class="docs-sidebar"><div class="docs-package-name"><span class="docs-autofit"><a href>Grafico.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li class="is-active"><a class="tocitem" href>Home</a><ul class="internal"><li><a class="tocitem" href="#Layers"><span>Layers</span></a></li><li><a class="tocitem" href="#The-@plot-macro-and-item-paths"><span>The <code>@plot</code> macro and item paths</span></a></li><li><a class="tocitem" href="#Computing-on-groups-of-rows"><span>Computing on groups of rows</span></a></li><li><a class="tocitem" href="#Shapes-and-marks"><span>Shapes and marks</span></a></li><li><a class="tocitem" href="#Composing-multi-panel-figures"><span>Composing multi-panel figures</span></a></li><li><a class="tocitem" href="#Reactive-figures-with-Observables-and-@manipulate"><span>Reactive figures with <code>Observable</code>s and <code>@manipulate</code></span></a></li><li><a class="tocitem" href="#Editing-a-plot-and-printing-its-code"><span>Editing a plot and printing its code</span></a></li><li><a class="tocitem" href="#Complete-charts-in-graphic-compositions"><span>Complete charts in graphic compositions</span></a></li><li><a class="tocitem" href="#Observable-inputs-and-panel-composition"><span>Observable inputs and panel composition</span></a></li><li><a class="tocitem" href="#Composed-motion"><span>Composed motion</span></a></li><li><a class="tocitem" href="#Morphing-complete-charts"><span>Morphing complete charts</span></a></li><li><a class="tocitem" href="#Showing-how-one-plot-is-derived-from-another"><span>Showing how one plot is derived from another</span></a></li><li><a class="tocitem" href="#Saving-a-figure-with-named-states"><span>Saving a figure with named states</span></a></li><li><a class="tocitem" href="#Credits"><span>Credits</span></a></li></ul></li><li><a class="tocitem" href="gallery/">Gallery</a></li><li><a class="tocitem" href="reference/">Reference</a></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li class="is-active"><a href>Home</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Home</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/digiefel/Grafico" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-navbar-link" href="https://github.com/digiefel/Grafico/blob/main/docs/src/index.md" title="Edit source on GitHub"><span class="docs-icon fa-solid"></span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><p>&lt;!– Written from docs/README.jl: edit that file, not this one. –&gt;</p><h1 id="Grafico.jl"><a class="docs-heading-anchor" href="#Grafico.jl">Grafico.jl</a><a id="Grafico.jl-1"></a><a class="docs-heading-anchor-permalink" href="#Grafico.jl" title="Permalink"></a></h1><p><code>Grafico</code> builds plots on top of <code>Makie</code> and <code>Makie.SpecApi</code>. You describe what to draw with <em>layers</em>, pieces of a plot that pair data, column mappings, analyses, and Makie plot types. A plot that has its data displays as a <code>Makie.Figure</code>, in the REPL, in a notebook and in this README. The <a href="gallery/">gallery</a> shows common plots, each written as one Grafico plot.</p><h2 id="Layers"><a class="docs-heading-anchor" href="#Layers">Layers</a><a id="Layers-1"></a><a class="docs-heading-anchor-permalink" href="#Layers" title="Permalink"></a></h2><p>A layer starts with <code>data(rows)</code>, where <code>rows</code> is any table or vector of named tuples, and <code>mapping(x, y; ...)</code>, which names the columns that drive positions and visual roles such as <code>color</code>, <code>marker</code>, or <code>linestyle</code>. Multiplying by <code>visual(PlotType)</code> chooses a Makie plot type:</p><pre><code class="language-julia hljs">using Grafico, CairoMakie
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>Home · Grafico.jl</title><meta name="title" content="Home · Grafico.jl"/><meta property="og:title" content="Home · Grafico.jl"/><meta property="twitter:title" content="Home · Grafico.jl"/><meta name="description" content="Documentation for Grafico.jl."/><meta property="og:description" content="Documentation for Grafico.jl."/><meta property="twitter:description" content="Documentation for Grafico.jl."/><script data-outdated-warner src="assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL="."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="assets/documenter.js"></script><script src="search_index.js"></script><script src="siteinfo.js"></script><script src="../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="assets/themeswap.js"></script><link href="assets/gallery.css" rel="stylesheet" type="text/css"/></head><body><div id="documenter"><nav class="docs-sidebar"><div class="docs-package-name"><span class="docs-autofit"><a href>Grafico.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li class="is-active"><a class="tocitem" href>Home</a><ul class="internal"><li><a class="tocitem" href="#Layers-and-Settings"><span>Layers and Settings</span></a></li><li><a class="tocitem" href="#The-@plot-Macro-and-Reusable-Templates"><span>The <code>@plot</code> Macro and Reusable Templates</span></a></li><li><a class="tocitem" href="#Computing-on-Groups-with-apply"><span>Computing on Groups with <code>apply</code></span></a></li><li><a class="tocitem" href="#Shapes,-Layout-Combinators,-and-Custom-Marks"><span>Shapes, Layout Combinators, and Custom Marks</span></a></li><li><a class="tocitem" href="#Composing-Multi-Panel-Figures"><span>Composing Multi-Panel Figures</span></a></li><li><a class="tocitem" href="#Reactive-Figures-and-@manipulate"><span>Reactive Figures and <code>@manipulate</code></span></a></li><li><a class="tocitem" href="#Editing-Plots-Programmatically-and-Printing-Code"><span>Editing Plots Programmatically and Printing Code</span></a></li><li><a class="tocitem" href="#Placing-Complete-Charts-and-Insets"><span>Placing Complete Charts and Insets</span></a></li><li><a class="tocitem" href="#Reactive-Inputs-and-Replaceable-Panels"><span>Reactive Inputs and Replaceable Panels</span></a></li><li><a class="tocitem" href="#Composed-Motion"><span>Composed Motion</span></a></li><li><a class="tocitem" href="#Morphing-Complete-Charts"><span>Morphing Complete Charts</span></a></li><li><a class="tocitem" href="#Derived-Plot-Animations-with-from"><span>Derived-Plot Animations with <code>from</code></span></a></li><li><a class="tocitem" href="#Saving-Named-States-to-SVG"><span>Saving Named States to SVG</span></a></li><li><a class="tocitem" href="#Credits"><span>Credits</span></a></li></ul></li><li><span class="tocitem">Gallery</span><ul><li><a class="tocitem" href="gallery/">Overview</a></li><li><input class="collapse-toggle" id="menuitem-2-2" type="checkbox"/><label class="tocitem" for="menuitem-2-2"><span class="docs-label">Core Recipes</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="gallery/distributions/">Distributions &amp; Comparisons</a></li><li><a class="tocitem" href="gallery/relationships/">Relationships &amp; Trends</a></li><li><a class="tocitem" href="gallery/grouping/">Grouping &amp; Data Transforms</a></li><li><a class="tocitem" href="gallery/scales_layout/">Scales, Axes, Annotations &amp; Layout</a></li><li><a class="tocitem" href="gallery/marks_shapes/">Shapes, Units &amp; Custom Marks</a></li><li><a class="tocitem" href="gallery/motion_interactivity/">Interactivity, Animation &amp; Export</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-2-3" type="checkbox"/><label class="tocitem" for="menuitem-2-3"><span class="docs-label">Showcase</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="gallery/showcase/periodic_table/">Periodic Table to Ranked Bars</a></li><li><a class="tocitem" href="gallery/showcase/pulsar/">Stacked Pulse Profiles</a></li><li><a class="tocitem" href="gallery/showcase/electric_field/">Electric Field of Point Charges</a></li><li><a class="tocitem" href="gallery/showcase/weather_map/">Synoptic Weather Map</a></li><li><a class="tocitem" href="gallery/showcase/focal_mechanisms/">Earthquake Focal Mechanisms</a></li><li><a class="tocitem" href="gallery/showcase/feynman/">Feynman Diagram</a></li><li><a class="tocitem" href="gallery/showcase/climate_sparklines/">Seasonal Climate Sparklines</a></li><li><a class="tocitem" href="gallery/showcase/lorenz/">Lorenz Attractor in 3D</a></li><li><a class="tocitem" href="gallery/showcase/antenna_pattern/">Antenna Array Beam Pattern</a></li><li><a class="tocitem" href="gallery/showcase/mondrian/">Generative Mondrian</a></li><li><a class="tocitem" href="gallery/showcase/clifford/">Clifford Attractor (2M Points)</a></li></ul></li></ul></li><li><span class="tocitem">Reference</span><ul><li><a class="tocitem" href="reference/">Overview</a></li><li><a class="tocitem" href="reference/layers/">Layers &amp; @plot</a></li><li><a class="tocitem" href="reference/transforms/">Grouping &amp; Transforms</a></li><li><a class="tocitem" href="reference/settings/">Axes, Scales, Layout &amp; Theme</a></li><li><a class="tocitem" href="reference/marks/">Shapes, Marks &amp; Units</a></li><li><a class="tocitem" href="reference/rendering/">Rendering, Export &amp; Editing</a></li><li><a class="tocitem" href="reference/motion/">Motion &amp; Morphing</a></li><li><a class="tocitem" href="reference/lowlevel/">Low-Level API</a></li></ul></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li class="is-active"><a href>Home</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Home</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/digiefel/Grafico" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-navbar-link" href="https://github.com/digiefel/Grafico/blob/main/docs/src/index.md" title="Edit source on GitHub"><span class="docs-icon fa-solid"></span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><p>&lt;!– Written from docs/README.jl: edit that file, not this one. –&gt;</p><h1 id="Grafico.jl"><a class="docs-heading-anchor" href="#Grafico.jl">Grafico.jl</a><a id="Grafico.jl-1"></a><a class="docs-heading-anchor-permalink" href="#Grafico.jl" title="Permalink"></a></h1><p>Grafico is a Julia package for data visualization built on <a href="https://docs.makie.org/">Makie</a> and <code>Makie.SpecApi</code>, inspired by <a href="https://github.com/MakieOrg/AlgebraOfGraphics.jl">AlgebraOfGraphics.jl</a> and <a href="https://github.com/davibarreira/Vizagrams.jl">Vizagrams.jl</a>. Plots are assembled from <em>layers</em> that combine data sources, column mappings, group-level computations, and Makie plot types or custom geometric marks.</p><p>Complete plots render directly as <code>Makie.Figure</code> objects in the REPL, notebooks, and scripts. For task-oriented recipes and full examples, browse the <a href="gallery/">gallery</a>; for every option and keyword argument, see the API reference.</p><h2 id="Layers-and-Settings"><a class="docs-heading-anchor" href="#Layers-and-Settings">Layers and Settings</a><a id="Layers-and-Settings-1"></a><a class="docs-heading-anchor-permalink" href="#Layers-and-Settings" title="Permalink"></a></h2><p>A layer starts with <code>data(rows)</code>—where <code>rows</code> is any Tables.jl-compatible table or vector of named tuples—and <code>mapping(x, y; ...)</code>, which maps columns to positions and visual attributes such as <code>color</code>, <code>marker</code>, or <code>linestyle</code>. Multiplying by <code>visual(PlotType)</code> selects the Makie plot type used to draw the layer, and adding layers with <code>+</code> overlays them on the same axes:</p><pre><code class="language-julia hljs">using Grafico, CairoMakie
 
 weather = [
     (
         month = m,
-        temperature = round(base + swing * sin(2π * (m - 4) / 12); digits = 1),
+        temperature = round(
+            base + swing * sin(2π * (m - phase) / 12);
+            digits = 1,
+        ),
         rainfall = round(
             max(0, rain * (1.2 + cos(2π * (m - 1) / 12)) + 7 * sin(2m));
             digits = 1,
         ),
-        wind = 2π * m / 12 + offset,
         city = city,
-    ) for (city, base, swing, rain, offset) in (
-        (&quot;Oslo&quot;, 6.0, 9.0, 60.0, 0.0),
-        (&quot;Rome&quot;, 16.0, 8.0, 50.0, 1.0),
-        (&quot;Lima&quot;, 19.0, 3.0, 8.0, 2.0),
+    ) for (city, base, swing, rain, phase) in (
+        (&quot;Oslo&quot;, 6.0, 9.0, 60.0, 4),
+        (&quot;Rome&quot;, 16.0, 8.0, 50.0, 4),
+        (&quot;Lima&quot;, 19.0, 3.0, 8.0, 10),
     ) for m = 1:12
 ]
+
+month_ticks = (1:2:12, [&quot;Jan&quot;, &quot;Mar&quot;, &quot;May&quot;, &quot;Jul&quot;, &quot;Sep&quot;, &quot;Nov&quot;])
 
 plt =
     data(weather) *
@@ -25,14 +29,14 @@ plt =
         :temperature =&gt; &quot;Temperature (°C)&quot;;
         color = binned(:city),
     ) *
-    (visual(Scatter; markersize = 8) + visual(Lines))
+    (visual(Scatter; markersize = 8) + visual(Lines)) *
+    Axes(x = (; ticks = month_ticks))
 
-plt</code></pre><p><img src="readme/index-2.png" alt/></p><p>Adding two layers with <code>+</code> draws both on the same axes. Multiplying a plot by <em>settings</em>, plot-wide rules for scales, coordinates and the legend, applies them to the whole plot, and multiplying it by a Makie <code>Theme</code> sets its appearance. The order of the settings does not matter:</p><pre><code class="language-julia hljs">styled =
+plt</code></pre><p><img src="readme/index-2.png" alt/></p><p>Plot-wide configuration is multiplied onto a plot in any order:</p><ul><li><code>Scales(...)</code> configures visual channel scales such as <code>color</code>, <code>marker</code>, <code>linestyle</code>, <code>size</code>, and <code>linewidth</code>.</li><li><code>Axes(...)</code> configures axis limits, labels, ticks, transforms, and axis types (<code>Axis</code>, <code>Axis3</code>, <code>PolarAxis</code>).</li><li><code>Layout(...)</code> configures multi-panel sizing, gaps, axis linking, and faceting.</li><li>Makie&#39;s <code>Theme(...)</code> controls appearance and Grafico&#39;s <code>Legend</code> / <code>Colorbar</code> placement options.</li></ul><pre><code class="language-julia hljs">styled =
     plt *
-    scales(color = (; palette = [:seagreen, :darkorange, :purple])) *
-    coord(y = (; limits = (-10, 30))) *
-    legend(position = :bottom) *
-    Theme(Axis = (; xgridvisible = false))</code></pre><p><img src="readme/index-4.png" alt/></p><h3 id="Arguments-and-channels"><a class="docs-heading-anchor" href="#Arguments-and-channels">Arguments and channels</a><a id="Arguments-and-channels-1"></a><a class="docs-heading-anchor-permalink" href="#Arguments-and-channels" title="Permalink"></a></h3><p>Every argument of a plot type has a name: <code>x</code> and <code>y</code> for <code>Scatter</code>, or <code>x</code>, <code>lower</code> and <code>upper</code> for <code>Band</code>. <code>mapping(:a, :b)</code> gives arguments by place, in the order of their names, so it is <code>mapping(x = :a, y = :b)</code> for <code>Scatter</code>. An argument can also be fixed in <code>visual</code>: <code>visual(Lines, [0, 1], [0, 2])</code> draws what <code>lines([0, 1], [0, 2])</code> draws, and <code>mapping(y = :height) * visual(Text; x = 102, text = &quot;mean&quot;)</code> writes at x = 102. Giving an argument both in <code>mapping</code> and in <code>visual</code> is an error.</p><p>A column mapped to a scale is continuous: numbers, dates and times. <code>binned(:column)</code> puts its values into bins, one for each value, and <code>binned(:column, edges)</code> one for each range between two edges, such as <code>binned(:diameter, 0:5:50)</code>. Bins are categories: they split the rows into groups and take the colours of a palette. Strings have no place on a line, so they have to be binned: <code>color = :city</code> fails and asks for <code>color = binned(:city)</code>. Bins of numbers sit on a continuous axis at their values. A bar plot stands on its binned argument: <code>mapping(x = binned(:city), y = :rain)</code> draws upright bars, and <code>mapping(x = :rain, y = binned(:city))</code> bars that lie along y.</p><p>A mapped column reaches the plot through the scale of a <em>channel</em>, a kind of visual quantity such as the x position or the colour. <code>show_channels(PlotType)</code> lists the arguments of each form of a plot type and the channel of each argument and attribute:</p><pre><code class="language-julia hljs">show_channels(Band)</code></pre><pre><code class="nohighlight hljs">Channels of `Band` (attributes from `Makie.attribute_names(Band)`):
+    Scales(color = [:seagreen, :darkorange, :purple]) *
+    Axes(y = (; limits = (-10, 30))) *
+    Theme(Axis = (; xgridvisible = false), Legend = (; position = :bottom))</code></pre><p><img src="readme/index-4.png" alt/></p><h3 id="Arguments,-Channels,-and-Binning"><a class="docs-heading-anchor" href="#Arguments,-Channels,-and-Binning">Arguments, Channels, and Binning</a><a id="Arguments,-Channels,-and-Binning-1"></a><a class="docs-heading-anchor-permalink" href="#Arguments,-Channels,-and-Binning" title="Permalink"></a></h3><p>Every plot type has named positional arguments: <code>x</code> and <code>y</code> for <code>Scatter</code>, or <code>x</code>, <code>lower</code>, and <code>upper</code> for <code>Band</code>. Positional arguments passed to <code>mapping(:a, :b)</code> match those names in order, so <code>mapping(:a, :b)</code> is equivalent to <code>mapping(x = :a, y = :b)</code> for <code>Scatter</code>. Constants can be fixed directly in <code>visual</code> instead: <code>visual(Lines, [0, 1], [0, 2])</code> draws a fixed line segment, and <code>mapping(y = :height) * visual(Makie.Text; x = 102, text = &quot;mean&quot;)</code> places labels at a fixed <code>x</code>. Supplying the same argument in both <code>mapping</code> and <code>visual</code> throws an error.</p><p>By default, mapped numeric, date, and time columns are treated as continuous variables. Wrapping a column in <code>binned(:column)</code> turns it into discrete categories (one per unique value), and <code>binned(:column, edges)</code> groups numbers into half-open intervals such as <code>binned(:diameter, 0:5:50)</code>. Binned variables split rows into groups and use categorical palettes. Non-numeric columns such as strings cannot lie on a continuous scale and must be wrapped in <code>binned(...)</code> (for example, <code>color = binned(:city)</code>). Numeric bins remain positioned at their midpoint values on continuous axes, so binned summaries can share an axis with raw data. For bar plots, the binned argument sets orientation: <code>mapping(x = binned(:city), y = :rain)</code> draws vertical bars, whereas swapping <code>x</code> and <code>y</code> draws horizontal bars.</p><p>Mapped columns pass through the scale of a <em>channel</em> (such as <code>X</code>, <code>Y</code>, or <code>Color</code>). Call <code>show_channels(PlotType)</code> to inspect the argument signatures and channels supported by any Makie plot type:</p><pre><code class="language-julia hljs">show_channels(Band)</code></pre><pre><code class="nohighlight hljs">Channels of `Band` (attributes from `Makie.attribute_names(Band)`):
 
 With the arguments x, lower, upper:
  - x → depends on direction: x → X, y → Y
@@ -40,7 +44,7 @@ With the arguments x, lower, upper:
  - upper → depends on direction: x → Y, y → X
  - color → Color
  - strokecolor → Color
-</code></pre><h2 id="The-@plot-macro-and-item-paths"><a class="docs-heading-anchor" href="#The-@plot-macro-and-item-paths">The <code>@plot</code> macro and item paths</a><a id="The-@plot-macro-and-item-paths-1"></a><a class="docs-heading-anchor-permalink" href="#The-@plot-macro-and-item-paths" title="Permalink"></a></h2><p><code>@plot</code> writes a multi-layer plot block where each line inherits the header&#39;s data and mappings. A line that cannot show one of the header&#39;s roles leaves that role out; for example, <code>visual(Lines)</code> ignores <code>markersize</code> when the header maps it. Prefixing a line with <code>@invisible</code> keeps the line in the declaration without drawing it:</p><pre><code class="language-julia hljs">climate = @plot data(weather) * mapping(
+</code></pre><h2 id="The-@plot-Macro-and-Reusable-Templates"><a class="docs-heading-anchor" href="#The-@plot-Macro-and-Reusable-Templates">The <code>@plot</code> Macro and Reusable Templates</a><a id="The-@plot-Macro-and-Reusable-Templates-1"></a><a class="docs-heading-anchor-permalink" href="#The-@plot-Macro-and-Reusable-Templates" title="Permalink"></a></h2><p><code>@plot</code> defines a multi-layer plot block where each line inherits the header&#39;s data and mappings. Attributes that a given plot type does not support are dropped automatically for that layer—for example, <code>visual(Lines)</code> ignores a header&#39;s <code>markersize</code> mapping while <code>visual(Scatter)</code> uses it. Prefixing a line with <code>@invisible</code> keeps it in the plot definition without rendering it:</p><pre><code class="language-julia hljs">climate = @plot data(weather) * mapping(
     :month,
     :temperature;
     color = binned(:city),
@@ -49,22 +53,11 @@ With the arguments x, lower, upper:
     visual(Scatter)
     visual(Lines)
     @invisible mapping(binned(:month), :rainfall) * visual(BarPlot)
-    legend(color = &quot;$(:city)&quot;)
+    Axes(x = (; ticks = month_ticks))
+    Scales(color = (; title = &quot;City&quot;), size = (; title = &quot;Rainfall (mm)&quot;))
 end
 
-# Without @plot, the same plot is a sum of lines over the header. The hidden
-# line is left out, and the legend text, which reads each entry&#39;s city, has no
-# equivalent:
-# data(weather) *
-# mapping(
-#     :month,
-#     :temperature;
-#     color = binned(:city),
-#     markersize = :rainfall,
-# ) *
-# (visual(Scatter) + visual(Lines))
-
-climate</code></pre><p><img src="readme/index-8.png" alt/></p><p>When you omit <code>data(...)</code>, <code>@plot</code> produces a <em>declaration</em>, a plot template that takes its items when you multiply it by <code>data(items)</code>. Inside <code>mapping</code>, a dotted symbol such as <code>:data.day</code> reads the field <code>day</code> of <code>:data</code> from each item, while a plain symbol such as <code>:plant</code> reads a per-item value and repeats it across the points of <code>:data.day</code>:</p><pre><code class="language-julia hljs">items = (
+climate</code></pre><p><img src="readme/index-8.png" alt/></p><p>Omitting <code>data(...)</code> turns <code>@plot</code> into a reusable <em>declaration</em> (template) that accepts data later via <code>data(items) * template</code>. Inside <code>mapping</code>, dotted symbols such as <code>:data.day</code> read nested fields from each item, while plain symbols like <code>:plant</code> broadcast per-item metadata across the points of <code>:data.day</code>:</p><pre><code class="language-julia hljs">items = (
     plant = [&quot;basil&quot;, &quot;mint&quot;, &quot;thyme&quot;],
     data = (
         day = [[0, 7, 14, 21], [0, 7, 14, 21], [0, 7, 14, 21]],
@@ -85,35 +78,38 @@ growth = @plot mapping(
     visual(Lines)
 end
 
-data(items) * growth</code></pre><p><img src="readme/index-10.png" alt/></p><p>An expression such as <code>maximum(:data.height)</code> computes one summary number for each item:</p><pre><code class="language-julia hljs">tallest = @plot mapping(
-    binned(:plant),
-    maximum(:data.height) =&gt; &quot;Final height (cm)&quot;,
-) * visual(BarPlot)
-data(items) * tallest</code></pre><p><img src="readme/index-12.png" alt/></p><h3 id="Multiple-vertical-series-and-secondary-axes"><a class="docs-heading-anchor" href="#Multiple-vertical-series-and-secondary-axes">Multiple vertical series and secondary axes</a><a id="Multiple-vertical-series-and-secondary-axes-1"></a><a class="docs-heading-anchor-permalink" href="#Multiple-vertical-series-and-secondary-axes" title="Permalink"></a></h3><p>A mapping can place several series on the vertical axis with <code>y</code>, <code>y2</code>, <code>y3</code>, and so on. <code>ydims()</code> maps the series identity to a visual role such as <code>color</code>, <code>marker</code>, or <code>linestyle</code>:</p><pre><code class="language-julia hljs">oslo = filter(row -&gt; row.city == &quot;Oslo&quot;, weather)
+data(items) * growth</code></pre><p><img src="readme/index-10.png" alt/></p><p>Summary expressions like <code>maximum(:data.height)</code> reduce each item to a single scalar:</p><pre><code class="language-julia hljs">tallest =
+    @plot mapping(
+        binned(:plant) =&gt; &quot;Plant&quot;,
+        maximum(:data.height) =&gt; &quot;Final height (cm)&quot;,
+    ) * visual(BarPlot)
+data(items) * tallest</code></pre><p><img src="readme/index-12.png" alt/></p><h3 id="Multiple-Series-and-Secondary-Axes"><a class="docs-heading-anchor" href="#Multiple-Series-and-Secondary-Axes">Multiple Series and Secondary Axes</a><a id="Multiple-Series-and-Secondary-Axes-1"></a><a class="docs-heading-anchor-permalink" href="#Multiple-Series-and-Secondary-Axes" title="Permalink"></a></h3><p>Pass <code>y</code>, <code>y2</code>, <code>y3</code>, and so on in <code>mapping</code> to plot multiple columns against the vertical axis, and map <code>ydims()</code> to a visual role such as <code>color</code>, <code>marker</code>, or <code>linestyle</code> to distinguish them:</p><pre><code class="language-julia hljs">oslo = filter(row -&gt; row.city == &quot;Oslo&quot;, weather)
 
 feels = @plot data(oslo) * mapping(;
-    x = :month,
+    x = :month =&gt; &quot;Month&quot;,
     y = :temperature =&gt; &quot;Air&quot;,
-    y2 = (:temperature =&gt; t -&gt; t - 4) =&gt; &quot;Feels like&quot;,
+    y2 = (:temperature =&gt; t -&gt; t - 4) =&gt; &quot;Wind chill&quot;,
     color = ydims(),
 ) begin
-    visual(Lines)
+    visual(Lines; linewidth = 2)
+    Axes(x = (; ticks = month_ticks), y = (; label = &quot;Temperature (°C)&quot;))
 end
 
-feels</code></pre><p><img src="readme/index-14.png" alt/></p><p>Giving <code>y2</code> its own entry in <code>scales</code> or <code>coord</code> draws <code>y2</code> against a right-hand vertical axis with its own scale and label:</p><pre><code class="language-julia hljs">two_axes = @plot data(oslo) * mapping(;
-    x = :month,
+feels</code></pre><p><img src="readme/index-14.png" alt/></p><p>Configuring <code>y2</code> in <code>Axes(...)</code> attaches it to an independent right-hand vertical axis with its own scale and label:</p><pre><code class="language-julia hljs">two_axes = @plot data(oslo) * mapping(;
+    x = :month =&gt; &quot;Month&quot;,
     y = :temperature =&gt; &quot;Temperature&quot;,
     y2 = :rainfall =&gt; &quot;Rainfall&quot;,
     color = ydims(),
 ) begin
-    visual(Lines)
-    scales(
+    visual(Lines; linewidth = 2)
+    Axes(
+        x = (; ticks = month_ticks),
         y = (; label = &quot;Temperature (°C)&quot;),
         y2 = (; label = &quot;Rainfall (mm)&quot;),
     )
 end
 
-two_axes</code></pre><p><img src="readme/index-16.png" alt/></p><h2 id="Computing-on-groups-of-rows"><a class="docs-heading-anchor" href="#Computing-on-groups-of-rows">Computing on groups of rows</a><a id="Computing-on-groups-of-rows-1"></a><a class="docs-heading-anchor-permalink" href="#Computing-on-groups-of-rows" title="Permalink"></a></h2><p>A line such as <code>m = apply(:temperature =&gt; mean)</code> computes on groups of rows. Binned roles, such as <code>color = binned(:cup)</code>, and <code>group</code> make the groups: here one group for each cup. <code>mean</code> runs once for each group, on that group&#39;s whole column <code>temperature</code>, and <code>m</code> becomes a table with one row for each cup, a <em>result</em>. Later lines read its columns by name, such as <code>m.temperature</code>.</p><p>Here a cup of tea and a cup of coffee cool down in a room at 20 °C. <code>m</code> holds the mean temperature of each cup, which a horizontal line draws and the legend writes:</p><pre><code class="language-julia hljs">using Statistics: mean, std
+two_axes</code></pre><p><img src="readme/index-16.png" alt/></p><h2 id="Computing-on-Groups-with-apply"><a class="docs-heading-anchor" href="#Computing-on-Groups-with-apply">Computing on Groups with <code>apply</code></a><a id="Computing-on-Groups-with-apply-1"></a><a class="docs-heading-anchor-permalink" href="#Computing-on-Groups-with-apply" title="Permalink"></a></h2><p>Calling <code>m = apply(:temperature =&gt; mean)</code> runs <code>mean</code> once per group on that group&#39;s entire <code>temperature</code> vector and binds the resulting table (<code>Result</code>) to <code>m</code>. Groups are formed from binned/categorical roles (such as <code>color = binned(:cup)</code>) and any explicit <code>group</code> mapping. Later lines in the <code>@plot</code> block can reference columns of <code>m</code> directly, as in <code>m.temperature</code>, and legend labels can interpolate them:</p><pre><code class="language-julia hljs">using Statistics: mean, std
 
 cups = [
     (
@@ -134,11 +130,16 @@ cooled = @plot data(cups) * mapping(
 ) begin
     visual(Scatter)
     m = apply(:temperature =&gt; mean)
-    mapping(y = m.temperature) * visual(HLines)
-    legend(color = &quot;$(:cup): mean $(round(m.temperature; digits = 1)) °C&quot;)
+    mapping(y = m.temperature) * visual(HLines; linestyle = :dash)
+    Scales(
+        color = (;
+            title = &quot;Drink&quot;,
+            labels = &quot;$(:cup): mean $(round(m.temperature; digits = 1)) °C&quot;,
+        ),
+    )
 end
 
-cooled</code></pre><p><img src="readme/index-18.png" alt/></p><p>What the function returns decides the shape of the result: a single value gives one row for each group, and a named tuple gives one column for each of its names. Here <code>spread</code> returns the mean and the standard deviation of a group&#39;s temperatures. The colour makes a group of each city, and <code>group = :month</code> splits each city by month, so <code>spread</code> gets the four temperatures of one city in one month. <code>s</code> keeps the mapping of the plot for the columns it has, so <code>s * visual(ScatterLines)</code> draws the month on x and the mean temperature on y, in the colour of its city:</p><pre><code class="language-julia hljs">years = [
+cooled</code></pre><p><img src="readme/index-18.png" alt/></p><p>The return value of the function passed to <code>apply</code> determines the shape of the result: returning a scalar produces one row per group, while returning a <code>NamedTuple</code> creates one column per field. Here <code>group = :month</code> subdivides each city by month so <code>spread</code> computes the mean and standard deviation across four simulated years:</p><pre><code class="language-julia hljs">years = [
     (
         row...,
         year = y,
@@ -149,24 +150,24 @@ cooled</code></pre><p><img src="readme/index-18.png" alt/></p><p>What the functi
 spread(t) = (; temperature = mean(t), sd = std(t))
 
 summary_plot = @plot data(years) *
-      mapping(:month, :temperature; color = binned(:city), group = :month) begin
+      mapping(
+          :month =&gt; &quot;Month&quot;,
+          :temperature =&gt; &quot;Temperature (°C)&quot;;
+          color = binned(:city),
+          group = :month,
+      ) begin
     s = apply(:temperature =&gt; spread)
     s * visual(ScatterLines)
     mapping(s.month, s.temperature, s.sd) * visual(Errorbars)
+    Axes(x = (; ticks = month_ticks))
 end
 
-# Without @plot:
-# data(years) *
-# mapping(:month, :temperature; color = binned(:city), group = :month) *
-# apply(:temperature =&gt; spread) *
-# (visual(ScatterLines) + mapping(:sd) * visual(Errorbars))
-
-summary_plot</code></pre><p><img src="readme/index-20.png" alt/></p><h2 id="Shapes-and-marks"><a class="docs-heading-anchor" href="#Shapes-and-marks">Shapes and marks</a><a id="Shapes-and-marks-1"></a><a class="docs-heading-anchor-permalink" href="#Shapes-and-marks" title="Permalink"></a></h2><p>A visual that fixes all its arguments, such as <code>visual(Lines, [0, 1], [0, 0])</code>, draws a <em>shape</em>: lines, points, text, a polygon or arrows around the origin. <code>T(dx, dy)</code> moves a shape, <code>U(sx, sy)</code> scales it and <code>R(θ)</code> turns it counter-clockwise, each multiplied on its left, and <code>+</code> puts shapes together (an algebra inspired by <code>Vizagrams.jl</code>). Grafico also has three <em>marks</em>, structs that draw shapes: <code>CircleMark(x, y, r)</code>, <code>RectMark(x, y, w, h)</code> and <code>SectorMark(x, y, r, from, to)</code>. <code>visual(CircleMark; r = 0.35)</code> fixes the fields of a mark as it fixes the arguments of a plot type, and a setting that is no field, such as <code>color</code>, goes to the shapes of the mark:</p><pre><code class="language-julia hljs">badge =
+summary_plot</code></pre><p><img src="readme/index-20.png" alt/></p><h2 id="Shapes,-Layout-Combinators,-and-Custom-Marks"><a class="docs-heading-anchor" href="#Shapes,-Layout-Combinators,-and-Custom-Marks">Shapes, Layout Combinators, and Custom Marks</a><a id="Shapes,-Layout-Combinators,-and-Custom-Marks-1"></a><a class="docs-heading-anchor-permalink" href="#Shapes,-Layout-Combinators,-and-Custom-Marks" title="Permalink"></a></h2><p>Any <code>visual</code> call with all of its arguments fixed—such as <code>visual(Lines, [0, 1], [0, 0])</code>—acts as a geometric <em>shape</em> centered on the origin. Shapes follow the diagram algebra of Vizagrams.jl: <code>T(dx, dy)</code> translates, <code>U(sx, sy)</code> scales, <code>R(θ)</code> rotates counter-clockwise (multiplied on the left), and <code>+</code> layers shapes together. Three built-in marks simplify common geometry: <code>CircleMark(x, y, r)</code>, <code>RectMark(x, y, w, h)</code>, and <code>SectorMark(x, y, r, from, to)</code>. Extra keyword arguments such as <code>color</code> are forwarded to the underlying primitives:</p><pre><code class="language-julia hljs">reticle =
     T(1.5, 2.0) * (
         visual(
             CircleMark;
             r = 0.35,
-            color = (:crimson, 0.25),
+            color = (:crimson, 0.2),
             strokecolor = :crimson,
             strokewidth = 2,
         ) +
@@ -176,92 +177,161 @@ summary_plot</code></pre><p><img src="readme/index-20.png" alt/></p><h2 id="Shap
         visual(
             Makie.Text,
             0.0,
-            0.4;
+            0.42;
             text = &quot;target&quot;,
             fontsize = 14,
             align = (:center, :bottom),
         )
     )
 
-badge</code></pre><p><img src="readme/index-22.png" alt/></p><p><code>anchor</code>, <code>above</code> and <code>beside</code> place shapes next to each other, and <code>boundingbox</code> gives the rectangle around one. Here a bar 10 °C tall, with its label above it, stands below the curves as a scale bar:</p><pre><code class="language-julia hljs">bar = anchor(visual(RectMark; w = 0.15, h = 10.0), :bottom)
+@plot mapping() begin
+    reticle
+    Axes(aspect = DataAspect(), x = (; limits = (0.95, 2.05)), y = (; limits = (1.45, 2.55)))
+end</code></pre><p><img src="readme/index-22.png" alt/></p><p><code>anchor</code>, <code>above</code>, and <code>beside</code> position shapes relative to each other using <code>boundingbox</code>. This is especially useful for physical scale bars on images or spatial maps without coordinate axes—for example, adding a 50 µm scale bar to a 2D microscopy scan:</p><pre><code class="language-julia hljs">scan = [
+    (
+        x = x,
+        y = y,
+        intensity = exp(-((x - 110)^2 + (y - 95)^2) / 900) +
+                    0.7exp(-((x - 190)^2 + (y - 130)^2) / 600),
+    ) for x in range(0, 250; length = 120) for y in range(0, 200; length = 100)
+]
+
+bar = anchor(visual(RectMark; w = 50.0, h = 4.0, color = :white), :bottom)
 scale_bar = above(
-    visual(Makie.Text, 0, 0; text = &quot;10 °C&quot;, fontsize = 12),
+    visual(Makie.Text, 0, 0; text = &quot;50 µm&quot;, fontsize = 13, color = :white, align = (:center, :bottom)),
     bar;
-    spacing = 0.5,
+    spacing = 4.0,
 )
 
-scatter_layer =
-    data(weather) *
-    mapping(:month, :temperature; color = binned(:city)) *
-    visual(Scatter)
-scatter_layer + T(6.5, -3.0) * scale_bar</code></pre><p><img src="readme/index-24.png" alt/></p><p>A mark of your own is a struct and a method of <code>Grafico.visual</code> that returns its shapes. Its fields are fixed in <code>visual</code> or mapped from columns, as the arguments of a plot type are, and a mark without the fields <code>x</code> and <code>y</code> sits at the positions of its row. The type of a field says which scale a mapped column goes through: <code>size::SizeChannel</code> takes the size scale, <code>color::ColorChannel</code> the colour scale and <code>r::DeltaXChannel</code> holds a length on the x axis, while a field of any other type, such as <code>angle::Float64</code>, takes the values of its column as they are. Each channel computes as the value it holds. Here each row draws an arrow turned by the wind:</p><pre><code class="language-julia hljs">struct Wind
+microscopy =
+    data(scan) *
+    mapping(:x, :y, :intensity =&gt; &quot;Intensity (a.u.)&quot;) *
+    visual(Heatmap; colormap = :magma) +
+    T(210.0, 16.0) * scale_bar
+
+microscopy *
+    Axes(
+        aspect = DataAspect(),
+        xgridvisible = false,
+        ygridvisible = false,
+        xticksvisible = false,
+        yticksvisible = false,
+        xticklabelsvisible = false,
+        yticklabelsvisible = false,
+        xlabelvisible = false,
+        ylabelvisible = false,
+    )</code></pre><p><img src="readme/index-24.png" alt/></p><p>To define a custom mark, declare a Julia struct and implement <code>Grafico.visual(m::MyMark)</code> returning shapes around the origin. Fields are either fixed in <code>visual</code> or mapped from columns. If a mark has no <code>x</code> or <code>y</code> fields, Grafico positions each instance at the row&#39;s mapped coordinates. Channel field types select the visual scale: <code>ColorChannel</code> passes through the color scale, <code>SizeChannel</code> through the size scale, and <code>DeltaXChannel</code> represents a length along <code>x</code>, while plain types like <code>Float64</code> pass raw column values through unchanged:</p><pre><code class="language-julia hljs">struct WindArrow
     angle::Float64
+    color::ColorChannel
 end
-Grafico.visual(w::Wind) = R(w.angle) * visual(Arrows2D, 0, 0, pixels(24), 0)
+Grafico.visual(w::WindArrow) =
+    R(w.angle) * visual(
+        Arrows2D,
+        pixels(-10),
+        0,
+        pixels(20),
+        0;
+        color = w.color,
+        shaftwidth = 1.6,
+        tipwidth = 7,
+        tiplength = 7,
+    )
 
-glyphs =
-    data(weather) *
-    mapping(:month, :temperature; angle = :wind, color = binned(:city)) *
-    visual(Wind)
+wind_grid = [
+    begin
+        r = hypot(x, y)
+        speed = r * exp(-r^2 / 3.5)
+        (x = x, y = y, angle = atan(x, -y), speed = speed)
+    end for x in range(-2.0, 2.0; length = 9) for y in range(-2.0, 2.0; length = 9)
+    if hypot(x, y) &gt; 0.35
+]
 
-glyphs</code></pre><p><img src="readme/index-26.png" alt/></p><h3 id="Units"><a class="docs-heading-anchor" href="#Units">Units</a><a id="Units-1"></a><a class="docs-heading-anchor-permalink" href="#Units" title="Permalink"></a></h3><p>A number in a shape is a value on the axis. Three functions give other units: <code>pixels(14)</code> is 14 pixels, the unit of <code>fontsize</code>; <code>relative(0.85)</code> is 85 % of the panel, from its left or bottom edge; and <code>scaled(2.5)</code> is a place in the space of the scale of the axis, such as halfway between the second and the third category. A shape can also be a line of <code>@plot</code>: it is then drawn once, in the panel, and takes neither the data nor the mapping of the header.</p><pre><code class="language-julia hljs">time = collect(0.0:0.25:6.0)
-df = (;
-    time,
-    signal = 1.6 .* exp.(-(time .- 4.2) .^ 2) .+ 0.2,
-    angle = 0.25 .* time,
+data(wind_grid) *
+mapping(:x =&gt; &quot;x (km)&quot;, :y =&gt; &quot;y (km)&quot;; angle = :angle, color = :speed =&gt; &quot;Speed (m/s)&quot;) *
+visual(WindArrow) *
+Scales(color = :viridis) *
+Axes(aspect = DataAspect(), x = (; limits = (-2.6, 2.6)), y = (; limits = (-2.6, 2.6)))</code></pre><p><img src="readme/index-26.png" alt/></p><h3 id="Mixing-Data,-Pixel,-and-Panel-Coordinates"><a class="docs-heading-anchor" href="#Mixing-Data,-Pixel,-and-Panel-Coordinates">Mixing Data, Pixel, and Panel Coordinates</a><a id="Mixing-Data,-Pixel,-and-Panel-Coordinates-1"></a><a class="docs-heading-anchor-permalink" href="#Mixing-Data,-Pixel,-and-Panel-Coordinates" title="Permalink"></a></h3><p>Plain numbers in shapes use axis data units. Three helpers express other coordinate systems:</p><ul><li><code>pixels(n)</code> measures screen pixels (the same unit as <code>fontsize</code> and <code>markersize</code>).</li><li><code>relative(f)</code> measures a fraction of the panel from its left or bottom edge (<code>0</code> to <code>1</code>).</li><li><code>scaled(v)</code> measures a position in transformed scale space (e.g. halfway between categories <code>2</code> and <code>3</code> at <code>scaled(2.5)</code>).</li></ul><p>Units can be combined inside a single shape. For example, on a Gaussian signal peak, the FWHM measurement line spans data coordinates while its end-caps and label offsets remain a fixed number of pixels, and the annotation box stays pinned to the upper-left corner when you zoom:</p><pre><code class="language-julia hljs">t_sig = collect(0.0:0.05:6.0)
+t0, σ, baseline, amp = 3.5, 0.65, 0.2, 1.6
+peak_y = baseline + amp
+y_hm = baseline + amp / 2
+half_w = σ * sqrt(2log(2))
+fwhm_label = &quot;FWHM = $(round(2half_w; digits = 2)) s&quot;
+
+pulse_df = (;
+    time = t_sig,
+    signal = baseline .+ amp .* exp.(-((t_sig .- t0) ./ σ) .^ 2 ./ 2),
 )
 
-scalebar =
-    visual(Lines, [0, 1], [0, 0]; linewidth = 3) +
-    T(0.5, 0) *
-    T(0, pixels(4)) *
-    visual(Makie.Text, 0, 0; text = &quot;1 s&quot;, align = (:center, :bottom))
+fwhm_bar =
+    visual(Lines, [t0 - half_w, t0 + half_w], [y_hm, y_hm]; color = :crimson, linewidth = 2) +
+    T(t0 - half_w, y_hm) * visual(Lines, [0, 0], [pixels(-5), pixels(5)]; color = :crimson, linewidth = 2) +
+    T(t0 + half_w, y_hm) * visual(Lines, [0, 0], [pixels(-5), pixels(5)]; color = :crimson, linewidth = 2) +
+    T(t0, y_hm) * T(0, pixels(6)) * visual(
+        Makie.Text,
+        0,
+        0;
+        text = fwhm_label,
+        color = :crimson,
+        fontsize = 11,
+        align = (:center, :bottom),
+    )
 
-struct Tick
-    angle::Float64
-end
-Grafico.visual(t::Tick) = R(t.angle) * visual(Lines, [0, pixels(14)], [0, 0])
-
-marked = @plot data(df) * mapping(:time, :signal) begin
-    visual(Lines)
-    # at a point of the data
-    T(4.2, 1.6) * visual(Makie.Text, 0, 0; text = &quot;peak&quot;)
-    # in the corner of the panel, 1 s long
-    T(relative(0.75), relative(0.06)) * scalebar
-    # 14 pixels long, once for each row
-    mapping(angle = :angle) * visual(Tick)
-    # from x = 3 to 5, over the whole height
-    visual(VSpan, 3, 5; color = (:gray50, 0.2))
-end
-
-marked</code></pre><p><img src="readme/index-28.png" alt/></p><p>Grafico computes the points of a shape with units again whenever the limits or the size of the panel change, so the scale bar stays in its corner when you zoom. Within it, the bar keeps its length of 1 on the axis, and the label stays 4 pixels above its middle: a <code>T</code> that comes later, on the right, moves from the place set by the <code>T</code> on its left. The limits of the axes include a coordinate of a shape only when it is a value on the axis, so the scale bar never widens them.</p><h2 id="Composing-multi-panel-figures"><a class="docs-heading-anchor" href="#Composing-multi-panel-figures">Composing multi-panel figures</a><a id="Composing-multi-panel-figures-1"></a><a class="docs-heading-anchor-permalink" href="#Composing-multi-panel-figures" title="Permalink"></a></h2><p>Any two plots (or shapes) combine side by side with <code>a | b</code> (<code>hcat</code>), top to bottom with <code>a / b</code> (<code>vcat</code>), or in a grid with <code>[a b; c d]</code>:</p><pre><code class="language-julia hljs">left_panel =
+@plot data(pulse_df) * mapping(:time =&gt; &quot;Time (s)&quot;, :signal =&gt; &quot;Signal (V)&quot;) begin
+    visual(VSpan, 2.5, 4.5; color = (:steelblue, 0.12))
+    visual(Lines; linewidth = 2)
+    visual(Scatter, [t0], [peak_y]; color = :black, markersize = 7)
+    T(t0, peak_y) * T(0, pixels(8)) * visual(
+        Makie.Text,
+        0,
+        0;
+        text = &quot;peak&quot;,
+        fontsize = 12,
+        align = (:center, :bottom),
+    )
+    fwhm_bar
+    T(relative(0.04), relative(0.94)) * visual(
+        Makie.Text,
+        0,
+        0;
+        text = &quot;Pulse A\nSNR = 42 dB&quot;,
+        fontsize = 11,
+        color = :gray30,
+        align = (:left, :top),
+    )
+    Axes(y = (; limits = (0.0, 2.15)))
+end</code></pre><p><img src="readme/index-28.png" alt/></p><p>Shapes containing <code>pixels</code>, <code>relative</code>, or <code>scaled</code> coordinates are recomputed automatically when axis limits or figure size change, and non-data coordinates do not expand automatic axis limits.</p><h2 id="Composing-Multi-Panel-Figures"><a class="docs-heading-anchor" href="#Composing-Multi-Panel-Figures">Composing Multi-Panel Figures</a><a id="Composing-Multi-Panel-Figures-1"></a><a class="docs-heading-anchor-permalink" href="#Composing-Multi-Panel-Figures" title="Permalink"></a></h2><p>Any two plots or shapes compose side by side with <code>|</code>, vertically with <code>/</code>, or in a 2D grid with <code>[a b; c d]</code>. Setting <code>Theme(Legend = (; merge = true, ...))</code> merges matching legends into a single shared legend:</p><pre><code class="language-julia hljs">left_panel =
     data(weather) *
-    mapping(:month, :temperature; color = binned(:city)) *
-    visual(Lines)
+    mapping(:month =&gt; &quot;Month&quot;, :temperature =&gt; &quot;Temperature (°C)&quot;; color = binned(:city)) *
+    visual(Lines; linewidth = 2) *
+    Axes(x = (; ticks = month_ticks))
+
 right_panel =
     data(weather) *
-    mapping(:month, :rainfall; color = binned(:city)) *
-    visual(Lines)
+    mapping(:month =&gt; &quot;Month&quot;, :rainfall =&gt; &quot;Rainfall (mm)&quot;; color = binned(:city)) *
+    visual(Lines; linewidth = 2) *
+    Axes(x = (; ticks = month_ticks))
+
 bottom_bar =
     data(weather) *
     mapping(
-        binned(:city),
+        binned(:city) =&gt; &quot;City&quot;,
         :rainfall =&gt; &quot;Mean rainfall (mm)&quot;;
         color = binned(:city),
     ) *
     apply(:rainfall =&gt; mean) *
     visual(BarPlot)
 
-(left_panel | right_panel) / bottom_bar</code></pre><p><img src="readme/index-30.png" alt/></p><h2 id="Reactive-figures-with-Observables-and-@manipulate"><a class="docs-heading-anchor" href="#Reactive-figures-with-Observables-and-@manipulate">Reactive figures with <code>Observable</code>s and <code>@manipulate</code></a><a id="Reactive-figures-with-Observables-and-@manipulate-1"></a><a class="docs-heading-anchor-permalink" href="#Reactive-figures-with-Observables-and-@manipulate" title="Permalink"></a></h2><p>Every plot in <code>Grafico</code> compiles to a declarative <code>Makie.SpecApi.GridLayout</code> through <code>spec(plot)</code> (or <code>spec(declaration, input)</code>). When you pass a <code>Makie.Observable</code> to <code>figure</code>, Makie diff-updates the existing axes and plots in place whenever the observable changes:</p><pre><code class="language-julia hljs">live_rows = Observable(weather[1:12])
+((left_panel | right_panel) / bottom_bar) *
+    Theme(Legend = (; merge = true, position = :bottom))</code></pre><p><img src="readme/index-30.png" alt/></p><h2 id="Reactive-Figures-and-@manipulate"><a class="docs-heading-anchor" href="#Reactive-Figures-and-@manipulate">Reactive Figures and <code>@manipulate</code></a><a id="Reactive-Figures-and-@manipulate-1"></a><a class="docs-heading-anchor-permalink" href="#Reactive-Figures-and-@manipulate" title="Permalink"></a></h2><p>Every plot compiles to a declarative <code>Makie.SpecApi.GridLayout</code> through <code>spec(plot)</code> (or <code>spec(declaration, input)</code>). When inputs are wrapped in <code>Observable</code>, <code>figure</code> updates the existing Makie axes and plots in place whenever an observable changes:</p><pre><code class="language-julia hljs">live_rows = Observable(weather[1:12])
 live_plot =
     data(live_rows) *
-    mapping(:month, :temperature; color = binned(:city)) *
-    visual(ScatterLines)
+    mapping(:month =&gt; &quot;Month&quot;, :temperature =&gt; &quot;Temperature (°C)&quot;; color = binned(:city)) *
+    visual(ScatterLines) *
+    Axes(x = (; ticks = month_ticks))
 fig = figure(live_plot)
 
-# Updating the observable updates `fig` in place:
 live_rows[] = weather
-fig</code></pre><p><img src="readme/index-32.png" alt/></p><p>For quick interactive exploration, <code>@manipulate</code> builds a <code>Makie.Figure</code> with sliders for numeric ranges, toggles for booleans, and drop-down menus for other collections, and updates the plot in place as you move the controls:</p><pre><code class="language-julia hljs">@manipulate for power = 1.0:0.1:3.0,
+fig</code></pre><p><img src="readme/index-32.png" alt/></p><p>For interactive exploration, <code>@manipulate</code> builds a <code>Makie.Figure</code> with sliders for numeric ranges, toggles for booleans, and dropdown menus for other collections:</p><pre><code class="language-julia hljs">@manipulate for power = 1.0:0.1:3.0,
     show_scatter in (true, false),
     palette in [:viridis, :plasma]
 
@@ -273,25 +343,29 @@ fig</code></pre><p><img src="readme/index-32.png" alt/></p><p>For quick interact
     data(curve_rows) *
     mapping(:x, :y; color = binned(:group)) *
     shown *
-    scales(color = (; colormap = palette))
-end</code></pre><p><img src="readme/index-34.png" alt/></p><h2 id="Editing-a-plot-and-printing-its-code"><a class="docs-heading-anchor" href="#Editing-a-plot-and-printing-its-code">Editing a plot and printing its code</a><a id="Editing-a-plot-and-printing-its-code-1"></a><a class="docs-heading-anchor-permalink" href="#Editing-a-plot-and-printing-its-code" title="Permalink"></a></h2><p>A plot is a value of type <code>Graphic</code>, and <code>repr(plot)</code> prints <code>@plot</code> code that makes it again. The editing functions each give a new plot with one part changed: a line, given by its place among the lines of the block or, for a named line such as <code>f = apply(...)</code>, by its name <code>:f</code>, a mapping, a scale, the legend, the theme and the other settings.</p><pre><code class="language-julia hljs">plot = @plot data(weather) * mapping(:month, :temperature) begin
+    Scales(color = palette)
+end</code></pre><p><img src="readme/index-34.png" alt/></p><h2 id="Editing-Plots-Programmatically-and-Printing-Code"><a class="docs-heading-anchor" href="#Editing-Plots-Programmatically-and-Printing-Code">Editing Plots Programmatically and Printing Code</a><a id="Editing-Plots-Programmatically-and-Printing-Code-1"></a><a class="docs-heading-anchor-permalink" href="#Editing-Plots-Programmatically-and-Printing-Code" title="Permalink"></a></h2><p>A plot is an immutable <code>Graphic</code> value, and <code>repr(plot)</code> prints valid <code>@plot</code> code that reproduces it. Editing functions in the <code>public</code> API (<code>set_visual</code>, <code>set_mapping</code>, <code>add_line</code>, <code>set_theme</code>, <code>set_axes</code>, and others) return a modified copy with one part changed. Lines are addressed either by index or by variable name (e.g. <code>:f</code> for <code>f = apply(...)</code>):</p><pre><code class="language-julia hljs">base_plot = @plot data(weather) * mapping(:month, :temperature) begin
     visual(Scatter)
 end
-plot = Grafico.set_visual(plot, 1, :color, :red)
-plot =
-    Grafico.add_line(plot, T(7, 25) * visual(Makie.Text, 0, 0; text = &quot;summer&quot;))
-plot = Grafico.set_legend(plot, :position, :top)
-print(repr(plot))</code></pre><pre><code class="nohighlight hljs">@plot data(weather) * mapping(:month, :temperature) begin
-    visual(Scatter; color = :red)
-    T(7, 25) * visual(Makie.Text, 0, 0; text = &quot;summer&quot;)
-    legend(position = :top)
-end</code></pre><p>A table of data or a function prints as the code that gave it in the <code>@plot</code> block, such as <code>data(weather)</code> or <code>:temperature =&gt; (t -&gt; 1.8t + 32)</code>, even when <code>weather</code> is a variable inside a function. One made outside a <code>@plot</code> block has no code, and prints as a comment that says what it is, such as <code>data(#= table with columns month, temperature, city =#)</code>. Also, <code>Grafico.graphic(fig)</code> gives the <code>Observable</code> of the plot drawn by a figure: setting it to an edited plot draws the new plot in the same figure, and the editor panel of the WgpuMakie viewer works this way. For a shape, <code>Grafico.mark_handles(shape)</code> lists the points that an editor drags and <code>Grafico.move_mark(shape, handle, x, y)</code> moves one of them.</p><h2 id="Complete-charts-in-graphic-compositions"><a class="docs-heading-anchor" href="#Complete-charts-in-graphic-compositions">Complete charts in graphic compositions</a><a id="Complete-charts-in-graphic-compositions-1"></a><a class="docs-heading-anchor-permalink" href="#Complete-charts-in-graphic-compositions" title="Permalink"></a></h2><p><code>T</code> and <code>U</code> also place a complete chart, including its axes and guides. <code>a + b</code> combines the layers of two charts in one chart; <code>T(0, 0) * a + T(0.55, 0.55) * U(0.4) * b</code> places a smaller independent chart over the first. A chart written in place needs parentheses, as in <code>T(0.55, 0.55) * (data(weather) * mapping(:month, :temperature))</code>. Coordinates describe the chart&#39;s outer rectangle in its parent frame: <code>(0, 0)</code> is the lower left and <code>(1, 1)</code> the upper right.</p><p>Placement can be an ordinary Observable:</p><pre><code class="language-julia hljs">t = collect(0.0:0.02:10.0)
+edited_plot = Grafico.set_visual(base_plot, 1, :color, :crimson)
+edited_plot = Grafico.add_line(
+    edited_plot,
+    T(7, 25) * visual(Makie.Text, 0, 0; text = &quot;summer&quot;, align = (:center, :bottom)),
+)
+edited_plot = Grafico.set_theme(edited_plot, :Legend, :position, :top)
+print(repr(edited_plot))</code></pre><pre><code class="nohighlight hljs">@plot data(weather) * mapping(:month, :temperature) begin
+    visual(Scatter; color = :crimson)
+    T(7, 25) * visual(Makie.Text, 0, 0; text = &quot;summer&quot;, align = (:center, :bottom))
+    Theme(Legend = (; position = :top))
+end</code></pre><p>Inside <code>@plot</code>, data sources and anonymous functions record their original expressions (such as <code>data(weather)</code> or <code>:temperature =&gt; (t -&gt; 1.8t + 32)</code>). Objects built outside <code>@plot</code> fall back to descriptive comments such as <code>data(#= table with columns month, temperature, city =#)</code>. Calling <code>Grafico.graphic(fig)</code> returns the backing <code>Observable</code> for a figure so setting it redraws the figure in place; <code>Grafico.mark_handles(shape)</code> and <code>Grafico.move_mark(shape, handle, x, y)</code> expose draggable geometry handles for interactive editors.</p><h2 id="Placing-Complete-Charts-and-Insets"><a class="docs-heading-anchor" href="#Placing-Complete-Charts-and-Insets">Placing Complete Charts and Insets</a><a id="Placing-Complete-Charts-and-Insets-1"></a><a class="docs-heading-anchor-permalink" href="#Placing-Complete-Charts-and-Insets" title="Permalink"></a></h2><p><code>T</code> and <code>U</code> also position complete charts (including their axes and guides) inside a parent unit-square frame where <code>(0, 0)</code> is lower-left and <code>(1, 1)</code> is upper-right. Because <code>*</code> binds left to right, wrap inline chart expressions in parentheses. When the placement transform is an <code>Observable</code>, moving or resizing the inset updates the layout without rerunning analyses:</p><pre><code class="language-julia hljs">t = collect(0.0:0.02:10.0)
 signal =
-    data((; t, y = sin.(4t) .* exp.(-t ./ 4))) * mapping(:t, :y) * visual(Lines)
+    data((; t, y = sin.(4t) .* exp.(-t ./ 4))) *
+    mapping(:t =&gt; &quot;Time (s)&quot;, :y =&gt; &quot;Amplitude&quot;) *
+    visual(Lines)
 
 window = Observable((0.0, 10.0))
 placement = Observable(T(0, 0) * U(1))
-detail = signal * coord(x = (limits = window,))
+detail = signal * Axes(x = (; limits = window))
 fig = figure(signal + placement * detail)
 
 story = Grafico.plan(
@@ -299,17 +373,16 @@ story = Grafico.plan(
         to(window =&gt; (2.0, 3.0)),
         to(placement =&gt; T(0.55, 0.55) * U(0.4); duration = 1.4),
     ),
-)</code></pre><p><img src="readme/inset.gif" alt="The detail zooms in and then shrinks into an inset"/></p><p>The zoom remains in the detail as it shrinks into the inset. Moving and resizing retain the native Makie axes and plots without repeating the scientific analyses. Makie measures the decorations and lays out the chart at its new size, keeping its theme and text size. An ordinary host remains part of its parent&#39;s axis linking and guide hiding; the placed chart keeps its independent coordinates.</p><p><code>beside(a, b)</code> and <code>above(a, b)</code> also compose complete charts. A diagram expands its initial frame to enclose charts beyond the unit square, then keeps that frame fixed during playback. An overlay uses its host&#39;s measured outer bounds, including the native decorations.</p><p>The current chart placement backend supports positive rectangular translation and resizing of 2D layouts. It reports an error for whole-chart rotation, reflection, or 3D layout placement. Shapes keep their transformations.</p><h2 id="Observable-inputs-and-panel-composition"><a class="docs-heading-anchor" href="#Observable-inputs-and-panel-composition">Observable inputs and panel composition</a><a id="Observable-inputs-and-panel-composition-1"></a><a class="docs-heading-anchor-permalink" href="#Observable-inputs-and-panel-composition" title="Permalink"></a></h2><p><code>data</code> accepts an <code>Observable</code> table or a named tuple with Observable columns. Mappings may contain Observable selectors or transformations. Plot attributes such as <code>visual(Lines; color=colour)</code> keep their Observable connections through SpecApi compilation. Coordinate settings such as <code>coord(x=(limits=window,))</code> update the axes without rerunning analyses.</p><pre><code class="language-julia hljs">readings = Observable((t = [0.0, 1.0, 2.0], y = [1.0, 2.0, 1.5]))
+)</code></pre><p><img src="readme/inset.gif" alt="The zoomed view shrinks smoothly into an inset panel"/></p><p>Whole-chart placement currently supports translation and positive scaling for 2D layouts. Rotation, reflection, and 3D chart placement throw an error. Shapes continue to support full affine transforms including rotation.</p><h2 id="Reactive-Inputs-and-Replaceable-Panels"><a class="docs-heading-anchor" href="#Reactive-Inputs-and-Replaceable-Panels">Reactive Inputs and Replaceable Panels</a><a id="Reactive-Inputs-and-Replaceable-Panels-1"></a><a class="docs-heading-anchor-permalink" href="#Reactive-Inputs-and-Replaceable-Panels" title="Permalink"></a></h2><p><code>data</code>, <code>mapping</code>, <code>visual</code>, and <code>Axes</code> all accept <code>Observable</code> inputs. Updating one child inside a multi-panel layout leaves static sibling panels untouched. Wrapping a child plot in <code>Observable{Any}</code> lets you swap it out completely—even for a different chart type—while <code>nothing</code> reserves an empty cell:</p><pre><code class="language-julia hljs">readings = Observable((t = [0.0, 1.0, 2.0, 3.0, 4.0], y = [1.0, 2.4, 1.8, 3.1, 2.2]))
 colour = Observable(:navy)
-window = Observable((0.0, 2.0))
-curve = data(readings) * mapping(:t, :y) * visual(Lines; color = colour)
-curve = curve * coord(x = (limits = window,))
-comparison = Observable{Any}(curve)
-fig = figure([curve comparison; nothing curve])
-readings[] = (t = [0.0, 1.0, 2.0], y = [2.0, 4.0, 3.0])
+signal_panel = data(readings) * mapping(:t =&gt; &quot;t&quot;, :y =&gt; &quot;y&quot;) * visual(ScatterLines; color = colour)
+side_panel = Observable{Any}(signal_panel * Axes(x = (; limits = (0.0, 2.5))))
+fig = figure(signal_panel | side_panel)
+
+readings[] = (t = [0.0, 1.0, 2.0, 3.0, 4.0], y = [1.5, 3.6, 2.1, 4.0, 2.9])
 colour[] = :crimson
-window[] = (0.5, 1.5)
-fig</code></pre><p><img src="readme/index-41.png" alt/></p><p>Each panel compiles its own data-dependent description. Updating one child does not reevaluate the analyses of static sibling panels. <code>nothing</code> reserves an empty cell and creates no axis. Observable children can be replaced by new declarations, including declarations with their own Observable inputs. An Observable that changes between different declaration types or <code>nothing</code> needs an appropriate element type, such as <code>Observable{Any}</code>, as in ordinary Makie use.</p><p><code>spec</code> still returns a <code>Makie.GridLayoutSpec</code>: it snapshots data and mappings at their current values while preserving live visual and axis settings. <code>figure</code> connects future data and mapping updates and still returns a <code>Makie.Figure</code>.</p><h2 id="Composed-motion"><a class="docs-heading-anchor" href="#Composed-motion">Composed motion</a><a id="Composed-motion-1"></a><a class="docs-heading-anchor-permalink" href="#Composed-motion" title="Permalink"></a></h2><p>Motion descriptions target the ordinary Observables already used by a plot. <code>to</code> changes one or more values with a smooth default transition. <code>along</code> gives an explicit trajectory as a pure function of the captured start and local progress. <code>sequence</code>, <code>together</code> and <code>stagger</code> compose motions; <code>retime</code> changes a composition&#39;s duration, and <code>hold</code> leaves an interval without changes.</p><pre><code class="language-julia hljs">angle = Observable(0.0)
+side_panel[] = data(readings) * mapping(:y =&gt; &quot;y&quot;) * visual(Hist; bins = 4, color = :crimson)
+fig</code></pre><p><img src="readme/index-41.png" alt/></p><p>Note that <code>spec(plot)</code> snapshots data and mapping observables at their current values while keeping visual and axis observables live; <code>figure(plot)</code> keeps every observable connected.</p><h2 id="Composed-Motion"><a class="docs-heading-anchor" href="#Composed-Motion">Composed Motion</a><a id="Composed-Motion-1"></a><a class="docs-heading-anchor-permalink" href="#Composed-Motion" title="Permalink"></a></h2><p>Grafico provides a small timeline algebra for animating ordinary <code>Observable</code>s:</p><ul><li><code>to(obs =&gt; target; duration, ease)</code> smoothly interpolates numbers, colors, tuples, compatible arrays, and rectangles (switching non-interpolable values at the end of the clip).</li><li><code>along(obs, (start, u) -&gt; value; duration)</code> evaluates a pure custom trajectory for <code>u ∈ [0, 1]</code>.</li><li><code>sequence</code>, <code>together</code>, <code>stagger</code>, <code>retime</code>, and <code>hold</code> combine clips into timelines.</li></ul><pre><code class="language-julia hljs">angle = Observable(0.0)
 stretch = Observable(1.0)
 
 motion = sequence(
@@ -319,32 +392,32 @@ motion = sequence(
 )
 playback = Grafico.plan(motion)
 Grafico.seek!(playback, 2.13)
-(angle[], stretch[])</code></pre><pre><code class="nohighlight hljs">(1.818825002123516, 1.5)</code></pre><p><code>plan</code> captures starts and destinations once, resolves consecutive endpoints, and rejects conflicting writes. <code>seek!</code> samples any time directly, including backward seeks. It updates the existing Observables, so existing Grafico and Makie figures keep their identity. A clock and a mouse can call the same runner. <code>playback.time</code> reports the last sampled time; call <code>seek!</code> to change playback. Native animations can drive any existing Observable value. Numeric values, colours, tuples, compatible numeric arrays and rectangles interpolate. Other values switch at the end of a <code>to</code> clip. <code>along</code> can return any accepted value. All sampled source values and the playback time are installed before notifications, so coupled values remain consistent. Notifications then follow channel order.</p><h2 id="Morphing-complete-charts"><a class="docs-heading-anchor" href="#Morphing-complete-charts">Morphing complete charts</a><a id="Morphing-complete-charts-1"></a><a class="docs-heading-anchor-permalink" href="#Morphing-complete-charts" title="Permalink"></a></h2><p>The returned Makie figure is the target when replacing a complete chart:</p><pre><code class="language-julia hljs">x = range(0, 2π; length = 100)
+(angle[], stretch[])</code></pre><pre><code class="nohighlight hljs">(1.818825002123516, 1.5)</code></pre><p><code>Grafico.plan</code> captures start and end values once and rejects conflicting concurrent writes. <code>Grafico.seek!(playback, seconds)</code> jumps directly to any timestamp (including backward seeks) without accumulating state, installing all sampled values before firing notifications.</p><h2 id="Morphing-Complete-Charts"><a class="docs-heading-anchor" href="#Morphing-Complete-Charts">Morphing Complete Charts</a><a id="Morphing-Complete-Charts-1"></a><a class="docs-heading-anchor-permalink" href="#Morphing-Complete-Charts" title="Permalink"></a></h2><p>A <code>Makie.Figure</code> created by <code>figure(plot)</code> can itself be a motion target. <code>to(fig =&gt; next_plot)</code> matches panels by plot kind, data, and attributes, interpolating compatible data, styles, and axis limits in place. Unmatched panels or incompatible plot types crossfade smoothly, and <code>nothing</code> fades a figure in or out:</p><pre><code class="language-julia hljs">x = range(0, 2π; length = 100)
 first_plot = data((; x, y = sin.(x))) * mapping(:x, :y) * visual(Lines)
 next_plot =
     data((; x, y = cos.(x))) *
     mapping(:x, :y) *
     visual(Lines; color = Cycled(4), linewidth = 5)
 fig = figure(first_plot)
-playback = Grafico.plan(to(fig =&gt; next_plot; duration = 2))</code></pre><p><img src="readme/morph.gif" alt="The sine curve turns into a thick cosine curve"/></p><p>Grafico interpolates corresponding layers&#39; compatible data and attributes, along with the axis limits. Makie resolves palette indices and omitted style defaults in the figure&#39;s own theme. A matched panel keeps its native axis and temporary plot while its data and appearance change. At the endpoint the figure displays the ordinary target plot with its reactive bindings.</p><p>When a composition changes, Grafico matches panels by their plot kinds, data and attributes using Makie&#39;s SpecAPI comparison. Layout order breaks ties between indistinguishable panels. Matched panels move and resize into their destination rectangles. New panels grow into the space opened by their neighbours and fade in; removed panels shrink and fade out. Makie lays out the text and ticks at each size, keeping font sizes in points.</p><p>Layers within a matched panel follow their declared order. Different plot kinds or incompatible data shapes crossfade within that panel. Panels with incompatible axis settings crossfade individually when other panels can be matched. Charts with no matching panels crossfade completely. <code>to(fig =&gt; nothing)</code> fades out; a figure starting at <code>nothing</code> fades in. Intermediate geometry is discarded when a transition ends, so backward seeking does not accumulate plots.</p><p>An Observable child identifies a separately replaceable part of a composition:</p><pre><code class="language-julia hljs">child = Observable{Any}(first_plot)
-fig = figure(child | comparison)
-playback = Grafico.plan(to(child =&gt; next_plot))</code></pre><p><img src="readme/child.gif" alt="The left panel morphs while the right one stays"/></p><p>Here <code>child</code> holds a whole plot declaration, while Observables in <code>data</code>, <code>mapping</code>, <code>visual</code> and coordinate settings keep controlling their ordinary values. <code>Any</code> lets a child hold different declaration types and temporary transition states. Whole-figure authoring uses <code>figure(first_plot)</code> directly; Grafico keeps that replaceable value internally.</p><p><code>duration</code> and <code>ease</code> customize these defaults. When a story needs a specific data correspondence or path, animate its ordinary data or attribute Observables with <code>to</code> or <code>along</code>. Chart morphs match panels by their contents and layers by order.</p><h2 id="Showing-how-one-plot-is-derived-from-another"><a class="docs-heading-anchor" href="#Showing-how-one-plot-is-derived-from-another">Showing how one plot is derived from another</a><a id="Showing-how-one-plot-is-derived-from-another-1"></a><a class="docs-heading-anchor-permalink" href="#Showing-how-one-plot-is-derived-from-another" title="Permalink"></a></h2><p><code>from</code> lets a plot introduce another plot made from the same observations:</p><pre><code class="language-julia hljs">time = collect(0.0:0.25:10.0)
+playback = Grafico.plan(to(fig =&gt; next_plot; duration = 2))</code></pre><p><img src="readme/morph.gif" alt="The sine curve morphs into a thick cosine curve"/></p><p>Targeting an <code>Observable{Any}</code> child inside a composition morphs just that panel while keeping neighboring panels intact:</p><pre><code class="language-julia hljs">child = Observable{Any}(first_plot)
+fig = figure(child | signal_panel)
+playback = Grafico.plan(to(child =&gt; next_plot))</code></pre><p><img src="readme/child.gif" alt="The left panel morphs while the right panel stays fixed"/></p><h2 id="Derived-Plot-Animations-with-from"><a class="docs-heading-anchor" href="#Derived-Plot-Animations-with-from">Derived-Plot Animations with <code>from</code></a><a id="Derived-Plot-Animations-with-from-1"></a><a class="docs-heading-anchor-permalink" href="#Derived-Plot-Animations-with-from" title="Permalink"></a></h2><p>Passing <code>from = source_plot</code> to <code>to</code> animates individual observations flying from a displayed plot into a derived plot that reuses the same columns (directly or via array views):</p><pre><code class="language-julia hljs">time = collect(0.0:0.25:10.0)
 level = sin.(time) .+ 0.3 .* cos.(3 .* time)
 tide = data((; time, level))
-signal = tide * mapping(:time, :level) * visual(Lines)
-distribution = tide * mapping(:level) * visual(Hist; direction = :x)
+tide_signal = tide * mapping(:time =&gt; &quot;Time&quot;, :level =&gt; &quot;Level&quot;) * visual(Lines)
+distribution = tide * mapping(:level =&gt; &quot;Level&quot;) * visual(Hist; direction = :x)
 view = Observable{Any}(nothing)
-fig = figure([view signal])
+fig = figure([view tide_signal])
 
-playback = Grafico.plan(to(view =&gt; distribution; from = signal))</code></pre><p><img src="readme/histogram.gif" alt="Copies of the readings fly from the signal into the bins of a histogram"/></p><p>The plan captures the observations at the clip&#39;s logical start. Temporary copies leave the displayed signal and disappear when they arrive. The histogram includes each observation only after arrival. Its bin edges and axis limits stay fixed during the explanation. Counts and weights are those of Makie&#39;s <code>Hist</code>. For a large dataset, the default explains the first four observations individually before accelerating the rest.</p><p>Ordinary array views retain which readings supply a new plot. For example:</p><pre><code class="language-julia hljs">pairs =
+playback = Grafico.plan(to(view =&gt; distribution; from = tide_signal))</code></pre><p><img src="readme/histogram.gif" alt="Readings fly from the time series into the histogram bins"/></p><p>Array views preserve observation identity automatically, so a lag plot links each point back to the two consecutive readings that formed it:</p><pre><code class="language-julia hljs">pairs =
     data((now = @view(level[1:(end-1)]), later = @view(level[2:end]))) *
-    mapping(:now, :later) *
+    mapping(:now =&gt; &quot;Level(t)&quot;, :later =&gt; &quot;Level(t + Δt)&quot;) *
     visual(Scatter)
 lag_view = Observable{Any}(nothing)
-fig = figure([signal lag_view])
-playback = Grafico.plan(to(lag_view =&gt; pairs; from = signal, duration = 16))</code></pre><p><img src="readme/lag.gif" alt="Two readings of the signal join into each dot of the lag plot"/></p><p>Here, two readings supply each dot&#39;s coordinates. The default highlights both readings, moves copies to the respective axes, and joins them at the intersection. <code>duration</code> controls the pace; <code>path = (a, b, u) -&gt; (1-u)*a + u*b</code> gives straight routes. Route points use the full figure&#39;s unit-square frame. Changes to the layout or source camera update their projected positions.</p><p>Both examples use the same <code>to</code>, <code>sequence</code>, <code>together</code>, <code>retime</code>, and seekable plan as ordinary attribute animation. Observation derivation currently supports 2D row positions and 1D count or weighted histograms. Source columns must be reused directly or through array views; equal copies of an array do not identify the same observations. Other statistics need an observation-membership rule.</p><h2 id="Saving-a-figure-with-named-states"><a class="docs-heading-anchor" href="#Saving-a-figure-with-named-states">Saving a figure with named states</a><a id="Saving-a-figure-with-named-states-1"></a><a class="docs-heading-anchor-permalink" href="#Saving-a-figure-with-named-states" title="Permalink"></a></h2><p><code>save</code> writes several plots as the named states of one SVG file, which needs no Julia to open:</p><pre><code class="language-julia hljs">plain = @plot data(cups) * mapping(
-    :minute,
-    :temperature;
+fig = figure([tide_signal lag_view])
+playback = Grafico.plan(to(lag_view =&gt; pairs; from = tide_signal, duration = 16))</code></pre><p><img src="readme/lag.gif" alt="Pairs of readings meet to form points in the lag plot"/></p><p>Derived-plot animations currently support 2D row positions and 1D count or weighted histograms. Source columns must be reused directly or through views (equal copies do not preserve identity).</p><h2 id="Saving-Named-States-to-SVG"><a class="docs-heading-anchor" href="#Saving-Named-States-to-SVG">Saving Named States to SVG</a><a id="Saving-Named-States-to-SVG-1"></a><a class="docs-heading-anchor-permalink" href="#Saving-Named-States-to-SVG" title="Permalink"></a></h2><p><code>save</code> exports multiple plots as named states inside a single SVG file (requires <code>CairoMakie</code>). Each state is wrapped in a <code>data-state</code> group, and each plotted layer and axis element carries a consistent <code>data-name</code> across states so external tools can transition between them:</p><pre><code class="language-julia hljs">plain = @plot data(cups) * mapping(
+    :minute =&gt; &quot;Minute&quot;,
+    :temperature =&gt; &quot;Temperature (°C)&quot;;
     color = binned(:cup),
 ) begin
     visual(Scatter)
@@ -353,7 +426,10 @@ save(&quot;cooling.svg&quot;, :points =&gt; plain, :mean =&gt; cooled)
 svg = read(&quot;cooling.svg&quot;, String)
 for part in split(svg, &quot;data-state=&quot;)[2:end]
     names = unique(m[1] for m in eachmatch(r&quot;data-name=\&quot;([^\&quot;]*)\&quot;&quot;, part))
-    println(match(r&quot;\&quot;([^\&quot;]*)\&quot;&quot;, part)[1], &quot;: &quot;, join(names, &quot;, &quot;))
-end</code></pre><pre><code class="nohighlight hljs">points: background, axis/background, axis/xgridlines, axis/ygridlines, x axis/labeltext, x axis/ticklabels, y axis/labeltext, y axis/ticklabels, line 1, line 1 2, legend, x axis/ticklines, y axis/ticklines, legend 2, legend 3, legend 4, legend 5, legend 6, x axis/axisline, y axis/axisline, axis/xoppositeline, axis/yoppositeline
-mean: background, axis/background, axis/xgridlines, axis/ygridlines, x axis/labeltext, x axis/ticklabels, y axis/labeltext, y axis/ticklabels, line 1, line 1 2, m, m 2, legend, x axis/ticklines, y axis/ticklines, legend 2, legend 3, legend 4, legend 5, legend 6, legend 7, legend 8, x axis/axisline, y axis/axisline, axis/xoppositeline, axis/yoppositeline
-</code></pre><p>CairoMakie draws the states. A browser that opens the file shows the first one. Each state, and each part of the figure in it, is a group with a name. A part keeps its name in every state, so a program can animate the figure from one state to the next. The code above prints the names of the groups in the file.</p><p>The docstring of <code>save</code> lists the names. The <a href="https://github.com/digiefel/Grafico/blob/main/examples/states.jl">states example</a> saves three states of one plot.</p><p>TODO: a motion made with <code>Grafico.plan</code> plays only in Julia. The file does not hold it yet, nor the data behind each shape.</p><h2 id="Credits"><a class="docs-heading-anchor" href="#Credits">Credits</a><a id="Credits-1"></a><a class="docs-heading-anchor-permalink" href="#Credits" title="Permalink"></a></h2><p>Grafico started from <a href="https://github.com/MakieOrg/AlgebraOfGraphics.jl">AlgebraOfGraphics.jl</a>, by Pietro Vertechi and Julius Krumbiegel. The algebra of layers comes from it: <code>data</code>, <code>mapping</code> and <code>visual</code> are the pieces of a layer, <code>*</code> combines pieces into a layer, and <code>+</code> draws several layers in one plot. Grafico also holds a modified copy of the source code of AlgebraOfGraphics 0.13.2: the layers and their processing in <code>src/algebra</code>, the scales, the legend and the colorbar, facets, pages, and <code>draw</code>. AlgebraOfGraphics is published under the MIT license, and its copyright notice is in <a href="https://github.com/digiefel/Grafico/blob/main/LICENSE.AlgebraOfGraphics">LICENSE.AlgebraOfGraphics</a>.</p><p>Shapes and marks follow the diagram algebra of <a href="https://github.com/davibarreira/Vizagrams.jl">Vizagrams.jl</a>, by Davi Sales Barreira. From it come the transforms <code>T</code>, <code>U</code> and <code>R</code> that act on a shape by multiplication from the left, <code>+</code> to draw one shape over another, the bounding box of a shape, the placement of one shape beside or above another, and marks as structs drawn by a function. Vizagrams also places whole plots inside diagrams, as <code>T</code> and <code>U</code> place a complete chart in Grafico.</p></article><nav class="docs-footer"><a class="docs-footer-nextpage" href="gallery/">Gallery »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Sunday 20 December 2026 10:01">Sunday 20 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
+    layer_names = filter(n -&gt; !startswith(n, &quot;axis/&quot;) &amp;&amp; !startswith(n, &quot;x axis/&quot;) &amp;&amp;
+                              !startswith(n, &quot;y axis/&quot;) &amp;&amp; !startswith(n, &quot;legend&quot;) &amp;&amp;
+                              n != &quot;background&quot;, names)
+    println(match(r&quot;\&quot;([^\&quot;]*)\&quot;&quot;, part)[1], &quot; layers: &quot;, join(layer_names, &quot;, &quot;))
+end</code></pre><pre><code class="nohighlight hljs">points layers: line 1, line 1 2
+mean layers: line 1, line 1 2, m, m 2
+</code></pre><p>See <a href="https://github.com/digiefel/Grafico/blob/main/examples/states.jl">examples/states.jl</a> for a standalone three-state example.</p><h2 id="Credits"><a class="docs-heading-anchor" href="#Credits">Credits</a><a id="Credits-1"></a><a class="docs-heading-anchor-permalink" href="#Credits" title="Permalink"></a></h2><p>Grafico began from <a href="https://github.com/MakieOrg/AlgebraOfGraphics.jl">AlgebraOfGraphics.jl</a> by Pietro Vertechi and Julius Krumbiegel, and includes a modified copy of AlgebraOfGraphics 0.13.2 (<code>src/algebra</code>, scales, guides, facets, pagination, and <code>draw</code>). AlgebraOfGraphics is released under the MIT license; see <a href="https://github.com/digiefel/Grafico/blob/main/LICENSE.AlgebraOfGraphics">LICENSE.AlgebraOfGraphics</a>.</p><p>Shapes, layout combinators, and marks follow the diagram algebra of <a href="https://github.com/davibarreira/Vizagrams.jl">Vizagrams.jl</a> by Davi Sales Barreira, including left-multiplied transforms (<code>T</code>, <code>U</code>, <code>R</code>), <code>+</code> layering, <code>boundingbox</code>, <code>above</code>/<code>beside</code>, struct-based marks, and whole-chart placement.</p></article><nav class="docs-footer"><a class="docs-footer-nextpage" href="gallery/">Overview »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Tuesday 22 December 2026 10:18">Tuesday 22 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>

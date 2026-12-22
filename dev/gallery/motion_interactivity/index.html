@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>Interactivity, Animation &amp; Export · Grafico.jl</title><meta name="title" content="Interactivity, Animation &amp; Export · Grafico.jl"/><meta property="og:title" content="Interactivity, Animation &amp; Export · Grafico.jl"/><meta property="twitter:title" content="Interactivity, Animation &amp; Export · Grafico.jl"/><meta name="description" content="Documentation for Grafico.jl."/><meta property="og:description" content="Documentation for Grafico.jl."/><meta property="twitter:description" content="Documentation for Grafico.jl."/><script data-outdated-warner src="../../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL="../.."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../../assets/documenter.js"></script><script src="../../search_index.js"></script><script src="../../siteinfo.js"></script><script src="../../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../../assets/themeswap.js"></script><link href="../../assets/gallery.css" rel="stylesheet" type="text/css"/></head><body><div id="documenter"><nav class="docs-sidebar"><div class="docs-package-name"><span class="docs-autofit"><a href="../../">Grafico.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../../">Home</a></li><li><span class="tocitem">Gallery</span><ul><li><a class="tocitem" href="../">Overview</a></li><li><input class="collapse-toggle" id="menuitem-2-2" type="checkbox" checked/><label class="tocitem" for="menuitem-2-2"><span class="docs-label">Core Recipes</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../distributions/">Distributions &amp; Comparisons</a></li><li><a class="tocitem" href="../relationships/">Relationships &amp; Trends</a></li><li><a class="tocitem" href="../grouping/">Grouping &amp; Data Transforms</a></li><li><a class="tocitem" href="../scales_layout/">Scales, Axes, Annotations &amp; Layout</a></li><li><a class="tocitem" href="../marks_shapes/">Shapes, Units &amp; Custom Marks</a></li><li class="is-active"><a class="tocitem" href>Interactivity, Animation &amp; Export</a><ul class="internal"><li><a class="tocitem" href="#Reactive-Figures-and-Hover-Tooltips-(Inspector)"><span>Reactive Figures and Hover Tooltips (<code>Inspector</code>)</span></a></li><li><a class="tocitem" href="#Interactive-Controls-with-@manipulate"><span>Interactive Controls with <code>@manipulate</code></span></a></li><li><a class="tocitem" href="#Composed-Motion-on-Observables"><span>Composed Motion on Observables</span></a></li><li><a class="tocitem" href="#Morphing-Between-Complete-Charts"><span>Morphing Between Complete Charts</span></a></li><li><a class="tocitem" href="#Derived-Plot-Animation-with-from"><span>Derived-Plot Animation with <code>from</code></span></a></li><li><a class="tocitem" href="#Multi-State-SVG-Export"><span>Multi-State SVG Export</span></a></li></ul></li></ul></li><li><input class="collapse-toggle" id="menuitem-2-3" type="checkbox"/><label class="tocitem" for="menuitem-2-3"><span class="docs-label">Showcase</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../showcase/periodic_table/">Periodic Table to Ranked Bars</a></li><li><a class="tocitem" href="../showcase/pulsar/">Stacked Pulse Profiles</a></li><li><a class="tocitem" href="../showcase/electric_field/">Electric Field of Point Charges</a></li><li><a class="tocitem" href="../showcase/weather_map/">Synoptic Weather Map</a></li><li><a class="tocitem" href="../showcase/focal_mechanisms/">Earthquake Focal Mechanisms</a></li><li><a class="tocitem" href="../showcase/feynman/">Feynman Diagram</a></li><li><a class="tocitem" href="../showcase/climate_sparklines/">Seasonal Climate Sparklines</a></li><li><a class="tocitem" href="../showcase/lorenz/">Lorenz Attractor in 3D</a></li><li><a class="tocitem" href="../showcase/antenna_pattern/">Antenna Array Beam Pattern</a></li><li><a class="tocitem" href="../showcase/mondrian/">Generative Mondrian</a></li><li><a class="tocitem" href="../showcase/clifford/">Clifford Attractor (2M Points)</a></li></ul></li></ul></li><li><span class="tocitem">Reference</span><ul><li><a class="tocitem" href="../../reference/">Overview</a></li><li><a class="tocitem" href="../../reference/layers/">Layers &amp; @plot</a></li><li><a class="tocitem" href="../../reference/transforms/">Grouping &amp; Transforms</a></li><li><a class="tocitem" href="../../reference/settings/">Axes, Scales, Layout &amp; Theme</a></li><li><a class="tocitem" href="../../reference/marks/">Shapes, Marks &amp; Units</a></li><li><a class="tocitem" href="../../reference/rendering/">Rendering, Export &amp; Editing</a></li><li><a class="tocitem" href="../../reference/motion/">Motion &amp; Morphing</a></li><li><a class="tocitem" href="../../reference/lowlevel/">Low-Level API</a></li></ul></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li><a class="is-disabled">Gallery</a></li><li><a class="is-disabled">Core Recipes</a></li><li class="is-active"><a href>Interactivity, Animation &amp; Export</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Interactivity, Animation &amp; Export</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/digiefel/Grafico" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-navbar-link" href="https://github.com/digiefel/Grafico/blob/main/docs/src/gallery/motion_interactivity.md" title="Edit source on GitHub"><span class="docs-icon fa-solid"></span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><p>&lt;!– Written from docs/gallery/motion_interactivity.jl: edit that file, not this one. –&gt;</p><h1 id="Interactivity,-Animation-and-Export"><a class="docs-heading-anchor" href="#Interactivity,-Animation-and-Export">Interactivity, Animation &amp; Export</a><a id="Interactivity,-Animation-and-Export-1"></a><a class="docs-heading-anchor-permalink" href="#Interactivity,-Animation-and-Export" title="Permalink"></a></h1><p>Building reactive figures, hover tooltips, widget controls, seekable animations, chart morphs, derived-plot transitions, and multi-state SVG exports.</p><h2 id="Reactive-Figures-and-Hover-Tooltips-(Inspector)"><a class="docs-heading-anchor" href="#Reactive-Figures-and-Hover-Tooltips-(Inspector)">Reactive Figures and Hover Tooltips (<code>Inspector</code>)</a><a id="Reactive-Figures-and-Hover-Tooltips-(Inspector)-1"></a><a class="docs-heading-anchor-permalink" href="#Reactive-Figures-and-Hover-Tooltips-(Inspector)" title="Permalink"></a></h2><p>Wrapping data in <code>Observable</code> updates the figure in place. Adding <code>Inspector(:column, ...)</code> configures structured hover tooltips.</p><pre><code class="language-julia hljs">using Grafico, CairoMakie
+using Statistics: mean
+
+
+cups = [
+    (
+        minute = t,
+        temperature = round(20 + drop * exp(-rate * t) + 0.6sin(3t + drop); digits = 1),
+        cup = cup,
+    ) for (cup, drop, rate) in ((&quot;tea&quot;, 70.0, 0.08), (&quot;coffee&quot;, 65.0, 0.05)) for t = 0:2:40
+]
+
+live_rows = Observable(cups[1:21])
+live =
+    data(live_rows) *
+    mapping(:minute =&gt; &quot;Minute&quot;, :temperature =&gt; &quot;Temperature (°C)&quot;; color = binned(:cup) =&gt; &quot;Drink&quot;) *
+    visual(ScatterLines) *
+    Inspector(:cup, :minute, :temperature; title = &quot;Cooling curve&quot;, digits = 3)
+
+fig = figure(live)
+live_rows[] = cups
+fig</code></pre><p><img src="../images/motion_interactivity/motion_interactivity-2.png" alt/></p><h2 id="Interactive-Controls-with-@manipulate"><a class="docs-heading-anchor" href="#Interactive-Controls-with-@manipulate">Interactive Controls with <code>@manipulate</code></a><a id="Interactive-Controls-with-@manipulate-1"></a><a class="docs-heading-anchor-permalink" href="#Interactive-Controls-with-@manipulate" title="Permalink"></a></h2><p><code>@manipulate</code> turns numeric ranges into sliders, booleans into toggles, and collections into menus.</p><pre><code class="language-julia hljs">@manipulate for freq = 1.0:0.5:4.0,
+    damped in (true, false),
+    color in [:teal, :crimson, :royalblue]
+
+    x = range(0, 2π; length = 150)
+    y = damped ? exp.(-0.35 .* x) .* sin.(freq .* x) : sin.(freq .* x)
+    data((; x, y)) * mapping(:x =&gt; &quot;x&quot;, :y =&gt; &quot;y&quot;) * visual(Lines; color, linewidth = 2.2)
+end</code></pre><p><img src="../images/motion_interactivity/motion_interactivity-4.png" alt/></p><h2 id="Composed-Motion-on-Observables"><a class="docs-heading-anchor" href="#Composed-Motion-on-Observables">Composed Motion on Observables</a><a id="Composed-Motion-on-Observables-1"></a><a class="docs-heading-anchor-permalink" href="#Composed-Motion-on-Observables" title="Permalink"></a></h2><p>Combine <code>to</code>, <code>along</code>, <code>sequence</code>, <code>together</code>, <code>stagger</code>, and <code>hold</code> into a timeline, compile it once with <code>Grafico.plan</code>, and render or scrub with <code>Grafico.seek!</code>.</p><pre><code class="language-julia hljs">phase = Observable(0.0)
+amp = Observable(1.0)
+x_wave = range(0, 2π; length = 160)
+y_wave = @lift $amp .* sin.(2 .* x_wave .+ $phase)
+
+wave_plot =
+    data((; x = x_wave, y = y_wave)) *
+    mapping(:x =&gt; &quot;Phase (rad)&quot;, :y =&gt; &quot;Amplitude&quot;) *
+    visual(Lines; color = :steelblue, linewidth = 2.5) *
+    Axes(y = (; limits = (-1.8, 1.8)))
+
+fig = figure(wave_plot)
+playback = Grafico.plan(
+    sequence(
+        together(to(phase =&gt; 2π; duration = 1.6), to(amp =&gt; 1.5; duration = 0.8)),
+        to(amp =&gt; 1.0; duration = 0.8),
+    ),
+)</code></pre><p><img src="../images/motion_interactivity/wave_motion.gif" alt="Animated wave phase and amplitude"/></p><h2 id="Morphing-Between-Complete-Charts"><a class="docs-heading-anchor" href="#Morphing-Between-Complete-Charts">Morphing Between Complete Charts</a><a id="Morphing-Between-Complete-Charts-1"></a><a class="docs-heading-anchor-permalink" href="#Morphing-Between-Complete-Charts" title="Permalink"></a></h2><p><code>to(fig =&gt; target_plot)</code> interpolates compatible data, attributes, and axis limits across matched panels and layers.</p><pre><code class="language-julia hljs">x = range(0, 2π; length = 100)
+sine_plot = data((; x, y = sin.(x))) * mapping(:x =&gt; &quot;x&quot;, :y =&gt; &quot;y&quot;) * visual(Lines)
+cosine_plot =
+    data((; x, y = cos.(x))) *
+    mapping(:x =&gt; &quot;x&quot;, :y =&gt; &quot;y&quot;) *
+    visual(Lines; color = Cycled(4), linewidth = 4)
+
+fig = figure(sine_plot)
+playback = Grafico.plan(
+    sequence(
+        to(fig =&gt; cosine_plot; duration = 1.5),
+        hold(0.4),
+        to(fig =&gt; sine_plot; duration = 1.5),
+    ),
+)</code></pre><p><img src="../images/motion_interactivity/chart_morph.gif" alt="Sine curve morphing smoothly into cosine and back"/></p><h2 id="Derived-Plot-Animation-with-from"><a class="docs-heading-anchor" href="#Derived-Plot-Animation-with-from">Derived-Plot Animation with <code>from</code></a><a id="Derived-Plot-Animation-with-from-1"></a><a class="docs-heading-anchor-permalink" href="#Derived-Plot-Animation-with-from" title="Permalink"></a></h2><p>Passing <code>from = source_plot</code> animates individual observations moving from a displayed series into a histogram built from the exact same column.</p><pre><code class="language-julia hljs">time = collect(0.0:0.25:10.0)
+level = sin.(time) .+ 0.3 .* cos.(3 .* time)
+tide = data((; time, level))
+source = tide * mapping(:time =&gt; &quot;Time&quot;, :level =&gt; &quot;Level&quot;) * visual(Lines)
+hist = tide * mapping(:level =&gt; &quot;Level&quot;) * visual(Hist; direction = :x)
+view = Observable{Any}(nothing)
+fig = figure([view source])
+
+playback = Grafico.plan(to(view =&gt; hist; from = source, duration = 4.0))</code></pre><p><img src="../images/motion_interactivity/derived_hist.gif" alt="Observations moving from a time series into histogram bins"/></p><h2 id="Multi-State-SVG-Export"><a class="docs-heading-anchor" href="#Multi-State-SVG-Export">Multi-State SVG Export</a><a id="Multi-State-SVG-Export-1"></a><a class="docs-heading-anchor-permalink" href="#Multi-State-SVG-Export" title="Permalink"></a></h2><p><code>save(&quot;file.svg&quot;, :state1 =&gt; plot1, :state2 =&gt; plot2)</code> writes named states sharing stable <code>data-name</code> group attributes into a single SVG file (no Julia runtime needed to view it).</p><pre><code class="language-julia hljs">plain = @plot data(cups) * mapping(
+    :minute =&gt; &quot;Minute&quot;,
+    :temperature =&gt; &quot;Temperature (°C)&quot;;
+    color = binned(:cup) =&gt; &quot;Drink&quot;,
+) begin
+    visual(Scatter)
+end
+
+with_means = @plot data(cups) * mapping(
+    :minute =&gt; &quot;Minute&quot;,
+    :temperature =&gt; &quot;Temperature (°C)&quot;;
+    color = binned(:cup) =&gt; &quot;Drink&quot;,
+) begin
+    visual(Scatter)
+    m = apply(:temperature =&gt; mean)
+    mapping(y = m.temperature) * visual(HLines; linestyle = :dash)
+end
+
+save(&quot;cooling_states.svg&quot;, :points =&gt; plain, :means =&gt; with_means)
+svg = read(&quot;cooling_states.svg&quot;, String)
+states = [match(r&quot;\&quot;([^\&quot;]*)\&quot;&quot;, part)[1] for part in split(svg, &quot;data-state=&quot;)[2:end]]
+println(&quot;Saved states: &quot;, join(states, &quot;, &quot;))</code></pre><pre><code class="nohighlight hljs">Saved states: points, means
+</code></pre></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../marks_shapes/">« Shapes, Units &amp; Custom Marks</a><a class="docs-footer-nextpage" href="../showcase/periodic_table/">Periodic Table to Ranked Bars »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Tuesday 22 December 2026 10:18">Tuesday 22 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>

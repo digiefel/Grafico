@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>Synoptic Weather Map · Grafico.jl</title><meta name="title" content="Synoptic Weather Map · Grafico.jl"/><meta property="og:title" content="Synoptic Weather Map · Grafico.jl"/><meta property="twitter:title" content="Synoptic Weather Map · Grafico.jl"/><meta name="description" content="Documentation for Grafico.jl."/><meta property="og:description" content="Documentation for Grafico.jl."/><meta property="twitter:description" content="Documentation for Grafico.jl."/><script data-outdated-warner src="../../../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL="../../.."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../../../assets/documenter.js"></script><script src="../../../search_index.js"></script><script src="../../../siteinfo.js"></script><script src="../../../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../../../assets/themeswap.js"></script><link href="../../../assets/gallery.css" rel="stylesheet" type="text/css"/></head><body><div id="documenter"><nav class="docs-sidebar"><div class="docs-package-name"><span class="docs-autofit"><a href="../../../">Grafico.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../../../">Home</a></li><li><span class="tocitem">Gallery</span><ul><li><a class="tocitem" href="../../">Overview</a></li><li><input class="collapse-toggle" id="menuitem-2-2" type="checkbox"/><label class="tocitem" for="menuitem-2-2"><span class="docs-label">Core Recipes</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../../distributions/">Distributions &amp; Comparisons</a></li><li><a class="tocitem" href="../../relationships/">Relationships &amp; Trends</a></li><li><a class="tocitem" href="../../grouping/">Grouping &amp; Data Transforms</a></li><li><a class="tocitem" href="../../scales_layout/">Scales, Axes, Annotations &amp; Layout</a></li><li><a class="tocitem" href="../../marks_shapes/">Shapes, Units &amp; Custom Marks</a></li><li><a class="tocitem" href="../../motion_interactivity/">Interactivity, Animation &amp; Export</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-2-3" type="checkbox" checked/><label class="tocitem" for="menuitem-2-3"><span class="docs-label">Showcase</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../periodic_table/">Periodic Table to Ranked Bars</a></li><li><a class="tocitem" href="../pulsar/">Stacked Pulse Profiles</a></li><li><a class="tocitem" href="../electric_field/">Electric Field of Point Charges</a></li><li class="is-active"><a class="tocitem" href>Synoptic Weather Map</a></li><li><a class="tocitem" href="../focal_mechanisms/">Earthquake Focal Mechanisms</a></li><li><a class="tocitem" href="../feynman/">Feynman Diagram</a></li><li><a class="tocitem" href="../climate_sparklines/">Seasonal Climate Sparklines</a></li><li><a class="tocitem" href="../lorenz/">Lorenz Attractor in 3D</a></li><li><a class="tocitem" href="../antenna_pattern/">Antenna Array Beam Pattern</a></li><li><a class="tocitem" href="../mondrian/">Generative Mondrian</a></li><li><a class="tocitem" href="../clifford/">Clifford Attractor (2M Points)</a></li></ul></li></ul></li><li><span class="tocitem">Reference</span><ul><li><a class="tocitem" href="../../../reference/">Overview</a></li><li><a class="tocitem" href="../../../reference/layers/">Layers &amp; @plot</a></li><li><a class="tocitem" href="../../../reference/transforms/">Grouping &amp; Transforms</a></li><li><a class="tocitem" href="../../../reference/settings/">Axes, Scales, Layout &amp; Theme</a></li><li><a class="tocitem" href="../../../reference/marks/">Shapes, Marks &amp; Units</a></li><li><a class="tocitem" href="../../../reference/rendering/">Rendering, Export &amp; Editing</a></li><li><a class="tocitem" href="../../../reference/motion/">Motion &amp; Morphing</a></li><li><a class="tocitem" href="../../../reference/lowlevel/">Low-Level API</a></li></ul></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li><a class="is-disabled">Gallery</a></li><li><a class="is-disabled">Showcase</a></li><li class="is-active"><a href>Synoptic Weather Map</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Synoptic Weather Map</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/digiefel/Grafico" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-navbar-link" href="https://github.com/digiefel/Grafico/blob/main/docs/src/gallery/showcase/weather_map.md" title="Edit source on GitHub"><span class="docs-icon fa-solid"></span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><p>&lt;!– Written from docs/gallery/showcase/weather_map.jl: edit that file, not this one. –&gt;</p><h1 id="Synoptic-Weather-Map"><a class="docs-heading-anchor" href="#Synoptic-Weather-Map">Synoptic Weather Map</a><a id="Synoptic-Weather-Map-1"></a><a class="docs-heading-anchor-permalink" href="#Synoptic-Weather-Map" title="Permalink"></a></h1><p>Renders a meteorological station chart using a custom composite mark (<code>StationModel</code>) that packs cloud cover (<code>SectorMark</code>), rotated wind barbs, temperature, and pressure into a single symbol per station, layered over <code>Contour</code> isobars and weather fronts constructed from rotated shapes.</p><pre><code class="language-julia hljs">using Grafico, CairoMakie
+
+noise(i) = sin(12.9898i) * 43758.5453 % 1
+blank = (;
+    xgridvisible = false,
+    ygridvisible = false,
+    xticksvisible = false,
+    yticksvisible = false,
+    xticklabelsvisible = false,
+    yticklabelsvisible = false,
+    xlabelvisible = false,
+    ylabelvisible = false,
+    leftspinevisible = false,
+    rightspinevisible = false,
+    topspinevisible = false,
+    bottomspinevisible = false,
+)
+
+low = (x = -1.0, y = 0.5)
+pressure(x, y) = 1013 - 30exp(-((x - low.x)^2 + (y - low.y)^2) / 30) + 0.6y
+
+function wind(x, y)
+    h = 1e-3
+    gx = (pressure(x + h, y) - pressure(x - h, y)) / 2h
+    gy = (pressure(x, y + h) - pressure(x, y - h)) / 2h
+    return -gy - 0.35gx, gx - 0.35gy
+end
+
+stations = [
+    begin
+        x, y = x0 + 0.6noise(3i), y0 + 0.6noise(5i)
+        u, v = wind(x, y)
+        (
+            x = x,
+            y = y,
+            station = i,
+            knots = round(Int, 7 * hypot(u, v) + 3 + 4abs(noise(7i))),
+            from = atan(-v, -u),
+            cover = clamp(
+                round(Int, 8 - hypot(x - low.x, y - low.y) / 1.2 + 2noise(11i)),
+                0,
+                8,
+            ),
+            temperature = round(Int, 12 + 1.2x - 0.8y + 2noise(13i)),
+            pressure = pressure(x, y),
+        )
+    end for (i, (x0, y0)) in enumerate(
+        (x, y) for x = -9.5:2:9.5 for
+        y = -6.5:2:6.5 if hypot(x - low.x, y - low.y) &gt; 1.3
+    )
+]
+
+ink = colorant&quot;#1f2933&quot;
+paper = colorant&quot;#f7f4ec&quot;
+
+function feathers(knots, colour)
+    knots = 5round(Int, knots / 5)
+    pennants, rest = divrem(knots, 50)
+    longs, rest = divrem(rest, 10)
+    shapes, s = [], 1.0
+    for _ = 1:pennants
+        push!(
+            shapes,
+            visual(Poly, [(s, 0), (s - 0.16, 0), (s + 0.02, 0.32)]; color = colour),
+        )
+        s -= 0.2
+    end
+    for _ = 1:longs
+        push!(shapes, visual(Lines, [s, s + 0.1], [0, 0.32]; color = colour))
+        s -= 0.13
+    end
+    rest == 5 &amp;&amp;
+        push!(shapes, visual(Lines, [s, s + 0.05], [0, 0.16]; color = colour))
+    return shapes
+end
+
+function cloud(cover)
+    ring = visual(CircleMark; r = 0.17, color = :white, strokecolor = ink, strokewidth = 1)
+    cover == 0 &amp;&amp; return ring
+    cover == 8 &amp;&amp; return ring + visual(CircleMark; r = 0.17, color = ink)
+    return ring + visual(
+        SectorMark;
+        r = 0.17,
+        from = π / 2 - 2π * cover / 8,
+        to = π / 2,
+        color = ink,
+    )
+end
+
+struct StationModel
+    knots::Float64
+    from::Float64
+    cover::Int
+    temperature::Int
+    pressure::Float64
+    color::ColorChannel
+end
+
+function Grafico.visual(s::StationModel)
+    barb =
+        R(s.from) * sum(
+            feathers(s.knots, s.color);
+            init = visual(Lines, [0.17, 1.0], [0, 0]; color = s.color),
+        )
+    temp = visual(
+        Makie.Text,
+        -0.2,
+        0.15;
+        text = string(s.temperature),
+        color = ink,
+        fontsize = 9,
+        align = (:right, :bottom),
+    )
+    pres = visual(
+        Makie.Text,
+        0.2,
+        0.15;
+        text = lpad(round(Int, 10s.pressure) % 1000, 3, &#39;0&#39;),
+        color = colorant&quot;#6b7280&quot;,
+        fontsize = 9,
+        align = (:left, :bottom),
+    )
+    return barb + cloud(s.cover) + temp + pres
+end
+
+cold(colour) = visual(Poly, [(-0.2, 0), (0.2, 0), (0, 0.34)]; color = colour)
+warm(colour) = visual(SectorMark; r = 0.2, from = 0, to = π, color = colour)
+function front(path, symbol, colour; gap = 1.1)
+    line = visual(Lines, first.(path), last.(path); color = colour, linewidth = 3)
+    lengths = cumsum([0; [hypot((path[i+1] .- path[i])...) for i = 1:(length(path)-1)]])
+    marks = map(range(gap / 2, lengths[end] - gap / 2; step = gap)) do at
+        i = searchsortedlast(lengths, at)
+        (x1, y1), (x2, y2) = path[i], path[i+1]
+        t = (at - lengths[i]) / (lengths[i+1] - lengths[i])
+        T(x1 + t * (x2 - x1), y1 + t * (y2 - y1)) *
+        R(atan(y2 - y1, x2 - x1)) *
+        symbol(colour)
+    end
+    return line + sum(marks)
+end
+
+curve(f, ts) = [f(t) for t in ts]
+coldfront = curve(t -&gt; (low.x - 1.5t - 1.2t^2, low.y - 6.5t), range(0, 1; length = 60))
+warmfront = curve(t -&gt; (low.x + 7t, low.y - 1.5t - 1.5t^2), range(0, 1; length = 60))
+
+grid = [
+    (x = x, y = y, pressure = pressure(x, y)) for
+    x in range(-11, 11; length = 160) for y in range(-8, 8; length = 120)
+]
+
+weather_map = @plot mapping() begin
+    data(grid) *
+    mapping(:x, :y, :pressure) *
+    visual(Contour; levels = 984:4:1020, color = (:steelblue, 0.35), linewidth = 1, labels = true)
+    front(coldfront, cold, colorant&quot;#2563eb&quot;)
+    front(warmfront, warm, colorant&quot;#dc2626&quot;)
+    visual(
+        Makie.Text,
+        low.x - 0.6,
+        low.y + 0.6;
+        text = &quot;L&quot;,
+        color = colorant&quot;#dc2626&quot;,
+        fontsize = 40,
+        font = :bold,
+        align = (:center, :center),
+    )
+    data(stations) *
+    mapping(
+        :x,
+        :y;
+        knots = :knots,
+        from = :from,
+        cover = :cover,
+        temperature = :temperature,
+        pressure = :pressure,
+        color = :knots =&gt; &quot;Wind (knots)&quot;,
+    ) *
+    visual(StationModel)
+    Scales(
+        color = cgrad([
+            colorant&quot;#3b82f6&quot;,
+            colorant&quot;#0d9488&quot;,
+            colorant&quot;#d97706&quot;,
+            colorant&quot;#b91c1c&quot;,
+        ]),
+    )
+    Axes(aspect = DataAspect())
+end
+
+weather_map * Theme(
+    size = (1000, 760),
+    backgroundcolor = paper,
+    Axis = (; blank..., backgroundcolor = paper),
+)</code></pre><p><img src="../../images/weather_map/weather_map-2.png" alt/></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../electric_field/">« Electric Field of Point Charges</a><a class="docs-footer-nextpage" href="../focal_mechanisms/">Earthquake Focal Mechanisms »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Tuesday 22 December 2026 10:18">Tuesday 22 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>

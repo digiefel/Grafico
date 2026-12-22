@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>Feynman Diagram · Grafico.jl</title><meta name="title" content="Feynman Diagram · Grafico.jl"/><meta property="og:title" content="Feynman Diagram · Grafico.jl"/><meta property="twitter:title" content="Feynman Diagram · Grafico.jl"/><meta name="description" content="Documentation for Grafico.jl."/><meta property="og:description" content="Documentation for Grafico.jl."/><meta property="twitter:description" content="Documentation for Grafico.jl."/><script data-outdated-warner src="../../../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL="../../.."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../../../assets/documenter.js"></script><script src="../../../search_index.js"></script><script src="../../../siteinfo.js"></script><script src="../../../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../../../assets/themeswap.js"></script><link href="../../../assets/gallery.css" rel="stylesheet" type="text/css"/></head><body><div id="documenter"><nav class="docs-sidebar"><div class="docs-package-name"><span class="docs-autofit"><a href="../../../">Grafico.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../../../">Home</a></li><li><span class="tocitem">Gallery</span><ul><li><a class="tocitem" href="../../">Overview</a></li><li><input class="collapse-toggle" id="menuitem-2-2" type="checkbox"/><label class="tocitem" for="menuitem-2-2"><span class="docs-label">Core Recipes</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../../distributions/">Distributions &amp; Comparisons</a></li><li><a class="tocitem" href="../../relationships/">Relationships &amp; Trends</a></li><li><a class="tocitem" href="../../grouping/">Grouping &amp; Data Transforms</a></li><li><a class="tocitem" href="../../scales_layout/">Scales, Axes, Annotations &amp; Layout</a></li><li><a class="tocitem" href="../../marks_shapes/">Shapes, Units &amp; Custom Marks</a></li><li><a class="tocitem" href="../../motion_interactivity/">Interactivity, Animation &amp; Export</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-2-3" type="checkbox" checked/><label class="tocitem" for="menuitem-2-3"><span class="docs-label">Showcase</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../periodic_table/">Periodic Table to Ranked Bars</a></li><li><a class="tocitem" href="../pulsar/">Stacked Pulse Profiles</a></li><li><a class="tocitem" href="../electric_field/">Electric Field of Point Charges</a></li><li><a class="tocitem" href="../weather_map/">Synoptic Weather Map</a></li><li><a class="tocitem" href="../focal_mechanisms/">Earthquake Focal Mechanisms</a></li><li class="is-active"><a class="tocitem" href>Feynman Diagram</a></li><li><a class="tocitem" href="../climate_sparklines/">Seasonal Climate Sparklines</a></li><li><a class="tocitem" href="../lorenz/">Lorenz Attractor in 3D</a></li><li><a class="tocitem" href="../antenna_pattern/">Antenna Array Beam Pattern</a></li><li><a class="tocitem" href="../mondrian/">Generative Mondrian</a></li><li><a class="tocitem" href="../clifford/">Clifford Attractor (2M Points)</a></li></ul></li></ul></li><li><span class="tocitem">Reference</span><ul><li><a class="tocitem" href="../../../reference/">Overview</a></li><li><a class="tocitem" href="../../../reference/layers/">Layers &amp; @plot</a></li><li><a class="tocitem" href="../../../reference/transforms/">Grouping &amp; Transforms</a></li><li><a class="tocitem" href="../../../reference/settings/">Axes, Scales, Layout &amp; Theme</a></li><li><a class="tocitem" href="../../../reference/marks/">Shapes, Marks &amp; Units</a></li><li><a class="tocitem" href="../../../reference/rendering/">Rendering, Export &amp; Editing</a></li><li><a class="tocitem" href="../../../reference/motion/">Motion &amp; Morphing</a></li><li><a class="tocitem" href="../../../reference/lowlevel/">Low-Level API</a></li></ul></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li><a class="is-disabled">Gallery</a></li><li><a class="is-disabled">Showcase</a></li><li class="is-active"><a href>Feynman Diagram</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Feynman Diagram</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/digiefel/Grafico" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-navbar-link" href="https://github.com/digiefel/Grafico/blob/main/docs/src/gallery/showcase/feynman.md" title="Edit source on GitHub"><span class="docs-icon fa-solid"></span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><p>&lt;!– Written from docs/gallery/showcase/feynman.jl: edit that file, not this one. –&gt;</p><h1 id="Feynman-Diagram"><a class="docs-heading-anchor" href="#Feynman-Diagram">Feynman Diagram</a><a id="Feynman-Diagram-1"></a><a class="docs-heading-anchor-permalink" href="#Feynman-Diagram" title="Permalink"></a></h1><p>Draws an electron–positron annihilation diagram (e⁻ e⁺ → γ → q q̄ g) with a coordinate-free custom coordinate-free custom mark (<code>Propagator</code>). Because <code>Propagator</code> has no <code>x</code> or <code>y</code> fields, each edge places itself directly from its complex endpoint coordinates while pixel-sized arrowheads keep their proportions across figure sizes.</p><pre><code class="language-julia hljs">using Grafico, CairoMakie
+
+blank = (;
+    xgridvisible = false,
+    ygridvisible = false,
+    xticksvisible = false,
+    yticksvisible = false,
+    xticklabelsvisible = false,
+    yticklabelsvisible = false,
+    xlabelvisible = false,
+    ylabelvisible = false,
+    leftspinevisible = false,
+    rightspinevisible = false,
+    topspinevisible = false,
+    bottomspinevisible = false,
+)
+
+vertices = (
+    e1 = 0 + 1im,
+    e2 = 0 - 1im,
+    a = 1 + 0im,
+    b = 2.2 + 0im,
+    q = 3.5 + 1.1im,
+    g = 2.85 + 0.55im,
+    gluon = 3.6 + 0.05im,
+    qbar = 3.5 - 1.1im,
+)
+
+propagators = [
+    (from = :e1, to = :a, particle = :fermion, label = &quot;e⁻&quot;),
+    (from = :a, to = :e2, particle = :fermion, label = &quot;e⁺&quot;),
+    (from = :a, to = :b, particle = :photon, label = &quot;γ&quot;),
+    (from = :b, to = :g, particle = :fermion, label = &quot;&quot;),
+    (from = :g, to = :q, particle = :fermion, label = &quot;q&quot;),
+    (from = :qbar, to = :b, particle = :fermion, label = &quot;q̄&quot;),
+    (from = :g, to = :gluon, particle = :gluon, label = &quot;g&quot;),
+]
+
+path(::Val{:fermion}, from, to) = [from, to]
+
+function path(::Val{:photon}, from, to)
+    along = to - from
+    return [
+        from + s * along + 0.06sin(2π * 6s) * im * along / abs(along) for
+        s in range(0, 1; length = 300)
+    ]
+end
+
+function path(::Val{:gluon}, from, to)
+    along = (to - from) / abs(to - from)
+    θ = 2π * 6 .* range(0, 1; length = 400)
+    return @. from + (abs(to - from) * θ / 12π - 0.05sin(θ)) * along -
+              0.07(1 - cos(θ)) * im * along
+end
+
+struct Propagator
+    from::ComplexF64
+    to::ComplexF64
+    particle::Symbol
+    label::String
+end
+
+function Grafico.visual(p::Propagator)
+    middle = (p.from + p.to) / 2
+    side = im * (p.to - p.from) / abs(p.to - p.from)
+    line = visual(
+        Lines,
+        reim.(path(Val(p.particle), p.from, p.to));
+        color = :black,
+        linewidth = 1.6,
+    )
+    at = middle + 0.2side
+    label = visual(
+        Makie.Text,
+        real(at),
+        imag(at);
+        text = p.label,
+        align = (:center, :center),
+        fontsize = 20,
+    )
+    p.particle === :fermion || return line + label
+    along = (p.to - p.from) / abs(p.to - p.from)
+    head = [7along, -5along + 4im * along, -5along - 4im * along]
+    corners = [
+        (real(middle) + pixels(real(c)), imag(middle) + pixels(imag(c)))
+        for c in head
+    ]
+    return line + visual(Poly, corners; color = :black) + label
+end
+
+@plot data(propagators) begin
+    mapping(
+        from = :from =&gt; (v -&gt; vertices[v]),
+        to = :to =&gt; (v -&gt; vertices[v]),
+        particle = :particle,
+        label = :label,
+    ) * visual(Propagator)
+    Theme(size = (640, 420), Axis = (; aspect = DataAspect(), blank...))
+end</code></pre><p><img src="../../images/feynman/feynman-2.png" alt/></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../focal_mechanisms/">« Earthquake Focal Mechanisms</a><a class="docs-footer-nextpage" href="../climate_sparklines/">Seasonal Climate Sparklines »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Tuesday 22 December 2026 10:18">Tuesday 22 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
