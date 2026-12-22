@@ -7,6 +7,7 @@ module GraficoCairoMakieExt
 using Grafico, CairoMakie
 import Makie
 using CairoMakie: Cairo
+using PrecompileTools: @compile_workload
 
 function Grafico._write_states(path, states; size)
     w, h = size
@@ -69,5 +70,16 @@ function fragment(draw, base, prefix)
 end
 
 escape(s) = replace(s, "&" => "&amp;", "\"" => "&quot;", "<" => "&lt;")
+
+## Draw the kinds of plot that a user meets first, so that CairoMakie's code for them is compiled.
+@compile_workload begin
+    rows = [(x = x, y = 2x + offset, chip = chip) for (chip, offset) in (("A", 1.0), ("B", 3.0)) for x in (1.0, 2.0, 3.0)]
+    groups = data(rows) * mapping(:x => "X", :y; color = binned(:chip))
+    colorbuffer(figure(groups * visual(Scatter)))
+    colorbuffer(figure(groups * visual(Lines)))
+    colorbuffer(figure(data(rows) * mapping(:y) * visual(Hist; bins = 4)))
+    colorbuffer(figure(data(rows) * mapping(:x, :y; col = :chip) * visual(Lines)))
+    colorbuffer(figure(Graphic([groups * visual(Scatter) data(rows) * mapping(binned(:chip), :y) * apply(:y => sum) * visual(BarPlot)])))
+end
 
 end

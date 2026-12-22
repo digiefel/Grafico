@@ -3,7 +3,7 @@ Declarative grammar of graphics built on `Makie` and `Makie.SpecApi`.
 """
 module Grafico
 
-using Makie: Lines, Scatter, boundingbox
+using Makie: Makie, Lines, Scatter, boundingbox
 using PrecompileTools: @compile_workload, @setup_workload
 
 export Smooth
@@ -91,6 +91,15 @@ include("save.jl")
     rows = [(x=x, y=2x + offset, chip=chip)
         for (chip, offset) in (("A", 1.0), ("B", 3.0)) for x in (1.0, 2.0, 3.0)]
     @compile_workload begin
+        ## The kinds of plot that a user meets first, each as a figure.
+        groups = data(rows) * mapping(:x => "X", :y; color = binned(:chip))
+        scatter = groups * visual(Scatter)
+        figure(scatter)
+        figure(groups * visual(Lines))
+        figure(data(rows) * mapping(:y) * visual(Makie.Hist; bins = 4))
+        figure(data(rows) * mapping(:x, :y; col = :chip) * visual(Lines))
+        figure(Graphic([scatter data(rows) * mapping(binned(:chip), :y) * apply(:y => sum) * visual(Makie.BarPlot)]))
+        ## A plot of a block, then edited as the GUI edits it.
         ordinary = @plot data(rows) * mapping(:x, :y; color=binned(:chip)) begin
             visual(Scatter)
             visual(Lines)
