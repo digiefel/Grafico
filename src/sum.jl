@@ -226,11 +226,11 @@ of each axis, the Makie theme of the plot, and the attributes `axis` that overri
 - `texts`: the text of each legend entry, by role or name of scale.
 """
 function combined(plots::Vector{Graphic}, facet_scales, panel::AbstractDict, settings, theme::Makie.Attributes, axis)::@NamedTuple{
-        layers::Vector{Pair{ProcessedLayer,Any}}, runs::Vector{Tuple{Symbol,Symbol}}, axes::Vector{Dict{Symbol,Any}}, scales::Scales,
+        layers::Vector{Pair{ProcessedLayer,NamedArguments}}, runs::Vector{Tuple{Symbol,Symbol}}, axes::Vector{Dict{Symbol,Any}}, scales::Scales,
         texts::Vector{Pair{Symbol,Function}}}
     ## The lines of each plot, processed, and the settings of its scales. A line without a name is known by its
     ## place among the lines of all plots.
-    lines_of = Vector{Tuple{PlotLine,Vector{Pair{ProcessedLayer,Any}}}}[]
+    lines_of = Vector{Tuple{PlotLine,Vector{Pair{ProcessedLayer,NamedArguments}}}}[]
     scales_of = Dict{Symbol,Dict{Symbol,Any}}[]
     numbered = 0
     for plot in plots
@@ -245,7 +245,7 @@ function combined(plots::Vector{Graphic}, facet_scales, panel::AbstractDict, set
             numbered += 1
             push!(lines, PlotLine(line.layers, line.shared, line.drawn, something(line.name, Symbol("line ", numbered))))
         end
-        of_plot = Tuple{PlotLine,Vector{Pair{ProcessedLayer,Any}}}[]
+        of_plot = Tuple{PlotLine,Vector{Pair{ProcessedLayer,NamedArguments}}}[]
         for (line, ps) in zip(lines, processed_lines(lines, settings))
             push!(of_plot, (line, ps))
         end
@@ -260,10 +260,10 @@ function combined(plots::Vector{Graphic}, facet_scales, panel::AbstractDict, set
         push!(scales_of, plot_scales)
     end
     ## The drawn layers of each plot, and the pair of axes that each draws on.
-    processed = Vector{Pair{ProcessedLayer,Any}}[]
+    processed = Vector{Pair{ProcessedLayer,NamedArguments}}[]
     drawn_on = Tuple{Symbol,Symbol}[]
     for lines in lines_of
-        of_plot = Pair{ProcessedLayer,Any}[]
+        of_plot = Pair{ProcessedLayer,NamedArguments}[]
         for (line, ps) in lines
             line.drawn && append!(of_plot, ps)
         end
@@ -335,7 +335,7 @@ function combined(plots::Vector{Graphic}, facet_scales, panel::AbstractDict, set
     end
 
     ## Each layer with the names of its scales and the number of the Makie axis that draws it.
-    layers = Pair{ProcessedLayer,Any}[]
+    layers = Pair{ProcessedLayer,NamedArguments}[]
     mapped = Set{Symbol}()
     for i in eachindex(plots), (p, primary) in processed[i]
         axis_of(channel) = channel in _X_CHANNELS ? p.axis_names[1] : channel in _Y_CHANNELS ? p.axis_names[2] : channel === :z ? :z : nothing
@@ -346,7 +346,7 @@ function combined(plots::Vector{Graphic}, facet_scales, panel::AbstractDict, set
             name(channel) === nothing || (scale_names[key] = name(channel))
             channel in (:x, :y, :z) && push!(mapped, axis_of(channel))
         end
-        push!(layers, Pair{ProcessedLayer,Any}(ProcessedLayer(p; scale_mapping=scale_names, axes=numbers[length(layers)+1]), primary))
+        push!(layers, Pair{ProcessedLayer,NamedArguments}(ProcessedLayer(p; scale_mapping=scale_names, axes=numbers[length(layers)+1]), primary))
     end
     for name in mapped
         given = Dict{Symbol,Any}()
