@@ -34,20 +34,16 @@ function datavalues_plotvalues_datalabels(role::Symbol, scale::ContinuousScale)
 end
 
 function _legend_elements(processedlayer::ProcessedLayer, scale_args::MixedArguments)::Vector{LegendElement}
+    ## The settings that `visual(legend = (; ...))` gives the samples of the layer.
     legend_kw = get(processedlayer.attributes, :legend, nothing)
-    if legend_kw !== nothing && get(legend_kw, :visible, true) == false
-        return LegendElement[]
-    end
-
+    given = legend_kw === nothing ? Dict{Symbol,Any}() : Dict{Symbol,Any}(pairs(legend_kw))::Dict{Symbol,Any}
+    get(given, :visible, true) == false && return LegendElement[]
     els = legend_elements(processedlayer, scale_args)
-    if legend_kw !== nothing
-        d = Dict{Symbol, Any}(pairs(legend_kw))
-        delete!(d, :visible)
-        if !isempty(d)
-            override = Makie.LegendOverride(d)
-            for el in els
-                Makie.apply_legend_override!(el, override)
-            end
+    delete!(given, :visible)
+    if !isempty(given)
+        override = Makie.LegendOverride(given)
+        for el in els
+            Makie.apply_legend_override!(el, override)
         end
     end
     return els

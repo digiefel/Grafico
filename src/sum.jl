@@ -310,7 +310,7 @@ function run_attributes(runs::Vector{Tuple{Symbol,Symbol}}, names::Vector{Symbol
     attributes = Dict{Symbol,Any}[]
     for pair in runs
         chosen = Dict{Symbol,Any}()
-        for (key, value) in pairs(get(theme, nameof(type), Makie.Attributes()))
+        for (key, value) in pairs(get(theme, nameof(type), Makie.Attributes())::Makie.Attributes)
             chosen[key] = value
         end
         for (key, value) in panel

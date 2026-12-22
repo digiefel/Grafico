@@ -260,7 +260,7 @@ _at_origin(_, ::Layer) = nothing
 # place that nothing fills stays empty, `nothing`.
 function _positions_placed(layer::Layer)::Layer
     any(in((:x, :y, :z)), keys(layer.named)) || return layer
-    positional = Any[layer.positional...]
+    positional = collect(Any, layer.positional)::Vector{Any}
     for (place, name) in enumerate((:x, :y, :z))
         haskey(layer.named, name) || continue
         if place <= length(positional) && positional[place] !== nothing

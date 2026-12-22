@@ -161,7 +161,13 @@ function _share_layout_labels!(cells::Vector{Pair{Any,Any}}, labels::Vector{Layo
                 edge = start ? min(edge, outer(across(label))) : max(edge, outer(across(label)))
                 low, high = min(low, first(along(label))), max(high, last(along(label)))
             end
-            reference = labels[findfirst(label -> outer(across(label)) == edge, labels)::Int].axis
+            reference = first(labels).axis
+            for label in labels
+                if outer(across(label)) == edge
+                    reference = label.axis
+                    break
+                end
+            end
             ## The label stands beside the numbers of all axes at the edge.
             axes = Makie.BlockSpec[]
             for record in records
