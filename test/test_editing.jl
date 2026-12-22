@@ -45,27 +45,33 @@ end
     source[] = Grafico.set_mapping(with_x, nothing, :y, mapped(":data.y"))
     @test length(plots_of(fig, Lines)) == 1
     ## A second axis needs a value for each argument of the plot type too.
-    band = mapping(x = :data.x, y = :data.y) * visual(Lines) + mapping(x = :data.x, lower2 = :data.y) * visual(Band)
-    @test isempty(plots_of(figure(band, editing_items), Band))
+    band = @plot mapping(x = :data.x) begin
+        mapping(y = :data.y) * visual(Lines)
+        mapping(lower2 = :data.y) * visual(Band)
+    end
+    fig = figure(band, editing_items)
+    @test length(plots_of(fig, Lines)) == 1 && isempty(plots_of(fig, Band))
 end
 
 @testset "An edit draws a new plot when a value changes its type, and keeps the order of the lines" begin
-    lines(color) = @plot mapping(1:3, [2.0, 4.0, 6.0]) begin
-        visual(Lines; color)
+    lines(; settings...) = @plot mapping(1:3, [2.0, 4.0, 6.0]) begin
+        visual(Lines; settings...)
         visual(Scatter)
     end
-    fig = figure(lines(:red))
+    fig = figure(lines())
     source = Grafico.graphic(fig)
-    points = only(plots_of(fig, Scatter))
-    drawn() = [typeof(plot) for plot in only(axes_of(fig)).scene.plots if plot isa Union{Lines, Scatter}]
-    source[] = lines([1.0, 2.0, 3.0])
-    @test only(plots_of(fig, Lines)).color[] == [1.0, 2.0, 3.0]
-    ## The points, which the edit leaves alone, stay the same plot, above the line.
-    @test only(plots_of(fig, Scatter)) === points
-    @test length(drawn()) == 2 && drawn()[1] <: Lines && drawn()[2] <: Scatter
-    source[] = lines(:blue)
-    @test Makie.to_color(only(plots_of(fig, Lines)).color[]) == Makie.to_color(:blue)
-    @test length(drawn()) == 2
+    axis, line, points = only(axes_of(fig)), only(plots_of(fig, Lines)), only(plots_of(fig, Scatter))
+    drawn() = [plot for plot in axis.scene.plots if plot isa Union{Lines, Scatter}]
+    ## Makie drew the line with one color, so it cannot take a color for each point.
+    source[] = lines(color = [1.0, 2.0, 3.0])
+    @test only(axes_of(fig)) === axis
+    colored = only(plots_of(fig, Lines))
+    @test colored !== line && colored.color[] == [1.0, 2.0, 3.0]
+    ## The points, which the edit leaves alone, stay the same plot, above the new line.
+    @test drawn() == [colored, points]
+    source[] = lines()
+    @test only(plots_of(fig, Lines)) !== colored
+    @test drawn() == [only(plots_of(fig, Lines)), points]
 end
 
 @testset "The code of a plot gives its roles in the same order" begin
