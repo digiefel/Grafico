@@ -1,16 +1,14 @@
 """
     save("figure.svg", :name => plot, :other => other_plot, ...; size = (600, 400))
 
-Save a figure with named states, one for each plot, as one SVG file. CairoMakie draws the states, so
-it has to be loaded. A browser that opens the file shows the first state.
+Save multiple Grafico plots as named states inside a single SVG file. Requires `CairoMakie` to be
+loaded. Opening the file in a browser displays the first state.
 
-Each state is a group with `data-state`, its name, and each part of the figure is a group inside it
-with `data-name`. A part keeps its name in every state, so a program that animates the figure can
-tell which parts of two states belong together: a plot takes the name of its line, such as `f` for
-`f * visual(Lines)`, or its place, such as `line 1`; the parts of an axis take Makie's names, such as
-`x axis/ticklabels`.
-
-TODO: the file says nothing of the data behind each shape, and holds no animation.
+Each state is wrapped in an SVG group with `data-state="<name>"`, and each plot or axis component
+inside it carries `data-name="<component>"`. Component names match across states so external tools
+can animate or transition between them: plotted layers use their variable name (e.g. `m` for
+`m = apply(...)`) or positional name (`line 1`, `line 2`, ...), while axis elements use Makie's
+element names (e.g. `x axis/ticklabels`).
 """
 function Makie.save(path::AbstractString, first::Pair{Symbol,<:Graphic}, rest::Pair{Symbol,<:Graphic}...;
                     size = (600, 400))

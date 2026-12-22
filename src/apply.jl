@@ -52,13 +52,18 @@ end
 """
     scaled(channel::Symbol)
 
-Access a mapped channel's value in *scale space* rather than raw data space—for example, `log10(y)`
-on a logarithmic axis, or a position inside a colormap.
+Access the value of a role of [`mapping`](@ref) after the function of its scale, such as `log10(y)` on a
+logarithmic axis. The name is that of the role: `:x`, `:y2` or `:color`, whichever column it shows.
 
-- Inside [`apply`](@ref), `apply(scaled(:y) => mean)` averages values in transformed axis space and
-  maps the result back to data space (computing the geometric mean on a `log10` axis).
-- In [`mapping`](@ref), `color = scaled(:y)` with `visual(Hist)` colors each generated bar by its
-  computed height.
+- Inside [`apply`](@ref), `apply(scaled(:y) => mean)` averages the values of `y` after the function of the
+  axis, and converts the result back: on a `log10` axis, this is the geometric mean. `scaled(:color)` does the
+  same with the `scale` of `Scales(color = ...)`. Without `scaled`, `apply(:height => mean)` averages the
+  column `height`.
+- In [`mapping`](@ref), `color = scaled(:y)` with `visual(Hist)` colors each bar by its count, and
+  `scaled(:x)` by its bin. If the bars lie along x, as with `mapping(y = :height)`, the count is on x: then
+  `scaled(:x)` is the count and `scaled(:y)` the bin.
+- In [`Axes`](@ref), `link = (scaled(:x), scaled(:x2))` puts the two values of a row at the same place,
+  such as a wavelength on `x` and its energy on `x2`.
 - For shape and mark coordinates, see `scaled(v::Real)`.
 """
 scaled(channel::Symbol) = Scaled(channel)
@@ -83,8 +88,8 @@ end
 """
     pixels(channel)
 
-Access a mapped channel's rendered screen value—for example, `RGBAf` for `:color` or pixel size
-for `:markersize`. For instance, `strokecolor = pixels(:color => darker)` derives each marker's
+Access the value of a role of [`mapping`](@ref) as it is drawn, such as the `RGBAf` of `:color` or the size in
+pixels of `:markersize`. For instance, `strokecolor = pixels(:color => darker)` derives each marker's
 stroke color from its resolved fill color.
 
 For screen-space lengths in shapes and marks, see `pixels(n::Real)`.
@@ -111,6 +116,15 @@ end
 # The column a value of `mapping` names: `:R` in `:R`, in `:R => "R (Ω)"` and in `:R => f => "R"`.
 column(value) = value isa Pair ? column(first(value)) : value
 column(value::Binned) = column(value.selector)
+
+# The values of `value` in the rows of `columns`. The function of several columns, as in
+# `[:air, :feels] => -`, takes one argument from each.
+function row_values(value, columns)
+    source = column(value)
+    source isa Symbol && return category.(Ref(value), columns[source])
+    f = last(value) isa Pair ? first(last(value)) : last(value)
+    return f.((columns[name] for name in source)...)
+end
 
 # Whether a value of `mapping` puts its values into bins.
 isbinned(value) = false
@@ -155,7 +169,7 @@ columns by name. It is a Tables.jl table.
 """
 struct Result
     ## The columns, by name.
-    table::NamedTuple
+    table::Table
     ## The values the rows mapped to positions, such as `:diameter`, for those of its columns.
     positional::Vector{Any}
     ## The named roles of its columns, such as `:color => :species`.
@@ -164,10 +178,12 @@ struct Result
     keys::Vector{Symbol}
 end
 
+Result(table::NamedTuple, positional, named, keys) = Result(table_of(table), positional, named, keys)
+
 # A column, such as `c.diameter`.
 Base.getproperty(result::Result, name::Symbol) = getfield(result, :table)[name]
 Base.propertynames(result::Result) = keys(getfield(result, :table))
-Base.length(result::Result) = isempty(getfield(result, :table)) ? 0 : length(first(getfield(result, :table)))
+Base.length(result::Result) = isempty(getfield(result, :table)) ? 0 : length(first(values(getfield(result, :table))))::Int
 Tables.istable(::Type{Result}) = true
 Tables.columnaccess(::Type{Result}) = true
 Tables.columns(result::Result) = getfield(result, :table)
@@ -256,23 +272,42 @@ function parts(computation)
     return (source, rest, nothing)
 end
 
-# The value of a channel in the rows of a group, for `scaled`: the value its role maps, after
-# the function of its axis.
+# The value of a role in the rows of a group, for `scaled`: the value it maps, after the function of
+# its scale, and the way back.
 function channel_value(channel::Symbol, columns, rows, positional::Vector, named::Vector, axes)
     index = findfirst(==(channel), (:x, :y, :z))
     value = index !== nothing ? (index <= length(positional) ? positional[index] : nothing) :
         get(Dict(named), channel, nothing)
-    value === nothing && error("scaled(:$channel) reads the channel $channel, which the layer does not map")
-    raw = category.(Ref(value), columns[column(value)][rows])
-    scale = index === nothing ? identity : get(get(axes, channel, (;)), :scale, identity)
-    return scale_value.(Ref(scale), raw), unscaled(scale), column(value)
+    value === nothing && not_mapped(channel)
+    source = column(value)
+    raw = row_values(value, Table(name => columns[name][rows] for name in (source isa Symbol ? (source,) : source)))
+    settings = get(axes, channel, (;))
+    scale = _unobserve(get(settings, :scale, identity))
+    return scale_value.(Ref(scale), raw), get(() -> unscaled(scale), settings, :inverse), source isa Symbol ? source : nothing
+end
+not_mapped(channel) = error("scaled(:$channel) reads the role $channel, which the `mapping` of the layer does not give")
+
+# The roles that the computations of `step` read with `scaled`.
+scaled_roles(step::Apply)::Vector{Symbol} = [first(parts(c)).channel for c in step.computations if first(parts(c)) isa Scaled]
+
+# The `step` for a layer on the axes `names`, such as `(:x, :y2)`, whose values are under `x` and `y`: there,
+# `scaled(:y2)` is `scaled(:y)`.
+function on_axes(names::Tuple{Symbol,Symbol}, step::Apply)::Apply
+    names == (:x, :y) && return step
+    return Apply(map(step.computations) do computation
+        source = first(parts(computation))
+        source isa Scaled && is_axis_name(source.channel) && source.channel !== :z || return computation
+        index = findfirst(==(source.channel), names)
+        index === nothing && (source.channel in (:x, :y) ? not_mapped(source.channel) : return computation)
+        return scaled((:x, :y)[index]) => last(computation)
+    end, step.rows)
 end
 
 # The arguments of `f` for the rows `rows` of `columns`, the function that places a value back in
 # data space, and the name its column takes without a name.
 function arguments(source, columns, rows, positional, named, axes, form = Tables.columntable)
     ## The whole group, as the kind of table that was given.
-    source === nothing && return (form((; (name => columns[name][rows] for name in keys(columns))...)),), identity, nothing
+    source === nothing && return (form(Table(name => columns[name][rows] for name in keys(columns))),), identity, nothing
     source isa Symbol && return (columns[source][rows],), identity, source
     source isa AbstractVector && return Tuple(columns[s][rows] for s in source), identity, nothing
     source isa Tuple && return Tuple(columns[s][rows] for s in source), identity, nothing
@@ -285,51 +320,63 @@ end
 
 # The columns of a value of `f` that is a table of its own: a named tuple of columns, a single row,
 # or a vector of rows. Any other value gives `nothing`.
-own_columns(value::NamedTuple) = value
-own_columns(value::AbstractVector{<:NamedTuple}) = Tables.columntable(value)
+own_columns(value::NamedTuple) = OrderedDict{Symbol,Any}(pairs(value))
+own_columns(value::AbstractVector{<:NamedTuple}) = OrderedDict{Symbol,Any}(pairs(Tables.columntable(value)))
 own_columns(_) = nothing
 
 # The table of one group: the values the computations of `step` give for the rows `rows` of
 # `columns`, with the group's `key` columns.
-function group_table(step::Apply, columns, rows::Vector{Int}, key::NamedTuple, positional, named, axes, form, repeat::Bool = false)::NamedTuple
+function group_table(step::Apply, columns::Table, rows::Vector{Int}, key::Vector{Pair{Symbol,Any}}, positional, named, axes, form,
+        repeat::Bool = false)::Table
     per_row = repeat
-    computed = map(step.computations) do computation
+    ## The value of each name, in the order the computations first give it; a later one replaces it.
+    merged = OrderedDict{Symbol,Any}()
+    for computation in step.computations
         source, f, name = parts(computation)
         args, back, default = arguments(source, columns, rows, positional, named, axes, form)
         value = f(args...)
         table = own_columns(value)
-        table === nothing || return table
+        if table !== nothing
+            merge!(merged, table)
+            continue
+        end
+        value isa AbstractArray && !(value isa AbstractVector) && throw(ArgumentError(
+            "`$(something(name, sprint(code_of_computation, computation)))` gives a $(join(size(value), "×")) $(value isa AbstractMatrix ? "matrix" : "array") instead of a column."))
         per_row |= value isa AbstractVector
         target = something(name, default, Some(nothing))
         target === nothing && error("Name the value of $(sprint(code_of_computation, computation)), as `=> :name`: its source has several columns")
-        placed = value isa AbstractVector ? back.(value) : back(value)
-        return NamedTuple{(target,)}((placed,))
+        merged[target] = value isa AbstractVector ? back.(value) : back(value)
     end
-    merged = merge(computed...)
     lengths = [v isa AbstractVector ? length(v) : 1 for v in values(merged)]
     if per_row
         ## A vector for each row keeps the other columns of the rows.
         all(==(length(rows)), lengths[[v isa AbstractVector for v in values(merged)]]) ||
             error("apply: a vector has one value for each row of its group; this group has $(length(rows)) rows, the vectors have $(lengths)")
-        base = (; (name => columns[name][rows] for name in keys(columns))...)
-        return merge(base, (; (k => (v isa AbstractVector ? v : fill(v, length(rows))) for (k, v) in pairs(merged))...))
+        table = Table(name => columns[name][rows] for name in keys(columns))
+        for (k, v) in merged
+            table[k] = v isa AbstractVector ? v : fill(v, length(rows))
+        end
+        return table
     end
     count = maximum(lengths; init = 1)
     all(l -> l == 1 || l == count, lengths) || error("apply: the columns of a named tuple have different lengths: $lengths")
-    filled = (; (k => (v isa AbstractVector ? collect(v) : fill(v, count)) for (k, v) in pairs(merged))...)
-    return merge((; (k => fill(v, count) for (k, v) in pairs(key))...), filled)
+    table = Table(k => fill(v, count) for (k, v) in key)
+    for (k, v) in merged
+        table[k] = v isa AbstractVector ? collect(v) : fill(v, count)
+    end
+    return table
 end
 
 # The result of `step` over `columns`, a table whose columns `positional` and `named` map: one
 # table for each group of rows, put together. `axes` holds the settings of the x and y scales.
-function Result(step::Apply, columns::NamedTuple, positional::Vector, named::Vector; axes = (;), form = Tables.columntable)::Result
+function Result(step::Apply, columns::Table, positional::Vector, named::Vector; axes = (;), form = Tables.columntable)::Result
     roles = grouping(named, columns, positional)
     ## A group is the rows with equal values of the roles, each read as the role reads it: with
     ## `group = :diameter => bin`, the rows of one bin. The key column holds that value.
     keyed = unique(Symbol[column(v) for (_, v) in roles])
     readers = [roles[findfirst(((_, v),) -> column(v) === k, roles)][2] for k in keyed]
-    count = isempty(columns) ? 0 : length(first(columns))
-    keys_of(row) = NamedTuple{Tuple(keyed)}(Tuple(category(v, columns[k][row]) for (k, v) in zip(keyed, readers)))
+    count = isempty(columns) ? 0 : length(first(values(columns)))
+    keys_of(row) = Pair{Symbol,Any}[k => category(v, columns[k][row]) for (k, v) in zip(keyed, readers)]
     row_keys = keys_of.(1:count)
     ## A single value repeats on each row when the layer maps a column that varies within a group.
     varies(value) = column(value) isa Symbol && haskey(columns, column(value)) && !(column(value) in keyed)
@@ -338,7 +385,7 @@ function Result(step::Apply, columns::NamedTuple, positional::Vector, named::Vec
               for rows in group_rows(row_keys)]
     names = unique(reduce(vcat, [collect(keys(t)) for t in tables]; init = Symbol[]))
     all(t -> Set(keys(t)) == Set(names), tables) || error("apply: each group gives the same columns")
-    table = (; (name => identity.(reduce(vcat, [t[name] for t in tables]; init = Any[])) for name in names)...)
+    table = Table(name => identity.(reduce(vcat, [t[name] for t in tables]; init = Any[])) for name in names)
     ## The result keeps the roles of the columns it has. A role of a column that the rows lack, such
     ## as `:share` in `apply(:count => share => :share) * mapping(:share)`, waits for a later
     ## computation to make it. Positions stop at the first column the result dropped.
