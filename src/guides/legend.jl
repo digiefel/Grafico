@@ -33,7 +33,7 @@ function datavalues_plotvalues_datalabels(role::Symbol, scale::ContinuousScale)
     return tickvalues, sizes, ticklabels
 end
 
-function _legend_elements(processedlayer, scale_args::MixedArguments)
+function _legend_elements(processedlayer::ProcessedLayer, scale_args::MixedArguments)::Vector{LegendElement}
     legend_kw = get(processedlayer.attributes, :legend, nothing)
     if legend_kw !== nothing && get(legend_kw, :visible, true) == false
         return LegendElement[]
@@ -53,10 +53,11 @@ function _legend_elements(processedlayer, scale_args::MixedArguments)
     return els
 end
 
-function legend_elements(p::ProcessedLayer, scale_args::MixedArguments)
-    els = legend_elements(p.plottype, p.attributes, scale_args)
+function legend_elements(p::ProcessedLayer, scale_args::MixedArguments)::Vector{LegendElement}
+    els = convert(Vector{LegendElement}, legend_elements(p.plottype, p.attributes, scale_args))::Vector{LegendElement}
+    alpha = _get(p.plottype, p.attributes, scale_args, :alpha, 1.0)
     for el in els
-        el.attributes[:alpha] = _get(p.plottype, p.attributes, scale_args, :alpha, 1.0)
+        (getfield(el, :attributes)::Makie.Attributes)[:alpha] = alpha
     end
     return els
 end

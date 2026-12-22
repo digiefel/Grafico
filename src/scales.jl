@@ -554,15 +554,19 @@ function fitscale(c::CategoricalScale)
     return CategoricalScale(c.data, plot, c.label, c.settings, c.channel)
 end
 
+# The categories that the setting `categories` of `c` gives, a list or a function of the data, or `nothing`.
+function given_categories(c::CategoricalScale)::Union{Nothing,Vector{Any}}
+    categories = c.settings[:categories]
+    categories === nothing && return nothing
+    return collect(Any, categories isa Function ? categories(c.data) : categories)
+end
+
 function datavalues(c::CategoricalScale)::Vector{Any}
-    return if c.settings[:categories] === nothing
+    given = given_categories(c)
+    return if given === nothing
         c.data
     else
-        if c.settings[:categories] isa Function
-            catvalues = map(category_value, c.settings[:categories](c.data))
-        else
-            catvalues = map(category_value, c.settings[:categories])
-        end
+        catvalues = Any[category_value(v) for v in given]
         extraneous = filter(d -> !any(cv -> unwrap_isequal(cv, d), catvalues), c.data)
         if !isempty(extraneous)
             throw(ArgumentError("Custom categories were given but there were more categories in the data, which is not allowed. The additional categories were $extraneous"))
@@ -592,13 +596,13 @@ to_datalabel(s::Sorted)::LabelText = to_datalabel(s.value)
 # The label of each category of `c`: the label that `dims()` gives a column, the one that `categories`
 # gives, or the category itself as text.
 function datalabels(c::CategoricalScale)::Vector{LabelText}
-    dim_labels = c.settings[:dim_labels]
+    dim_labels = c.settings[:dim_labels]::Union{Nothing,Dict{DimsIndex,Any}}
     if dim_labels !== nothing
         return LabelText[v isa DimsIndex && haskey(dim_labels, v) ? to_datalabel(dim_labels[v]) : to_datalabel(v) for v in datavalues(c)]
     end
-    categories = c.settings[:categories]
-    categories === nothing && return LabelText[to_datalabel(v) for v in datavalues(c)]
-    return LabelText[category_label(v) for v in (categories isa Function ? categories(c.data) : categories)]
+    given = given_categories(c)
+    given === nothing && return LabelText[to_datalabel(v) for v in datavalues(c)]
+    return LabelText[category_label(v) for v in given]
 end
 
 ## Continuous Scales
