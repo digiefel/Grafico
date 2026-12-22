@@ -925,7 +925,7 @@ function _layout_facet_scales_and_options(lay::Union{Nothing,Layout})
         if wcols !== Makie.automatic || wrows !== Makie.automatic || wbycol
             wrap_dict[:palette] = wrapped(; cols = wcols, rows = wrows, by_col = wbycol)
         end
-        push!(facet_scales, :Wrap => (; wrap_dict...))
+        push!(facet_scales, :Wrap => wrap_dict)
     end
     for (k, ch) in ((:col, :Col), (:row, :Row))
         haskey(s, k) && s[k] isa NamedTuple && push!(facet_scales, ch => s[k])

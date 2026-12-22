@@ -217,7 +217,7 @@ function combined(plots::Vector{Graphic}, facet_scales, panel::AbstractDict, set
     text(plot, key) = (i = findlast(((role, _),) -> get(_USER_SCALE_ROLES, role, role) === key, plot.texts); i === nothing ? nothing : last(plot.texts[i]))
     look(i, key) = (get(prepared[i].scales, key, Dict{Symbol,Any}()), text(plots[i], key))
     maps(i, key) = any(((p, _),) -> any(((_, channel),) -> scale_key(channel) === key, shown_channels(p)), processed[i])
-    scales = Dict{Symbol,Any}(facet_scales)
+    scales = Dict{Symbol,NamedArguments}(key => _kwdict(value, key) for (key, value) in facet_scales)
     texts = Pair{Symbol,Function}[]
     found = Dict{Symbol,Vector{Any}}()
     for key in unique(values(_USER_SCALE_ROLES))
@@ -230,7 +230,7 @@ function combined(plots::Vector{Graphic}, facet_scales, panel::AbstractDict, set
         end
         for (index, (given, label)) in enumerate(found[key])
             name = scale_name(lowercase(string(key)), index)
-            isempty(given) || (scales[something(name, key)] = (; given...))
+            isempty(given) || (scales[something(name, key)] = _kwdict(given, key))
             label === nothing || push!(texts, something(name, role(channel_for_symbol(key))) => (label isa Function ? label : _ -> string(label)))
         end
     end
@@ -250,8 +250,8 @@ function combined(plots::Vector{Graphic}, facet_scales, panel::AbstractDict, set
         push!(layers, ProcessedLayer(p; scale_mapping=scale_names, axes=numbers[length(layers)+1]) => primary)
     end
     for name in mapped
-        given = (; (key => value for (key, value) in pairs(settings(name)) if key in _SCALE_SETTINGS)...)
-        isempty(given) || (scales[something(axis_scale(name), Symbol(uppercase(string(name))))] = given)
+        given = Dict{Symbol,Any}(key => value for (key, value) in pairs(settings(name)) if key in _SCALE_SETTINGS)
+        isempty(given) || (scales[something(axis_scale(name), Symbol(uppercase(string(name))))] = _kwdict(given, name))
     end
 
     ## A layer with a position on z draws in 3D.
@@ -284,5 +284,5 @@ function combined(plots::Vector{Graphic}, facet_scales, panel::AbstractDict, set
         give!(axis)
         return found
     end
-    return (; layers, runs, axes=attributes, scales=_internal_scales(; scales...), texts)
+    return (; layers, runs, axes=attributes, scales=Scales(Dictionary(collect(keys(scales)), collect(values(scales)))), texts)
 end
