@@ -159,9 +159,9 @@ end
 
 # The text and style of a label as attributes of a Makie axis, such as `ylabelcolor`.
 function _label_attributes(block::Makie.BlockSpec, dimension)
-    block.type === :Label || return NamedArguments((; (key => _unobserve(value) for (key, value) in block.kwargs)...))
-    return NamedArguments((; (Symbol(dimension, :label, part) => block.kwargs[key]
-        for (part, key) in (Symbol("") => :text, :color => :color, :font => :font, :size => :fontsize))...))
+    block.type === :Label || return NamedArguments(key => _unobserve(value) for (key, value) in block.kwargs)
+    return NamedArguments(Symbol(dimension, :label, part) => block.kwargs[key]
+        for (part, key) in (Symbol("") => :text, :color => :color, :font => :font, :size => :fontsize))
 end
 
 _axis_side(axis::Makie.BlockSpec, dimension)::Symbol =

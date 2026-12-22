@@ -1,6 +1,5 @@
 using Base: tail
 using Dates: Dates, Date, DateTime, Millisecond, Period, Time, TimeType
-using Dictionaries: Dictionary
 using GeometryBasics: AbstractGeometry
 using Makie: Makie, Automatic, Point, RGBAf, WilkinsonTicks, automatic, cgrad
 using PlotUtils: AbstractColorList
@@ -163,7 +162,7 @@ Return the internal scale key for `channel` (its type name without the `Channel`
 scale_key(channel::Type{<:VisualChannel}) = Symbol(chopsuffix(string(nameof(channel)), "Channel"))
 
 struct Scales
-    dict::Dictionary{Symbol, Dictionary{Symbol, Any}}
+    dict::OrderedDict{Symbol, OrderedDict{Symbol, Any}}
 end
 
 const _USER_SCALE_ROLES = Dict(
@@ -185,12 +184,12 @@ const _DISALLOWED_SCALE_ROLES = Dict(
 )
 
 function _normalize_scale_value(kw::Symbol, value)
-    if value isa NamedTuple || value isa AbstractDict || value isa Dictionary
+    if value isa NamedTuple || value isa AbstractDict
         return _kwdict(value, kw)
     elseif kw in (:size, :markersize, :linewidth)
-        return Dictionary{Symbol, Any}([:range], Any[value])
+        return OrderedDict{Symbol, Any}(:range => value)
     else
-        return Dictionary{Symbol, Any}([:palette], Any[value])
+        return OrderedDict{Symbol, Any}(:palette => value)
     end
 end
 
@@ -232,7 +231,7 @@ Axis settings (`x`, `y`, `y2`, `z`, ...) belong in [`Axes`](@ref), and facet gri
 (`col`, `row`, `wrap`) belong in [`Layout`](@ref).
 """
 function Scales(; kwargs...)
-    dict = Dictionary{Symbol, Dictionary{Symbol, Any}}()
+    dict = OrderedDict{Symbol, OrderedDict{Symbol, Any}}()
     for (kw, value) in pairs(kwargs)
         if haskey(_DISALLOWED_SCALE_ROLES, kw)
             owner = _DISALLOWED_SCALE_ROLES[kw]
@@ -241,16 +240,16 @@ function Scales(; kwargs...)
         haskey(_USER_SCALE_ROLES, kw) || throw(ArgumentError(
             "Scales does not recognize `$kw`; it takes $(join(sort(collect(keys(_USER_SCALE_ROLES))), ", ")). " *
             "To give a layer a scale of its own, multiply it by its own Scales and add it to the others."))
-        insert!(dict, kw, _normalize_scale_value(kw, value))
+        dict[kw] = _normalize_scale_value(kw, value)
     end
     return Scales(dict)
 end
 
 # Internal constructor accepting raw channel keys (`:X`, `:Y`, `:Color`, `:Wrap`, ...).
 function _internal_scales(; kwargs...)
-    dict = Dictionary{Symbol, Dictionary{Symbol, Any}}()
+    dict = OrderedDict{Symbol, OrderedDict{Symbol, Any}}()
     for (kw, value) in pairs(kwargs)
-        insert!(dict, kw, _kwdict(value, kw))
+        dict[kw] = _kwdict(value, kw)
     end
     return Scales(dict)
 end
@@ -443,7 +442,7 @@ struct EmptyCategoricalProps <: CategoricalChannelProps end
 
 categorical_channel_props_type(::Type{<:VisualChannel}) = EmptyCategoricalProps
 
-categorical_channel_props(type::Type{<:VisualChannel}, props_dict::Dictionary{Symbol, Any}) = channel_props(Val(:categorical), type, props_dict)
+categorical_channel_props(type::Type{<:VisualChannel}, props_dict::OrderedDict{Symbol, Any}) = channel_props(Val(:categorical), type, props_dict)
 
 const _CATEGORICAL_COMMON_SCALE_KEYS = (:legend, :show_labels, :hide_unused_legend, :label, :title, :labels, :categories, :palette, :colormap, :dim_labels)
 const _CONTINUOUS_COMMON_SCALE_KEYS = (:legend, :label, :title, :labels, :unit, :palette, :range)
@@ -455,7 +454,7 @@ function _inactive_kind_scale_keys(::Val{:continuous}, type::Type{<:VisualChanne
     return (_CATEGORICAL_COMMON_SCALE_KEYS..., fieldnames(categorical_channel_props_type(type))...)
 end
 
-function channel_props(kind::Val, type::Type{<:VisualChannel}, props_dict::Dictionary{Symbol, Any})
+function channel_props(kind::Val, type::Type{<:VisualChannel}, props_dict::OrderedDict{Symbol, Any})
     f_T(::Val{:categorical}) = categorical_channel_props_type
     f_T(::Val{:continuous}) = continuous_channel_props_type
     T = f_T(kind)(type)
@@ -493,7 +492,7 @@ struct CategoricalScale
     channel::Type{<:VisualChannel}
 end
 
-function _pop!(d::Dictionary, key, default)
+function _pop!(d::AbstractDict, key, default)
     return if haskey(d, key)
         val = d[key]
         delete!(d, key)
@@ -503,11 +502,8 @@ function _pop!(d::Dictionary, key, default)
     end
 end
 
-# delete! on a `copy`ed dict modifies original
-_dictcopy(dict::T) where {T <: Dictionary} = T(copy(keys(dict)), copy(values(dict)))
-
-function CategoricalScaleProps(channeltype::Type{<:VisualChannel}, props::Dictionary)
-    props_copy = _dictcopy(props)
+function CategoricalScaleProps(channeltype::Type{<:VisualChannel}, props::AbstractDict)
+    props_copy = copy(props)
     if channeltype <: Union{RowChannel, ColChannel, WrapChannel}
         if haskey(props_copy, :show_labels) && haskey(props_copy, :legend)
             error("Found `show_labels` and `legend` keyword for the $channeltype scale, these are aliases and may not be set at the same time. Use of `legend` is suggested for consistency with other scales.")
@@ -646,8 +642,8 @@ end
 is_unit(::Nothing) = true
 is_unit(_) = false
 
-function ContinuousScaleProps(channeltype::Type{<:VisualChannel}, props::Dictionary)
-    props_copy = _dictcopy(props)
+function ContinuousScaleProps(channeltype::Type{<:VisualChannel}, props::AbstractDict)
+    props_copy = copy(props)
     legend = _pop!(props_copy, :legend, true)
     _pop!(props_copy, :labels, nothing)
     title = _pop!(props_copy, :title, nothing)
@@ -655,12 +651,12 @@ function ContinuousScaleProps(channeltype::Type{<:VisualChannel}, props::Diction
     unit = _pop!(props_copy, :unit, nothing)
     if channeltype === ColorChannel
         pal = _pop!(props_copy, :palette, nothing)
-        pal !== nothing && !haskey(props_copy, :colormap) && insert!(props_copy, :colormap, pal)
+        pal !== nothing && !haskey(props_copy, :colormap) && (props_copy[:colormap] = pal)
         rng = _pop!(props_copy, :range, nothing)
-        rng !== nothing && !haskey(props_copy, :colorrange) && insert!(props_copy, :colorrange, rng)
+        rng !== nothing && !haskey(props_copy, :colorrange) && (props_copy[:colorrange] = rng)
     elseif channeltype <: Union{SizeChannel, LineWidthChannel}
         rng = _pop!(props_copy, :range, nothing)
-        rng !== nothing && !haskey(props_copy, :sizerange) && insert!(props_copy, :sizerange, rng)
+        rng !== nothing && !haskey(props_copy, :sizerange) && (props_copy[:sizerange] = rng)
     end
     is_unit(unit) || error("`is_unit` returned false for unit = $unit passed to $channeltype scale.")
     channel_props = continuous_channel_props(channeltype, props_copy)
@@ -708,7 +704,7 @@ continuous_channel_props_type(::Type{SizeChannel}) = SizeContinuousProps
 continuous_channel_props_type(::Type{LineWidthChannel}) = LineWidthContinuousProps
 continuous_channel_props_type(::Type{<:Union{XChannel, YChannel, ZChannel}}) = XYZContinuousProps
 
-continuous_channel_props(type::Type{<:VisualChannel}, props_dict::Dictionary{Symbol, Any}) = channel_props(Val(:continuous), type, props_dict)
+continuous_channel_props(type::Type{<:VisualChannel}, props_dict::OrderedDict{Symbol, Any}) = channel_props(Val(:continuous), type, props_dict)
 
 struct ContinuousScale
     extrema::Tuple{Any, Any}

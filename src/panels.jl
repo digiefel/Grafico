@@ -173,20 +173,20 @@ function place_panels(grid::Array{AxisSpecEntries,3}, runs::Vector{Tuple{Symbol,
             kept[panel, k] || continue
             letter, own = axis_letter(name), owner(name, panel) == k
             here = own && name in first(standing(panel, side(name, settings)))
-            here && has_label(name, panel) || set!(attributes(panel, k), Symbol(letter, :labelvisible), false)
-            here && has_ticks(name, panel) || foreach(part -> set!(attributes(panel, k), Symbol(letter, part), false), _TICKS)
+            here && has_label(name, panel) || (attributes(panel, k)[Symbol(letter, :labelvisible)] = false)
+            here && has_ticks(name, panel) || foreach(part -> (attributes(panel, k)[Symbol(letter, part)] = false), _TICKS)
             ## The grid lines are those of the first axis in the panel, and of those that ask for them.
             for part in (:gridvisible, :minorgridvisible)
-                own && (name === grid_axis(letter, panel) || haskey(settings(name), part)) || set!(attributes(panel, k), Symbol(letter, part), false)
+                own && (name === grid_axis(letter, panel) || haskey(settings(name), part)) || (attributes(panel, k)[Symbol(letter, part)] = false)
             end
         end
         for k in 2:length(runs)
-            merge!(attributes(panel, k), NamedArguments((; titlevisible=false, subtitlevisible=false, backgroundcolor=:transparent,
-                (Symbol(at, :spinevisible) => false for at in keys(_BEYOND))...)))
+            merge!(attributes(panel, k), NamedArguments(pairs((; titlevisible=false, subtitlevisible=false, backgroundcolor=:transparent,
+                (Symbol(at, :spinevisible) => false for at in keys(_BEYOND))...))))
         end
         for at in keys(_BEYOND)
             at_edge = filter(name -> shown(name, panel), first(standing(panel, at)))
-            isempty(at_edge) || foreach(((key, value),) -> set!(attributes(panel, 1), key, value), spine_attributes(first(at_edge), at, settings))
+            isempty(at_edge) || foreach(((key, value),) -> (attributes(panel, 1)[key] = value), spine_attributes(first(at_edge), at, settings))
             ## The numbers of an axis next to an empty cell reach into that cell.
             beyond = Tuple(panel) .+ _BEYOND[at]
             any(name -> shares_ticks[name], at_edge) && checkbounds(Bool, present, beyond...) && !present[beyond...] &&
@@ -194,8 +194,8 @@ function place_panels(grid::Array{AxisSpecEntries,3}, runs::Vector{Tuple{Symbol,
             for (step, name) in away(panel, at)
                 position = cell(panel, step .* _BEYOND[at])
                 spec = further_axis(name, at, settings, attributes(panel, owner(name, panel)), position)
-                has_label(name, panel) || set!(spec.attributes, Symbol(axis_letter(name), :labelvisible), false)
-                has_ticks(name, panel) || foreach(part -> set!(spec.attributes, Symbol(axis_letter(name), part), false), _TICKS)
+                has_label(name, panel) || (spec.attributes[Symbol(axis_letter(name), :labelvisible)] = false)
+                has_ticks(name, panel) || foreach(part -> (spec.attributes[Symbol(axis_letter(name), part)] = false), _TICKS)
                 further[(name, panel)] = (spec, position)
                 inner = cell(panel, (step - 1) .* _BEYOND[at])
                 gap = axis_letter(name) === :x ? (1, min(position[1], inner[1])) : (2, min(position[2], inner[2]))
@@ -219,10 +219,10 @@ function place_panels(grid::Array{AxisSpecEntries,3}, runs::Vector{Tuple{Symbol,
         target = present[panel] && is2d ? title_attributes(panel) : attributes(panel, 1)
         target === attributes(panel, 1) && continue
         for (key, value) in collect(pairs(attributes(panel, 1)))
-            occursin(r"^(sub)?title", String(key)) && set!(target, key, value)
+            occursin(r"^(sub)?title", String(key)) && (target[key] = value)
         end
-        foreach(key -> set!(target, key, get(attributes(panel, 1), key, true)), (:titlevisible, :subtitlevisible))
-        foreach(key -> set!(attributes(panel, 1), key, false), (:titlevisible, :subtitlevisible))
+        foreach(key -> (target[key] = get(attributes(panel, 1), key, true)), (:titlevisible, :subtitlevisible))
+        foreach(key -> (attributes(panel, 1)[key] = false), (:titlevisible, :subtitlevisible))
     end
 
     ## With an axis on the right, the labels of the rows take a column of their own.
@@ -236,7 +236,7 @@ function place_panels(grid::Array{AxisSpecEntries,3}, runs::Vector{Tuple{Symbol,
         above_panel(panel, text) = if !top_axis
             push!(cells, (cell(panel)..., Top()) => facet_label(attributes(panel, 1), text, :top))
         else
-            foreach(((key, value),) -> set!(title_attributes(panel), key, value), (:title => text, :titlevisible => true))
+            foreach(((key, value),) -> (title_attributes(panel)[key] = value), (:title => text, :titlevisible => true))
         end
         foreach(((index, text),) -> above_panel(CartesianIndex(index), text), labels(wraps))
         foreach(((index, text),) -> above_panel(CartesianIndex(1, index), text), labels(cols))
@@ -260,7 +260,7 @@ function place_panels(grid::Array{AxisSpecEntries,3}, runs::Vector{Tuple{Symbol,
         reference = spec_of(first(edges))
         text = to_value(get(reference, Symbol(letter, :label), ""))
         (text === nothing || text == "" || to_value(get(reference, Symbol(letter, :labelvisible), true)) === false) && continue
-        foreach(panel -> has_label(name, panel) && set!(spec_of(panel), Symbol(letter, :labelvisible), false), panels)
+        foreach(panel -> has_label(name, panel) && (spec_of(panel)[Symbol(letter, :labelvisible)] = false), panels)
         push!(spans, (; name, at, edges, reference))
     end
 
@@ -272,7 +272,7 @@ function place_panels(grid::Array{AxisSpecEntries,3}, runs::Vector{Tuple{Symbol,
         push!(get!(linked, (axis_letter(name), linked_to(name, link), group), Makie.BlockSpec[]), block)
     end
     function exactly!(attributes, position)
-        haskey(exact, position) && set!(attributes, :alignmode, Mixed(; exact[position]...))
+        haskey(exact, position) && (attributes[:alignmode] = Mixed(; exact[position]...))
         return attributes
     end
     for k in eachindex(runs), panel in panels
@@ -357,18 +357,18 @@ function further_axis(name::Symbol, at::Symbol, settings, panel::NamedArguments,
     ## The Makie axis of the panel hides the label, numbers and ticks that this one shows.
     drawn_here = (:labelvisible, _TICKS...)
     for (key, value) in pairs(panel)
-        startswith(String(key), String(letter)) && !(key in Symbol.(letter, drawn_here)) && set!(found, key, value)
+        startswith(String(key), String(letter)) && !(key in Symbol.(letter, drawn_here)) && (found[key] = value)
     end
     for part in drawn_here
-        haskey(settings(name), part) && set!(found, Symbol(letter, part), settings(name)[part])
-        set!(found, Symbol(other, part), false)
+        haskey(settings(name), part) && (found[Symbol(letter, part)] = settings(name)[part])
+        found[Symbol(other, part)] = false
     end
-    foreach(part -> (set!(found, Symbol(:x, part), false); set!(found, Symbol(:y, part), false)), (:gridvisible, :minorgridvisible))
-    foreach(spine -> set!(found, Symbol(spine, :spinevisible), spine === at), keys(_BEYOND))
-    foreach(((key, value),) -> set!(found, key, value), spine_attributes(name, at, settings))
+    foreach(part -> ((found[Symbol(:x, part)] = false); (found[Symbol(:y, part)] = false)), (:gridvisible, :minorgridvisible))
+    foreach(spine -> (found[Symbol(spine, :spinevisible)] = spine === at), keys(_BEYOND))
+    foreach(((key, value),) -> (found[key] = value), spine_attributes(name, at, settings))
     limits = to_value(get(panel, :limits, (nothing, nothing)))
-    merge!(found, NamedArguments((; limits=letter === :x ? (limits[1], nothing) : (nothing, limits[2]), backgroundcolor=:transparent, thickness => 0)))
-    haskey(panel, len) && set!(found, len, panel[len])
+    merge!(found, NamedArguments(pairs((; limits=letter === :x ? (limits[1], nothing) : (nothing, limits[2]), backgroundcolor=:transparent, thickness => 0))))
+    haskey(panel, len) && (found[len] = panel[len])
     return AxisSpec(Axis, position, found)
 end
 

@@ -1,4 +1,3 @@
-using Dictionaries: Dictionary
 using Makie: Makie, Colorbar, RGBAf, cgrad
 
 function colorbar!(
@@ -38,7 +37,7 @@ function compute_colorbars(grid::Matrix{<:Union{AxisEntries, AxisSpecEntries}})
     colorbars = []
     catscales = get(first(grid).categoricalscales, ColorChannel, nothing)
     if catscales !== nothing
-        for catscale in catscales
+        for catscale in values(catscales)
             if should_use_colorbar(catscale)
                 push!(colorbars, categorical_colorbar(catscale))
             end
@@ -47,7 +46,7 @@ function compute_colorbars(grid::Matrix{<:Union{AxisEntries, AxisSpecEntries}})
 
     colorscales = filter(!isnothing, [get(ae.continuousscales, ColorChannel, nothing) for ae in grid])
 
-    colorscale_dict = reduce(colorscales, init = Dictionary{Union{Nothing, Symbol}, ContinuousScale}()) do c1, c2
+    colorscale_dict = reduce(colorscales, init = OrderedDict{Union{Nothing, Symbol}, ContinuousScale}()) do c1, c2
         mergewith!(mergescales, c1, c2)
     end
 
