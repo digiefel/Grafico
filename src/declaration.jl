@@ -157,8 +157,8 @@ struct Graphic
     ## The named lines of the block, such as `:f => apply(...)`, in order, which run when the plot is
     ## drawn over its input. Lines, legend texts and annotations read their results by name.
     steps::Vector{Pair{Symbol,InputLine}}
-    ## Each role's scale settings, such as `:color => (; palette = [:red, :blue])`.
-    scales::Vector{Pair{Symbol,Any}}
+    ## Each role's scale settings, such as `:color => OrderedDict(:palette => [:red, :blue])`.
+    scales::Vector{Pair{Symbol,NamedArguments}}
     ## The text of each entry in the section that holds a role: `:color => entry -> text`, or a
     ## `LegendText` until the plot is drawn over its input, set via `Scales(color = (; labels = ...))`.
     texts::Vector{Pair{Symbol,Any}}
@@ -188,7 +188,7 @@ struct Graphic
     end
 end
 
-Graphic(lines::Vector{PlotLine}; header=nothing, steps=Pair{Symbol,InputLine}[], scales=Pair{Symbol,Any}[], texts=Pair{Symbol,Any}[],
+Graphic(lines::Vector{PlotLine}; header=nothing, steps=Pair{Symbol,InputLine}[], scales=Pair{Symbol,NamedArguments}[], texts=Pair{Symbol,Any}[],
         theme=nothing, axes=NamedTuple[], inspector=nothing, insets=InsetSpec[],
         layout=nothing, cells=Pair{Any,Any}[]) =
     Graphic(header, lines, steps, scales, texts, theme, axes, inspector, insets, layout, cells)

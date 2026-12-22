@@ -128,7 +128,7 @@ function _setting_lines(io::IO, plot::Graphic)::Vector{String}
     scale_map = Dict{Symbol, NamedTuple}()
     for (role, val) in plot.scales
         role in scale_order || push!(scale_order, role)
-        nt = val isa NamedTuple ? val : NamedTuple(pairs(_normalize_scale_value(role, val)))
+        nt = (; val...)
         scale_map[role] = haskey(scale_map, role) ? merge(scale_map[role], nt) : nt
     end
     for (role, text) in plot.texts
