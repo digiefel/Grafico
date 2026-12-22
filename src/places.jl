@@ -222,7 +222,11 @@ end
 # Find out how the axes in `groups` follow their main one, from the lines of `plot` that map both, before any
 # line is computed. A line can then give values on `x2` alone, also above the one that maps both.
 function learn_places(plot::Graphic, groups::Vector{SamePlaces}, input, axes)
-    for line in InputLine[last.(plot.steps); [line.layers for line in plot.lines if line.layers isa InputLine]]
+    lines = InputLine[last(step) for step in plot.steps]
+    for line in plot.lines
+        line.layers isa InputLine && push!(lines, line.layers)
+    end
+    for line in lines
         unknown = filter(places -> any(name -> !haskey(places.followers, name), places.names[2:end]), groups)
         isempty(unknown) && return
         if term(line) !== nothing

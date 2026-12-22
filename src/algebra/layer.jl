@@ -284,7 +284,7 @@ end
 
 # The axis and the argument that the name of a mapped value gives, such as `:y2 => :y` for `y2` and
 # `:y2 => :lower` for `lower2`, the lower end of a `Band` on the axis `y2`; or `nothing` for one without a number.
-function numbered(key)
+function numbered(key)::Union{Nothing,Pair{Symbol,Symbol}}
     found = match(r"^(x|y|lower|upper)([2-9]|[1-9]\d+)$", String(key))
     found === nothing && return nothing
     argument = Symbol(found[1])
@@ -293,8 +293,11 @@ end
 # The arguments that hold positions on an x or a y axis.
 _on_letter(letter::Symbol) = letter === :x ? (:x,) : (:y, :lower, :upper)
 
-# Whether `named` gives positions on an axis with the letter `:x` or `:y`.
-_gives(named, letter::Symbol) = any(key -> key in _on_letter(letter) || (found = numbered(key)) !== nothing && last(found) in _on_letter(letter), keys(named))
+# Whether the role `key` gives positions on an axis with the letter `:x` or `:y`.
+function _gives(key::Symbol, letter::Symbol)::Bool
+    found = numbered(key)
+    return key in _on_letter(letter) || found !== nothing && last(found) in _on_letter(letter)
+end
 
 # The step of a layer that draws on other axes than `x` and `y`, such as `(:x, :y2)`. It changes no values.
 struct OnAxes <: Function

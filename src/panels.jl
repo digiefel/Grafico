@@ -22,7 +22,14 @@ side(name::Symbol, settings)::Symbol = get(settings(name), :position, axis_lette
 offset(name::Symbol, settings)::Union{Nothing,Real} = get(settings(name), :offset, nothing)
 
 # The names of `axes`, a list of pairs such as `(:x, :y2)`, for the letter `:x` or `:y`, by number.
-axis_names(axes, letter::Symbol)::Vector{Symbol} = sort(unique(pair[letter === :x ? 1 : 2] for pair in axes); by=axis_number)
+function axis_names(axes, letter::Symbol)::Vector{Symbol}
+    found = Symbol[]
+    for pair in axes
+        name = pair[letter === :x ? 1 : 2]
+        name in found || push!(found, name)
+    end
+    return found[sortperm(Int[axis_number(name) for name in found])]
+end
 
 # The pair of axes of each Makie axis of a panel, and the number of the Makie axis that draws each layer,
 # given the pair of each layer in drawing order. The axes `followers`, which share the places of another
@@ -466,24 +473,54 @@ end
 # `grid` with the sizes and gaps in `settings`, those of a `Layout`, which count the panels and the cells
 # beyond them, such as that of the legend. `shift` is the number of rows and columns before the panels.
 function sized_layout(grid::Makie.GridLayoutSpec, placed, shift, settings)::Makie.GridLayoutSpec
-    found = Dict{Symbol,Any}(key => _unobserve(value) for (key, value) in pairs(settings) if !(key in _PANEL_LAYOUT_KEYS))
+    found = Dict{Symbol,Any}()
+    for (key, value) in pairs(settings)
+        key in _PANEL_LAYOUT_KEYS || (found[key] = _unobserve(value))
+    end
     isempty(found) && isempty(placed.gaps) && return grid
+    fixed(value) = value isa Real ? Fixed(value) : value
+    ## The value of each index in `indices`: the one at the same place in `value`, if it is a list, or else `value`.
+    function by_index(indices::Vector{Int}, value)
+        given = Dict{Int,Any}()
+        for (i, index) in enumerate(indices)
+            if value isa AbstractVector
+                i <= length(value) && (given[index] = value[i])
+            else
+                given[index] = value
+            end
+        end
+        return given
+    end
     for (dim, sizes, gaps) in ((1, :rowsizes, :rowgaps), (2, :colsizes, :colgaps))
-        inside = Dict(index + shift[dim] => gap for ((d, index), gap) in placed.gaps if d == dim)
+        inside = Dict{Int,Any}()
+        for ((d, index), gap) in placed.gaps
+            d == dim && (inside[index + shift[dim]] = gap)
+        end
         count = length(getproperty(grid, sizes))
         ## The gaps between two panels, or a panel and a legend, and the first cell of each of them.
-        between = [index for index in 1:count-1 if !haskey(inside, index)]
+        between = Int[]
+        for index in 1:count-1
+            haskey(inside, index) || push!(between, index)
+        end
         gap = pop!(found, gaps, nothing)
-        given = gap isa AbstractVector ? Dict(zip(between, gap)) : gap === nothing ? Dict() : Dict(index => gap for index in between)
-        fixed(value) = value isa Real ? Fixed(value) : value
-        isempty(given) && isempty(inside) || (found[gaps] = Makie.GridLayoutBase.GapSize[
-            haskey(inside, index) ? inside[index] : fixed(get(given, index, getproperty(grid, gaps)[index])) for index in 1:count-1])
+        given = gap === nothing ? Dict{Int,Any}() : by_index(between, gap)
+        if !(isempty(given) && isempty(inside))
+            current = getproperty(grid, gaps)
+            found[gaps] = Makie.GridLayoutBase.GapSize[
+                haskey(inside, index) ? inside[index] : fixed(get(given, index, current[index])) for index in 1:count-1]
+        end
         haskey(found, sizes) || continue
         value = found[sizes]
         isempty(inside) && !(value isa AbstractVector) && continue
         at = dim == 1 ? placed.row : placed.col
-        places = filter(<=(count), [collect(1:shift[dim]); [at(i) + shift[dim] for i in 1:count]])
-        given = Dict(zip(places, value isa AbstractVector ? value : fill(value, length(places))))
+        places = Int[]
+        for i in 1:shift[dim]
+            i <= count && push!(places, i)
+        end
+        for i in 1:count
+            at(i) + shift[dim] <= count && push!(places, at(i) + shift[dim])
+        end
+        given = by_index(places, value)
         found[sizes] = Makie.GridLayoutBase.ContentSize[fixed(get(given, index, Makie.Auto())) for index in 1:count]
     end
     return S.GridLayout(grid.content; grid.colsizes, grid.rowsizes, grid.colgaps, grid.rowgaps, grid.alignmode, grid.tellheight, grid.tellwidth,

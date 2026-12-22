@@ -183,7 +183,7 @@ const _DISALLOWED_SCALE_ROLES = Dict(
     :wrap => "Layout",
 )
 
-function _normalize_scale_value(kw::Symbol, value)
+function _normalize_scale_value(kw::Symbol, value)::OrderedDict{Symbol, Any}
     if value isa NamedTuple || value isa AbstractDict
         return _kwdict(value, kw)
     elseif kw in (:size, :markersize, :linewidth)
