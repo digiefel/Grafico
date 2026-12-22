@@ -194,7 +194,7 @@ function gathered(plot::Graphic)::Vector{InsetSpec}
     return found
 end
 
-# The values that `p` maps and the channel that shows each, such as `:color => ColorChannel`.
+# The values that `p` maps and the role of each, such as `:strokecolor => :color`.
 function shown_channels(p::ProcessedLayer)::Vector{Pair{KeyType,Any}}
     channels = channel_mapping(p)
     found = Pair{KeyType,Any}[]

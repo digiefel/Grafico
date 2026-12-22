@@ -8,12 +8,10 @@ import NaturalSort
 
 ## Channels
 
-# A *channel* is a kind of visual quantity that a mapped column can drive, such as the x position or
-# the colour. Each channel has its own scale, which turns data values into values Makie draws.
-# Every channel type ends in `Channel`; the name without that suffix is the key of its scale in
-# `scales(...)`, for example `Color` for `ColorChannel`.
+# A plot draws the values of each mapped column in a *role*, such as the x position or the colour.
+# `ROLES` below lists them. Each role has its own scale, which turns data values into values Makie draws.
 #
-# The channels that a field of a mark can take are also wrappers of a value, so that the type of a
+# A *channel* is a type of a field of a mark. It wraps a value, so that the type of the
 # field says which scale its mapped column goes through: `r::DeltaXChannel` holds a length on the x
 # axis. A wrapper of a number is a `Real` and a wrapper of a colour a `Colorant`, so the code that
 # draws a mark computes with its fields as with plain values.
@@ -123,34 +121,6 @@ Base.float(c::NumberChannel) = float(c.value)
 Base.promote_rule(::Type{<:NumberChannel}, ::Type{T}) where {T<:Real} = promote_type(Float64, T)
 Base.show(io::IO, c::NumberChannel) = (print(io, nameof(typeof(c)), "("); show(io, c.value); print(io, ")"))
 _measure(c::NumberChannel) = _measure(c.value)
-
-struct DeltaZChannel end
-struct WrapChannel end
-struct RowChannel end
-struct ColChannel end
-struct GroupChannel end
-struct DodgeXChannel end
-struct DodgeYChannel end
-struct StackChannel end
-struct LineWidthChannel end
-# The rotation of each marker or text, in radians. Its default scale passes numbers unchanged.
-struct RotationChannel end
-
-# all these plot specific ones seem kind of unnecessary, but not sure what to do with them yet,
-# maybe channels that completely avoid scales
-struct ViolinSideChannel end
-struct ContourColorChannel end # this is just so the third contour argument doesn't conflict with other things for now, it's complex to handle in its interplay with `color` and `levels`
-struct PlaceholderChannel end # choropleth for example takes as first arg only geometries which avoid scales, but for now we still have to give a channel to 1, so this can serve for that purpose
-struct ABInterceptChannel end
-struct ABSlopeChannel end
-struct AnnotationOffsetXChannel end
-struct AnnotationOffsetYChannel end
-
-const VisualChannel = Union{
-    XChannel, YChannel, ZChannel, DeltaXChannel, DeltaYChannel, DeltaZChannel, WrapChannel, RowChannel,
-    ColChannel, GroupChannel, ColorChannel, MarkerChannel, SizeChannel, DodgeXChannel, DodgeYChannel,
-    StackChannel, LineStyleChannel, LineWidthChannel, RotationChannel, ViolinSideChannel, ContourColorChannel,
-    PlaceholderChannel, ABInterceptChannel, ABSlopeChannel, AnnotationOffsetXChannel, AnnotationOffsetYChannel}
 
 # The roles of the values that a plot draws, as `mapping` names them. A role that is not an argument or an
 # attribute of Makie only tells groups apart, as `col` does, or places a value for Grafico, as `dodge_x` does.

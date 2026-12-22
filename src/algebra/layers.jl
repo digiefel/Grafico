@@ -206,7 +206,7 @@ tag_scale_channels(pls::ProcessedLayers, fit::Bool) =
 # A downstream transformation (a `visual` switching plot type or orientation) can resolve a positional to a
 # different channel than the analysis assumed when it chose its scale space. Compare the assumed mapping to
 # the resolved one and error if a positional moved on or off a scaled channel, since the fit and the display
-# would then disagree. VisualChannel-preserving changes (color, marker, a plot type with the same position mapping)
+# would then disagree. Changes that keep the roles of the positions (color, marker, a plot type with the same position mapping)
 # don't trip it.
 function check_scale_channels(pl::ProcessedLayer)
     isempty(pl.scale_assumed_channel) && return
@@ -726,7 +726,7 @@ end
 scale_setting_name(scale_id, channel::Symbol) = something(scale_id, channel)
 
 # If the user wrote the generic `dodge_x` / `dodge_y` on a plot that also has its own
-# `:dodge` attribute mapping to the matching `DodgeXChannel` / `DodgeYChannel`, rename the key
+# `:dodge` attribute mapping to the same role, `:dodge_x` or `:dodge_y`, rename the key
 # to `:dodge` so the plot's native dodge mechanism (e.g. BarPlot's width narrowing) is
 # used. Layers where the plot has no matching `:dodge` (e.g. Scatter), or whose `:dodge`
 # maps to the other axis, keep the generic key and use the manual-offset fallback path.
