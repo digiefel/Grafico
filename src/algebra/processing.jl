@@ -14,8 +14,8 @@ end
 function permutation_ranges(columns::Vector{AbstractVector})
     isempty(columns) && return nothing, [:]
     ## One number for each combination of codes, as digits of a number whose base is the count of codes.
-    key = zeros(Int, length(first(columns)))
-    for codes in map(group_codes, columns)
+    key = zeros(Int, length(first(columns))::Int)
+    for codes in Vector{Int}[group_codes(column) for column in columns]
         key .= key .* maximum(codes; init = 0) .+ codes .- 1
     end
     perm = sortperm(key)

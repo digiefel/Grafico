@@ -29,8 +29,8 @@ end
 compute_colorbars(fg::FigureGrid) = compute_colorbars(fg.grid)
 
 function should_use_colorbar(colorscale::CategoricalScale)::Bool
-    channelprops::CategoricalChannelProps = colorscale.props.channelprops
-    return channelprops.colorbar === Makie.automatic ? is_binned(colorscale) : channelprops.colorbar
+    colorbar = colorscale.props.channelprops.colorbar::Union{Makie.Automatic, Bool}
+    return colorbar === Makie.automatic ? is_binned(colorscale) : colorbar
 end
 
 function compute_colorbars(grid::Matrix{<:Union{AxisEntries, AxisSpecEntries}})
@@ -89,74 +89,73 @@ end
 
 function categorical_colorbar(scale::CategoricalScale)
     pv = plotvalues(scale)
-    dv = datavalues(scale)
     label = getlabel(scale)
+    is_binned(scale) && return binned_colorbar(sort(datavalues(scale); by = x -> x.high), pv, label)
+    limits = (0.5, length(pv) + 0.5)
+    # reverse so values read top-to-bottom
+    ticks = (1:length(pv), reverse(datalabels(scale)))
+    colormap = cgrad(reverse(pv), range(0, 1, length = length(pv) + 1); categorical = true)
+    return (;
+        limits,
+        colormap,
+        ticks,
+        label,
+    )
+end
 
-    if is_binned(scale)
-        bins = sort(dv, by = x -> x.high)
-        colors = RGBAf[]
-        values = typeof(bins[1].low)[]
-        for i in eachindex(bins)
-            bin = bins[i]
-            if i == 1
-                push!(values, bin.low, bin.high)
-                push!(colors, pv[i])
-            else
-                prev_bin = bins[i - 1]
-                # if bins don't touch, we have to insert transparent gaps in between
-                if prev_bin.high > bin.low
-                    error("Overlapping bins in categorical colorscale: $(prev_bin) and $(bin).")
-                elseif prev_bin.high < bin.low
-                    push!(values, bin.low)
-                    push!(colors, RGBAf(0, 0, 0, 0))
-                end
-                push!(values, bin.high)
-                push!(colors, pv[i])
+# The colorbar of the bins `bins`, sorted by their upper ends, whose colors are `pv`. The bins and the colors
+# come untyped from the scale; this function compiles for their actual types.
+function binned_colorbar(bins::AbstractVector, pv::AbstractVector, label)
+    colors = RGBAf[]
+    values = typeof(first(bins).low)[]
+    for i in eachindex(bins)
+        bin = bins[i]
+        if i == 1
+            push!(values, bin.low, bin.high)
+            push!(colors, pv[i])
+        else
+            prev_bin = bins[i - 1]
+            # if bins don't touch, we have to insert transparent gaps in between
+            if prev_bin.high > bin.low
+                error("Overlapping bins in categorical colorscale: $(prev_bin) and $(bin).")
+            elseif prev_bin.high < bin.low
+                push!(values, bin.low)
+                push!(colors, RGBAf(0, 0, 0, 0))
             end
+            push!(values, bin.high)
+            push!(colors, pv[i])
         end
-
-        if !isfinite(values[1])
-            lowclip = popfirst!(colors)
-            popfirst!(values)
-        else
-            lowclip = nothing
-        end
-
-        if !isfinite(values[end])
-            highclip = pop!(colors)
-            pop!(values)
-        else
-            highclip = nothing
-        end
-
-        # Colorbar limits/stops need to be unitless; the unit, if any, is appended to the
-        # axis label to match the suffix-on-label convention used by continuous scales.
-        values_n = to_unitless_numerical(values)
-        limits = extrema(values_n)
-        cgrad_stops = (values_n .- limits[1]) ./ (limits[2] - limits[1])
-        colormap = cgrad(colors, cgrad_stops; categorical = true)
-        unit = getunit(values)
-        if unit !== nothing
-            label = append_unit_string(label, unit_string(unit))
-        end
-        return (;
-            limits,
-            colormap,
-            label,
-            lowclip,
-            highclip,
-        )
-    else
-        limits = (0.5, length(pv) + 0.5)
-        # reverse so values read top-to-bottom
-        ticks = (1:length(pv), reverse(datalabels(scale)))
-        colormap = cgrad(reverse(pv), range(0, 1, length = length(pv) + 1); categorical = true)
-        return (;
-            limits,
-            colormap,
-            ticks,
-            label,
-        )
     end
 
+    if !isfinite(values[1])
+        lowclip = popfirst!(colors)
+        popfirst!(values)
+    else
+        lowclip = nothing
+    end
+
+    if !isfinite(values[end])
+        highclip = pop!(colors)
+        pop!(values)
+    else
+        highclip = nothing
+    end
+
+    # Colorbar limits/stops need to be unitless; the unit, if any, is appended to the
+    # axis label to match the suffix-on-label convention used by continuous scales.
+    values_n = to_unitless_numerical(values)
+    limits = extrema(values_n)
+    cgrad_stops = (values_n .- limits[1]) ./ (limits[2] - limits[1])
+    colormap = cgrad(colors, cgrad_stops; categorical = true)
+    unit = getunit(values)
+    if unit !== nothing
+        label = append_unit_string(label, unit_string(unit))
+    end
+    return (;
+        limits,
+        colormap,
+        label,
+        lowclip,
+        highclip,
+    )
 end
