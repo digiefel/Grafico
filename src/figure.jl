@@ -800,8 +800,8 @@ end
 
 _legend_elem_sig(e) = (typeof(e), Dict(k => to_value(v) for (k, v) in e.attributes))
 
-function _strip_grid_blocks(grid::Makie.GridLayoutSpec, target::Symbol, collected::Vector{Makie.BlockSpec}, copies)
-    cells, removed = Pair{Any,Any}[], false
+function _strip_grid_blocks(grid::Makie.GridLayoutSpec, target::Symbol, collected::Vector{Makie.BlockSpec}, copies)::Makie.GridLayoutSpec
+    cells, removed = GridCell[], false
     for (pos, child) in grid.content
         if child isa Makie.BlockSpec && child.type === target
             push!(collected, child)
@@ -812,20 +812,23 @@ function _strip_grid_blocks(grid::Makie.GridLayoutSpec, target::Symbol, collecte
             push!(cells, pos => _copy_layout(child, copies))
         end
     end
-    kept = cells
-    if removed && !isempty(cells)
-        dr = minimum(first(pos[1]) for (pos, _) in cells) - 1
-        dc = minimum(first(pos[2]) for (pos, _) in cells) - 1
-        (dr > 0 || dc > 0) && (cells = [((pos[1] .- dr), (pos[2] .- dc), pos[3]) => child for (pos, child) in cells])
-    end
-    links(groups) = Vector{Makie.BlockSpec}[Makie.BlockSpec[copies[ax] for ax in group if haskey(copies, ax)] for group in groups]
+    xaxislinks = Vector{Makie.BlockSpec}[Makie.BlockSpec[copies[ax] for ax in group if haskey(copies, ax)] for group in grid.xaxislinks]
+    yaxislinks = Vector{Makie.BlockSpec}[Makie.BlockSpec[copies[ax] for ax in group if haskey(copies, ax)] for group in grid.yaxislinks]
+    isempty(cells) && return S.GridLayout(cells; grid.alignmode, grid.tellheight, grid.tellwidth, grid.halign, grid.valign, xaxislinks, yaxislinks)
     ## The rows and columns that are left keep their sizes and the gaps between them.
-    left(dim) = (indices = reduce(union, (pos[dim] for (pos, _) in kept)); minimum(indices)-grid.offsets[dim]:maximum(indices)-grid.offsets[dim])
-    sizing = isempty(kept) ? (;) : (; colsizes=grid.colsizes[left(2)], rowsizes=grid.rowsizes[left(1)],
-        colgaps=grid.colgaps[left(2)[1:end-1]], rowgaps=grid.rowgaps[left(1)[1:end-1]])
-    return S.GridLayout(cells; sizing...,
-        grid.alignmode, grid.tellheight, grid.tellwidth, grid.halign, grid.valign,
-        xaxislinks = links(grid.xaxislinks), yaxislinks = links(grid.yaxislinks))
+    top, bottom, left, right = typemax(Int), typemin(Int), typemax(Int), typemin(Int)
+    for (pos, _) in cells
+        top, bottom = min(top, first(pos[1])), max(bottom, last(pos[1]))
+        left, right = min(left, first(pos[2])), max(right, last(pos[2]))
+    end
+    rows, cols = (top:bottom) .- grid.offsets[1], (left:right) .- grid.offsets[2]
+    ## Without the blocks, the cells start at the first row and column.
+    if removed
+        dr, dc = first(rows) - 1 + grid.offsets[1], first(cols) - 1 + grid.offsets[2]
+        (dr > 0 || dc > 0) && (cells = GridCell[(pos[1] .- dr, pos[2] .- dc, pos[3]) => child for (pos, child) in cells])
+    end
+    return S.GridLayout(cells; colsizes=grid.colsizes[cols], rowsizes=grid.rowsizes[rows], colgaps=grid.colgaps[cols[1:end-1]],
+        rowgaps=grid.rowgaps[rows[1:end-1]], grid.alignmode, grid.tellheight, grid.tellwidth, grid.halign, grid.valign, xaxislinks, yaxislinks)
 end
 
 function _merge_legend_specs(legends::Vector{Makie.BlockSpec}, leg_settings::NamedTuple;
@@ -1218,8 +1221,10 @@ inherit(header::Layer, line::Apply) = inherit(header, Layer(; transformation = l
 inherit(::Layer, line::Result) = drawable(line)
 
 # The steps of a layer's transformation, in the order they apply.
-steps(transformation::ComposedFunction) = [steps(transformation.inner); steps(transformation.outer)]
-steps(transformation) = transformation === identity ? Any[] : Any[transformation]
+function steps(transformation)::Vector{Any}
+    transformation isa ComposedFunction && return [steps(transformation.inner); steps(transformation.outer)]
+    return transformation === identity ? Any[] : Any[transformation]
+end
 
 # Default evaluation hook for an `Analysis`. Downstream packages may specialize this on item
 # selections to evaluate analyses as cached workspace computations.
