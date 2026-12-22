@@ -5,8 +5,11 @@
 
 # The plot type of the last `visual` of a layer, or `nothing`.
 function plottype_of(layer::Layer)
-    visuals = [step for step in steps(layer.transformation) if step isa Visual && step.plottype !== Plot{plot}]
-    return isempty(visuals) ? nothing : last(visuals).plottype
+    found = nothing
+    for step in steps(layer.transformation)
+        step isa Visual && step.plottype !== Plot{plot} && (found = step.plottype)
+    end
+    return found
 end
 
 # The layer that Grafico processes for `layer`: the `text` role gives each row its value as text,
@@ -25,10 +28,11 @@ function prepared(layer::Layer)
     end
     layer = Layer(layer.transformation, layer.data, layer.positional, named, layer.inherited)
     any(v -> v isa Scaled, values(named)) && return elements_layer(layer)
-    pixel_roles = [key => value for (key, value) in pairs(named) if value isa Pixels]
-    isempty(pixel_roles) && return layer
-    kept = NamedArguments(k => v for (k, v) in pairs(named) if !(v isa Pixels))
-    computations = [(key, pixel_source(p.channel)...) for (key, p) in pixel_roles]
+    kept, computations = NamedArguments(), Any[]
+    for (key, value) in pairs(named)
+        value isa Pixels ? push!(computations, (key, pixel_source(value.channel)...)) : (kept[key] = value)
+    end
+    isempty(computations) && return layer
     return Layer(layer.transformation ⨟ Visual(; _grafico_pixels = computations), layer.data, layer.positional, kept, layer.inherited)
 end
 prepared(layer) = layer
