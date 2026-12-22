@@ -1,10 +1,10 @@
 using Makie: Makie, BarPlot, BoxPlot, Plot, RainClouds, Violin, plot
 ## Grouping machinery
 
-# The code of each value of `column`, where equal values have equal codes. Values of a bits type, such as
-# numbers, take codes in the order they first appear; other values, such as strings, in sorted order.
+# The code of each value of `column`, where equal values have equal codes. The codes follow the sorted order of
+# the values, so groups are drawn in that order.
 function group_codes(column::AbstractVector)::Vector{Int}
-    found = isbitstype(eltype(column)) ? unique(column) : sort!(unique(column))
+    found = sort!(unique(column))
     code = Dict{eltype(found),Int}()
     for (i, value) in enumerate(found)
         code[value] = i

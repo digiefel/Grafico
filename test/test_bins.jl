@@ -78,3 +78,12 @@ end
     @test sort(first.(bars[1][])) == [2.5, 7.5]
     @test length(axes_of(fig)) == 1
 end
+
+@testset "Groups are drawn in the sorted order of their values" begin
+    first_x(values) = [first(line[1][])[1] for line in
+        plots_of(figure(data((x = 1:6, y = 1:6, g = values)) * mapping(:x, :y; group = :g) * visual(Lines)), Lines)]
+    @test first_x([3, 1, 2, 3, 1, 2]) == [2, 3, 1]
+    @test first_x([3.0, 1.0, 2.0, 3.0, 1.0, 2.0]) == [2, 3, 1]
+    @test first_x([true, false, true, false, true, false]) == [2, 1]
+    @test first_x(["c", "a", "b", "c", "a", "b"]) == [2, 3, 1]
+end
