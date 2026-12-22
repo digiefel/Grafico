@@ -195,9 +195,13 @@ function place_arguments(layer::Layer)
     any(step -> step isa Apply, found) && return _positions_placed(layer)
     plottype = drawn_plottype(layer)
     forms = plottype === nothing ? POINT_SIGNATURES : signatures(plottype)::Forms
-    visuals = Visual[step for step in found if step isa Visual]
-    fixed = foldl(merge, (v.fixed for v in visuals); init = NamedArguments())
-    fixed_places = reduce(vcat, (v.arguments for v in visuals); init = Any[])
+    ## The arguments that the visuals fix, by name and by place.
+    fixed, fixed_places = NamedArguments(), Any[]
+    for step in found
+        step isa Visual || continue
+        merge!(fixed, step.fixed)
+        append!(fixed_places, step.arguments)
+    end
     if forms === nothing
         isempty(fixed) || error("`$(plottype)` takes its arguments by place, not by name: $(join(keys(fixed), ", "))")
         isempty(fixed_places) && return layer
@@ -205,7 +209,10 @@ function place_arguments(layer::Layer)
     end
     names = _names(forms)
     isempty(layer.positional) && isempty(fixed) && isempty(fixed_places) && !any(in(names), keys(layer.named)) && return layer
-    named = Dict{Symbol,Any}(k => v for (k, v) in pairs(layer.named) if k in names)
+    named, rest = Dict{Symbol,Any}(), NamedArguments()
+    for (k, v) in pairs(layer.named)
+        k in names ? (named[k] = v) : (rest[k] = v)
+    end
     for (k, v) in pairs(fixed)
         haskey(named, k) && error("The argument $k of `$(plottype)` is both mapped and fixed in `visual`. Give it in one of them.")
         named[k] = fixed_value(layer.data, v)
@@ -245,7 +252,6 @@ function place_arguments(layer::Layer)
             ", but the layer gives ", isempty(written) ? "none" : join(written, " and "), ".")
     end
     positional = Any[haskey(best, name) ? best[name] : named[name] for name in form_chosen]
-    rest = NamedArguments(k => v for (k, v) in pairs(layer.named) if !(k in names))
     return _placed(layer, plottype, positional, rest, plottype === nothing ? (;) : form_attributes(plottype, form_chosen))
 end
 
@@ -321,11 +327,19 @@ The layers that `layer` draws, one for each axis that its mapping names, with th
                                          (:x, :y2) => mapping(:day; y = :rain)
 """
 function per_axis(layer::Layer)::Vector{Pair{Tuple{Symbol,Symbol},Layer}}
-    given = filter(!isnothing, map(numbered, collect(keys(layer.named))))
+    given = Pair{Symbol,Symbol}[]
+    for key in keys(layer.named)
+        found = numbered(key)
+        found === nothing || push!(given, found)
+    end
     isempty(given) && return [axes_of(layer) => layer]
     by_place(place) = length(layer.positional) >= place && layer.positional[place] !== nothing
     function names(letter, place)
-        found = sort(unique(name for (name, argument) in given if argument in _on_letter(letter)); by=axis_number)
+        found = Symbol[]
+        for (name, argument) in given
+            argument in _on_letter(letter) && !(name in found) && push!(found, name)
+        end
+        found = found[sortperm(Int[axis_number(name) for name in found])]
         first_axis = by_place(place) || any(in(_on_letter(letter)), keys(layer.named))
         return first_axis || isempty(found) ? [letter; found] : found
     end
