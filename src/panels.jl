@@ -42,11 +42,13 @@ function axis_runs(pairs::Vector{Tuple{Symbol,Symbol}}, followers::Vector{Symbol
 end
 
 # The Makie attributes that the settings of one axis give, such as `:ylabelsize => 12`.
-function axis_attributes(name::Symbol, settings::NamedTuple)::Dict{Symbol,Any}
+function axis_attributes(name::Symbol, settings::AbstractDict)::Dict{Symbol,Any}
     letter = axis_letter(name)
     found = Dict{Symbol,Any}()
     if haskey(settings, :color)
-        foreach(part -> found[Symbol(letter, part)] = settings.color, (:labelcolor, :ticklabelcolor, :tickcolor, :minortickcolor))
+        for part in (:labelcolor, :ticklabelcolor, :tickcolor, :minortickcolor)
+            found[Symbol(letter, part)] = settings[:color]
+        end
     end
     for (key, value) in pairs(settings)
         key in (:color, :limits, :categories, :unit, :offset, :label, :ticks, :tickformat, :spinecolor, :spinevisible, :places) && continue
@@ -343,9 +345,9 @@ end
 function spine_attributes(name::Symbol, at::Symbol, settings)
     given = settings(name)
     found = Pair{Symbol,Any}[]
-    haskey(given, :spinecolor) ? push!(found, Symbol(at, :spinecolor) => given.spinecolor) :
-        haskey(given, :color) && push!(found, Symbol(at, :spinecolor) => given.color)
-    haskey(given, :spinevisible) && push!(found, Symbol(at, :spinevisible) => given.spinevisible)
+    haskey(given, :spinecolor) ? push!(found, Symbol(at, :spinecolor) => given[:spinecolor]) :
+        haskey(given, :color) && push!(found, Symbol(at, :spinecolor) => given[:color])
+    haskey(given, :spinevisible) && push!(found, Symbol(at, :spinevisible) => given[:spinevisible])
     return found
 end
 
