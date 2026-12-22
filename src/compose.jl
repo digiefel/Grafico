@@ -342,8 +342,12 @@ child_spec(child::Graphic, args...; options...) =
     is_grid(child) || takes_input(child) ? spec(child, args...; options...) : spec(child; options...)
 child_spec(child, _...; options...) = spec(child; options...)
 
-# Makie's own grid takes plots of Grafico: `S.GridLayout([a b])` draws each of them.
-Base.convert(::Type{Makie.LayoutableSpec}, plot::Union{AbstractMark,_SpatialPlot,AbstractAlgebraic,Result,Graphic}) = spec(plot)
+# Makie's own grid takes plots of Grafico: `S.GridLayout([a b])` draws each of them. Makie converts every cell of
+# every grid with this function, and the cell can be of any type, so Julia would compile `spec` for all kinds of
+# plots each time it compiles a grid, which made Grafico take ten times as long to precompile and to load.
+# `inferencebarrier` keeps Julia from looking into `spec` until a plot reaches this method.
+Base.convert(::Type{Makie.LayoutableSpec}, plot::Union{AbstractMark,_SpatialPlot,AbstractAlgebraic,Result,Graphic}) =
+    Base.inferencebarrier(spec)(plot)::Makie.LayoutableSpec
 
 shares_legend(settings::NamedTuple)::Bool = _unobserve(get(settings, :sharelegend, false))
 
