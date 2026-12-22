@@ -75,24 +75,24 @@ _grid_range(::Colon, n::Int) = 1:n
 _ranges_overlap(a::AbstractUnitRange, b::AbstractUnitRange) = max(first(a), first(b)) <= min(last(a), last(b))
 
 function _legend_block_spec(sections, legend;
-        mode::Union{Nothing,Symbol}=nothing, default_orient::Union{Nothing,Symbol}=nothing)
+        mode::Symbol=:none, default_orient::Symbol=:none)
     position = get(legend, :position, :right)
-    resolved_mode = mode !== nothing ? mode : (position === :inside ? :inside : :outside)
+    resolved_mode = mode !== :none ? mode : (position === :inside ? :inside : :outside)
     shown = get(legend, :titlevisible, true)
     titles = Any[shown && !isempty(something(s.title, "")) ? s.title : nothing for s in sections]
     ## The settings of the legend's place, which those of `legend` replace.
     settings = Dict{Symbol,Any}()
     if resolved_mode === :inside
-        settings[:orientation] = something(default_orient, :vertical)
+        settings[:orientation] = (default_orient === :none ? :vertical : default_orient)
         settings[:tellwidth], settings[:tellheight] = false, false
         settings[:halign], settings[:valign] = 0.95, 0.95
         settings[:backgroundcolor] = (:white, 0.92)
     elseif resolved_mode === :empty_cell
-        settings[:orientation] = something(default_orient, :vertical)
+        settings[:orientation] = (default_orient === :none ? :vertical : default_orient)
         settings[:tellwidth], settings[:tellheight] = false, false
         settings[:halign], settings[:valign] = :center, :center
     else
-        settings[:orientation] = something(default_orient, position isa Symbol ? default_orientation(position) : :vertical)
+        settings[:orientation] = (default_orient !== :none ? default_orient : position isa Symbol ? default_orientation(position) : :vertical)
     end
     for (key, value) in pairs(legend)
         key in (:show, :position, :merge) || (settings[key] = value)
@@ -192,7 +192,8 @@ function panels_spec(plot::Graphic; axis=(;), legend=(;), colorbar=(;), facet=(;
     panel = settings_of(panel_settings(plot))
     settings = axis_settings(panel, plot.theme)
     plots = plots_of(plot)
-    (; layers, runs, axes, scales, texts) = combined(plots, facet_scales, panel, settings, plot.theme, axis)
+    (; layers, runs, axes, scales, texts) = combined(plots, facet_scales, panel, settings,
+        plot.theme === nothing ? Makie.Attributes() : makie_theme(plot.theme), axis)
     ae = compute_axes_grid(ProcessedLayers(first.(layers)), scales; axes, runs, facet=_kwdict(facet, :facet),
         header_labels=_header_labels(plot.header))::Array{AxisSpecEntries,3}
 
@@ -263,7 +264,7 @@ function panels_spec(plot::Graphic; axis=(;), legend=(;), colorbar=(;), facet=(;
                     end
                 end
             else
-                mode, default_orient = nothing, nothing
+                mode, default_orient = :none, :none
                 whole(at, count) = count == 1 ? at(1) : (at(1):at(count))
                 all_rows, all_cols = whole(placed.row, rows), whole(placed.col, cols)
                 position === :top && (shift = (1, 0))
@@ -279,7 +280,7 @@ function panels_spec(plot::Graphic; axis=(;), legend=(;), colorbar=(;), facet=(;
     rows_down, cols_right = shift
     any(!=(0), shift) && (cells = [(p[1] .+ rows_down, p[2] .+ cols_right, p[3:end]...) => s for (p, s) in cells])
     grid = S.GridLayout(cells; placed.xaxislinks, placed.yaxislinks)::Makie.GridLayoutSpec
-    grid = sized_layout(grid, placed, shift, plot.layout === nothing ? (;) : plot.layout.settings)
+    grid = sized_layout(grid, placed, shift, plot.layout === nothing ? Dict{Symbol,Any}() : Dict{Symbol,Any}(pairs(plot.layout.settings)))
     if get(colorbar,:show,true)
         guides = compute_colorbars(ae[:, :, 1])
         if !isempty(guides)
@@ -441,26 +442,36 @@ end
 # values do, and stay among the values of the groups for the legend.
 # `settings` gives the settings of an axis by its name.
 function processed_lines(lines::Vector{PlotLine}, settings=_ -> (;))::Vector{Vector{Pair{ProcessedLayer,Any}}}
-    drawn = [line.layers === nothing || line.layers === false ? Layers(Layer[]) : mapped_layers(drawable(line.layers)) for line in lines]
+    drawn = Layers[line.layers === nothing || line.layers === false ? Layers(Layer[]) : mapped_layers(drawable(line.layers)) for line in lines]
     ## A shape, such as an annotation, is on the axes of the plot's other layers, if these are all on the same ones.
-    pairs_of_axes = unique(axes_of(layer) for layers in drawn for layer in layers.layers if !fixes_all(layer))
+    pairs_of_axes = Tuple{Symbol,Symbol}[]
+    for layers in drawn, layer in layers.layers
+        fixes_all(layer) || axes_of(layer) in pairs_of_axes || push!(pairs_of_axes, axes_of(layer))
+    end
     names = length(pairs_of_axes) == 1 ? only(pairs_of_axes) : nothing
-    return map(enumerate(lines)) do (i, line)
+    found = Vector{Pair{ProcessedLayer,Any}}[]
+    for (i, line) in enumerate(lines)
         # TODO: a line without a name is known by its place, which changes when a line is added above it.
         name = something(line.name, Symbol("line ", i))
-        layers = Layers([names !== nothing && fixes_all(layer) ? on_axes(names, layer) : layer for layer in drawn[i].layers])
-        processed = [ProcessedLayer(p; axis_names=axes_of(layer)) for layer in layers.layers
-            for p in process(layer, axis_transforms(name -> get(settings(name), :scale, identity), axes_of(layer))).layers]
-        map(processed) do p
-            shown = channel_mapping(p)
-            skipped = [key for key in line.shared if !haskey(shown, key) && hardcoded_mapping(key) === nothing]
-            primary, named, labels = copy(p.primary), copy(p.named), copy(p.labels)
-            for key in skipped, values in (primary, named, labels)
-                haskey(values, key) && delete!(values, key)
+        of_line = Pair{ProcessedLayer,Any}[]
+        for layer in drawn[i].layers
+            layer = names !== nothing && fixes_all(layer) ? on_axes(names, layer) : layer
+            for p in process(layer, axis_transforms(name -> get(settings(name), :scale, identity), axes_of(layer))).layers
+                shown = channel_mapping(p)
+                primary, named, labels = copy(p.primary), copy(p.named), copy(p.labels)
+                ## The roles of the header that the plot type cannot show.
+                for key in line.shared
+                    !haskey(shown, key) && hardcoded_mapping(key) === nothing || continue
+                    for values in (primary, named, labels)
+                        haskey(values, key) && delete!(values, key)
+                    end
+                end
+                push!(of_line, Pair{ProcessedLayer,Any}(ProcessedLayer(p; primary, named, labels, line = name, axis_names=axes_of(layer)), p.primary))
             end
-            Pair{ProcessedLayer,Any}(ProcessedLayer(p; primary, named, labels, line = name), p.primary)
         end
+        push!(found, of_line)
     end
+    return found
 end
 
 # The layers that have points: those that map a value, and those whose `visual` fixes all its
@@ -652,7 +663,7 @@ function legend_sections(grid::Array{AxisSpecEntries,3}, texts::Vector{Pair{Symb
             r in keys_of_section && push!(given, text)
         end
         length(given) <= 1 || error("The legend texts of $(join(keys_of_section, " and ")) name one section; give one")
-        push!(sections, categorical_section(section, categorical, groups, processed, names, isempty(given) ? nothing : only(given)))
+        push!(sections, categorical_section(section, categorical, groups, processed, names, given))
     end
     for (channel, scale) in continuous
         push!(sections, continuous_section(channel, scale, processed))
@@ -771,10 +782,11 @@ function determined(section::Vector{ScaleKey}, groups::DrawnGroups)::Bool
 end
 
 # The section of categorical channels: one entry for each combination of their values that is
-# drawn, in the order of the scales. Its text is `text(entry)`, or the values' names, each name once.
+# drawn, in the order of the scales. Its text is that of the function in `given`, if there is one, or
+# the values' names, each name once.
 # Its title joins the titles of the scales, each once, without the empty ones.
 function categorical_section(section::Vector{ScaleKey}, scales::OrderedDict{ScaleKey,Any}, groups::DrawnGroups,
-        processed::Vector{ProcessedLayer}, names::Dict{ScaleKey,Dict{Any,String}}, text)::LegendSection{Int}
+        processed::Vector{ProcessedLayer}, names::Dict{ScaleKey,Dict{Any,String}}, given::Vector{Function})::LegendSection{Int}
     ## The legend shows the categorical scales of the section, whose palettes are known.
     of_section = CategoricalScale[scales[channel] for channel in section]
     ## The entries follow the order of the values in their scales: by the place of their first value,
@@ -798,7 +810,7 @@ function categorical_section(section::Vector{ScaleKey}, scales::OrderedDict{Scal
             entry_looks[channel] = plotvalues(scale)[findfirst(isequal(combination[k]), datavalues(scale))]
         end
         push!(samples, entry_samples(entry_looks, values, processed, groups))
-        if text === nothing
+        if isempty(given)
             shown = String[]
             for (channel, value) in zip(section, combination)
                 name = names[channel][value]
@@ -814,7 +826,7 @@ function categorical_section(section::Vector{ScaleKey}, scales::OrderedDict{Scal
                 entry_values[role(channel)] = value
                 entry_names[role(channel)] = names[channel]
             end
-            push!(texts, Base.invokelatest(text, LegendEntry(entry_values, entry_names)))
+            push!(texts, Base.invokelatest(only(given), LegendEntry(entry_values, entry_names)))
         end
         drawn_here = Int[]
         for (i, (_, drawn)) in enumerate(groups)
@@ -944,7 +956,7 @@ function _strip_grid_blocks(grid::Makie.GridLayoutSpec, target::Symbol, collecte
 end
 
 function _merge_legend_specs(legends::Vector{Makie.BlockSpec}, leg_settings::NamedTuple;
-        mode::Union{Nothing,Symbol}=nothing, default_orient::Union{Nothing,Symbol}=nothing)
+        mode::Symbol=:none, default_orient::Symbol=:none)
     slot_groups, section_order = Any[], Any[]
     section_entries = Dict{Any, Tuple{Vector{String}, Dict{String, Any}}}()
     for block in legends, hook in block.then_funcs
