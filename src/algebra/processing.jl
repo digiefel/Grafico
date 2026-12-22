@@ -245,10 +245,10 @@ end
 
 # The names of the arguments of a layer, by place, when its plot type has them.
 function argument_names_of(p::ProcessedLayer)
-    forms = signatures(p.plottype)
-    forms === nothing && return ()
+    forms = signatures(p.plottype)::Forms
+    forms === nothing && return Symbol[]
     found = findfirst(form -> length(form) == length(p.positional), forms)
-    return found === nothing ? () : forms[found]
+    return found === nothing ? Symbol[] : forms[found]
 end
 
 # A plot type with an orientation stands along its binned argument: bars and violins stand on x
