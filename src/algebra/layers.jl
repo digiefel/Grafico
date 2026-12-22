@@ -380,11 +380,6 @@ function compute_scale_properties(processedlayers::Vector{ProcessedLayer}, scale
         end
     end
 
-    # layout = Dictionary((layout=wrap,))
-    # theme_palettes = map(to_value, Dictionary(Makie.current_default_theme()[:palette]))
-    # user_palettes = Dictionary(palettes)
-    # return foldl(merge!, (layout, theme_palettes, user_palettes), init=NamedArguments())
-
     return dict
 end
 
