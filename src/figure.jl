@@ -74,7 +74,7 @@ _grid_range(::Colon, n::Int) = 1:n
 
 _ranges_overlap(a::AbstractUnitRange, b::AbstractUnitRange) = max(first(a), first(b)) <= min(last(a), last(b))
 
-function _legend_block_spec(sections, legend::NamedTuple;
+function _legend_block_spec(sections, legend;
         mode::Union{Nothing,Symbol}=nothing, default_orient::Union{Nothing,Symbol}=nothing)
     position = get(legend, :position, :right)
     resolved_mode = mode !== nothing ? mode : (position === :inside ? :inside : :outside)
@@ -188,13 +188,16 @@ end
 
 # The grid of the panels of the resolved `plot`, with its legend and colorbars.
 function panels_spec(plot::Graphic; axis=(;), legend=(;), colorbar=(;), facet=(;), _trace=nothing)
-    legend = merge(legend_settings(plot.theme, plot.layout === nothing ? (;) : plot.layout.settings), (; legend...))
-    colorbar = merge(_theme_colorbar_settings(plot.theme), (; colorbar...))
+    ## The settings are kept in dictionaries, whose type is the same for any settings, so that the functions
+    ## that take them compile once.
+    settings_of(blocks...) = merge(Dict{Symbol,Any}(), (Dict{Symbol,Any}(pairs(block)) for block in blocks)...)
+    legend = settings_of(legend_settings(plot.theme, plot.layout === nothing ? (;) : plot.layout.settings), legend)
+    colorbar = settings_of(_theme_colorbar_settings(plot.theme), colorbar)
     facet_scales, facet_options = _layout_facet_scales_and_options(plot.layout)
-    facet = merge(facet_options, (; facet...))
+    facet = settings_of(facet_options, facet)
     plot.layout === nothing || get(plot.layout.settings, :sharelegend, true) || throw(ArgumentError(
         "The panels of one plot share its legend. `sharelegend = false` is only for a grid, as in `Graphic([a b])`."))
-    panel = panel_settings(plot)
+    panel = settings_of(panel_settings(plot))
     settings = axis_settings(panel, plot.theme)
     plots = plots_of(plot)
     (; layers, runs, axes, scales, texts) = combined(plots, facet_scales, panel, settings, plot.theme, axis)
