@@ -138,7 +138,7 @@ function _setting_lines(io::IO, plot::Graphic)::Vector{String}
         scale_map[role] = merge(prev, (; labels = lbl))
     end
     if !isempty(scale_order)
-        scale_pairs = Pair{Symbol,Any}[role => _scale_code_value(role, scale_map[role]) for role in scale_order]
+        scale_pairs = Pair{Symbol,Any}[Pair{Symbol,Any}(role, _scale_code_value(role, scale_map[role])) for role in scale_order]
         add(io -> _call(io, "Scales", (), scale_pairs))
     end
     for step in plot.axes

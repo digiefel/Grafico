@@ -836,7 +836,7 @@ end
 determine_dodge_width(anyplot, p::ProcessedLayer, mapped_channels, dodgetype, n_dodge) = nothing
 
 attribute_or_plot_default(plottype, attributes, key) = get(attributes, key) do
-    to_value(Makie.default_theme(nothing, plottype)[key])
+    _unobserve(Makie.default_theme(nothing, plottype)[key])
 end
 
 function determine_dodge_width(T::Type{<:Union{BarPlot, BoxPlot, CrossBar, Violin}}, p::ProcessedLayer, mapped_channels, dodgetype, n_dodge)

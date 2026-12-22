@@ -345,7 +345,7 @@ function combined(plots::Vector{Graphic}, facet_scales, panel::AbstractDict, set
             name(channel) === nothing || (scale_names[key] = name(channel))
             channel in (:x, :y, :z) && push!(mapped, axis_of(channel))
         end
-        push!(layers, ProcessedLayer(p; scale_mapping=scale_names, axes=numbers[length(layers)+1]) => primary)
+        push!(layers, Pair{ProcessedLayer,Any}(ProcessedLayer(p; scale_mapping=scale_names, axes=numbers[length(layers)+1]), primary))
     end
     for name in mapped
         given = Dict{Symbol,Any}()

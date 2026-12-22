@@ -11,11 +11,14 @@ _hasobs(x::Pair) = _hasobs(first(x)) || _hasobs(last(x))
 _hasobs(x::InputLine) = _hasobs(x.layer)
 _hasobs(x::Graphic) = !isempty(_sources(x))
 
-_unobserve(x) = x
-_unobserve(x::Makie.Observable) = _unobserve(x[])
-_unobserve(x::Tuple) = map(_unobserve, x)
-_unobserve(x::NamedTuple) = map(_unobserve, x)
-_unobserve(x::Pair) = _unobserve(first(x)) => _unobserve(last(x))
+# The value that `x` holds now, inside tuples, named tuples and pairs too. One method takes a value of any
+# type, such as a setting read from a `Dict{Symbol,Any}`, so Julia calls it directly.
+function _unobserve(@nospecialize(x))
+    x isa Makie.Observable && return _unobserve(x[])
+    x isa Union{Tuple,NamedTuple} && return map(_unobserve, x)
+    x isa Pair && return _unobserve(first(x)) => _unobserve(last(x))
+    return x
+end
 
 # The Observables that `x` holds, each once, in the order the walk meets them. The walk compiles once
 # for the values of any type that a plot holds.
@@ -244,7 +247,7 @@ end
 function _axis_spec(axis,plots)
     kw = Dict{Symbol, Any}()
     for (key, value) in pairs(axis.attributes)
-        kw[key] = Makie.to_value(_unobserve(value))
+        kw[key] = _unobserve(value)
     end
     plot_vec = plots isa Vector{Makie.PlotSpec} ? plots : Makie.PlotSpec[p for p in plots]
     block = Makie.BlockSpec(nameof(axis.type), kw, plot_vec)

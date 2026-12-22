@@ -49,7 +49,7 @@ function _append_inset_axes!(cells::Vector, pos::Tuple{Int,Int},
             push!(extra, :limits => (nothing, ins.ylimits))
         end
         for k in (:title, :xlabel, :ylabel)
-            haskey(ins.kwargs, k) && push!(extra, k => ins.kwargs[k])
+            haskey(ins.kwargs, k) && push!(extra, Pair{Symbol,Any}(k, ins.kwargs[k]))
         end
         bg = get(ins.kwargs, :backgroundcolor, :white)
         inset_ax = S.Axis(;
@@ -118,7 +118,7 @@ function _LegendBindHook(spec::Makie.BlockSpec, sections, plot_slots)
     function values(attributes)
         found = Dict{Symbol,Any}()
         for (k, v) in attributes
-            found[k] = to_value(v)
+            found[k] = _unobserve(v)
         end
         return found
     end
@@ -956,7 +956,7 @@ function _strip_grafico_theme_keys(settings::NamedTuple)
     return (; out...)
 end
 
-_legend_elem_sig(e) = (typeof(e), Dict(k => to_value(v) for (k, v) in e.attributes))
+_legend_elem_sig(e) = (typeof(e), Dict(k => _unobserve(v) for (k, v) in e.attributes))
 
 function _strip_grid_blocks(grid::Makie.GridLayoutSpec, target::Symbol, collected::Vector{Makie.BlockSpec}, copies)::Makie.GridLayoutSpec
     cells, removed = GridCell[], false
@@ -1138,7 +1138,7 @@ function _layout_facet_scales_and_options(lay::Union{Nothing,Layout})
         push!(facet_scales, :wrap => wrap_dict)
     end
     for k in (:col, :row)
-        haskey(s, k) && s[k] isa NamedTuple && push!(facet_scales, k => s[k])
+        haskey(s, k) && s[k] isa NamedTuple && push!(facet_scales, Pair{Symbol,Any}(k, s[k]))
     end
     facet_opts = (; (k => s[k] for k in _FACET_LAYOUT_KEYS if haskey(s, k))...)
     return facet_scales, facet_opts
@@ -1440,7 +1440,7 @@ end
 # The part of a layer on the axes `names`, after its first `apply`. The result also has `others`, what the layer
 # maps to its other axes, such as `:y2 => :rain`.
 function _resolve(names, layer::Layer, items, axes, points, others=Pair{Symbol,Any}[])
-    named = Pair{Symbol,Any}[role => value for (role, value) in pairs(layer.named)]
+    named = collect(layer.named)
     found = steps(layer.transformation)
     computes(step) = step isa Apply
     if !any(computes, found)
@@ -1455,7 +1455,7 @@ function _resolve(names, layer::Layer, items, axes, points, others=Pair{Symbol,A
     computes(first(found)) ||
         error("An apply takes the rows of its line before any visual, as in `apply(:x => mean) * visual(VLines)`")
     layer.data isa Columns || error("An apply needs rows: data and a mapping, such as data(rows) * mapping(:x, :y)")
-    named = Pair{Symbol,Any}[[role => value for (role, value) in pairs(layer.named)]; others]
+    named = Pair{Symbol,Any}[collect(layer.named); others]
     step = on_axes(names, first(found))
     settings = (; x=computing_settings(names[1], axes), y=computing_settings(names[2], axes), z=axes(:z),
         (role => computing_settings(role, axes) for role in scaled_roles(step) if !(role in (:x, :y, :z)))...)
@@ -1477,7 +1477,7 @@ on_axes(names, layers::Layers) = Layers([on_axes(names, layer) for layer in laye
 function on_axes(names::Tuple{Symbol,Symbol}, result::Result)::Result
     names == (:x, :y) && return result
     positional = getfield(result, :positional)
-    moved = Pair{Symbol,Any}[name => value for (name, value) in zip(names, positional)]
+    moved = Pair{Symbol,Any}[Pair{Symbol,Any}(name, value) for (name, value) in zip(names, positional)]
     return axis_number(names[1]) == 1 ?
         Result(getfield(result, :table), positional[1:min(end, 1)], [moved[2:end]; getfield(result, :named)], getfield(result, :keys)) :
         Result(getfield(result, :table), Any[], [moved; getfield(result, :named)], getfield(result, :keys))
@@ -1532,7 +1532,7 @@ function formulas_first(layer::Layer, items, axes, points)
     computed(values) = length(values) > 1 && any(value -> column(value) isa Symbol && !(column(value) in known), values)
     xs, ys = given(:x), given(:y)
     computed(xs) || computed(ys) || return layer, items, points
-    roles = Pair{Symbol,Any}[role => value for (role, value) in pairs(layer.named) if !(role in (:x, :y)) && numbered(role) === nothing]
+    roles = Pair{Symbol,Any}[Pair{Symbol,Any}(role, value) for (role, value) in pairs(layer.named) if !(role in (:x, :y)) && numbered(role) === nothing]
     others = computed(ys) ? xs : ys
     analysis = Analysis(first(found), Any[value for value in others[1:min(end, 1)]], roles, (x=axes(:x), y=axes(:y), z=axes(:z)), points, layer.data.form)
     result = points === nothing ? analysis(table_of(layer.data.columns)) : evaluate_analysis(analysis, layer.data.columns, items)

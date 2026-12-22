@@ -456,8 +456,8 @@ to_label(labels::AbstractArray) = reduce(mergelabels, labels)
 # The palette of a categorical scale of `role` that `Scales` gives none.
 function _default_categorical_palette(role::Symbol)
     role === :color && return _default_categorical_colors
-    role === :marker && return to_value(Makie.current_default_theme()[:palette][:marker])
-    role === :linestyle && return to_value(Makie.current_default_theme()[:palette][:linestyle])
+    role === :marker && return _unobserve(Makie.current_default_theme()[:palette][:marker])
+    role === :linestyle && return _unobserve(Makie.current_default_theme()[:palette][:linestyle])
     role === :wrap && return wrapped()
     role === :side && return [:left, :right]
     role in (:x, :y, :row, :col, :group, :dodge_x, :dodge_y, :stack, :linewidth) && return Makie.automatic
@@ -467,12 +467,12 @@ end
 # Bins of ranges of numbers take colours from the colormap, in order; other categories take the
 # colours of the palette.
 function _default_categorical_colors(categories::AbstractVector{<:Bin})
-    all(isrange, categories) || return Cycler(to_value(Makie.current_default_theme()[:palette][:color])).(categories)
-    cmap = to_value(Makie.current_default_theme()[:colormap])
+    all(isrange, categories) || return Cycler(_unobserve(Makie.current_default_theme()[:palette][:color])).(categories)
+    cmap = _unobserve(Makie.current_default_theme()[:colormap])
     return apply_palette(from_continuous(cmap), categories)
 end
 function _default_categorical_colors(categories::AbstractVector)
-    pal = get_categorical_palette(:color, to_value(Makie.current_default_theme()[:palette][:color]))
+    pal = get_categorical_palette(:color, _unobserve(Makie.current_default_theme()[:palette][:color]))
     return apply_palette(pal, categories)
 end
 
