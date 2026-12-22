@@ -61,10 +61,10 @@ struct InsetSpec
     id::Int
     visible::Bool
     bbox::NTuple{4,Float64}
-    xlimits::Union{Nothing,Tuple{Any,Any}}
-    ylimits::Union{Nothing,Tuple{Any,Any}}
+    xlimits::Union{Nothing,Tuple{Float64,Float64}}
+    ylimits::Union{Nothing,Tuple{Float64,Float64}}
     show_box::Bool
-    kwargs::NamedTuple
+    kwargs::NamedArguments
 end
 
 """
@@ -92,9 +92,9 @@ function inset(;
     kwargs...,
 )::InsetSpec
     b = (Float64(bbox[1]), Float64(bbox[2]), Float64(bbox[3]), Float64(bbox[4]))
-    xl = xlimits === nothing ? nothing : (xlimits[1], xlimits[2])
-    yl = ylimits === nothing ? nothing : (ylimits[1], ylimits[2])
-    return InsetSpec(id, visible, b, xl, yl, show_box, NamedTuple(kwargs))
+    xl = xlimits === nothing ? nothing : (Float64(xlimits[1]), Float64(xlimits[2]))
+    yl = ylimits === nothing ? nothing : (Float64(ylimits[1]), Float64(ylimits[2]))
+    return InsetSpec(id, visible, b, xl, yl, show_box, NamedArguments(kwargs))
 end
 
 """
