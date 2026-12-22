@@ -226,9 +226,12 @@ function combined(plots::Vector{Graphic}, facet_scales, panel::AbstractDict, set
     processed = Vector{Pair{ProcessedLayer,Any}}[reduce(vcat, [ps for (line, ps) in lines if line.drawn]; init=Pair{ProcessedLayer,Any}[]) for lines in lines_of]
     drawn_on = Tuple{Symbol,Symbol}[p.axis_names for ps in processed for (p, _) in ps]
     ## The axes that share the places of one that a layer draws on.
-    followers = Symbol[name for places in get(panel, :places, ()) for name in keys(places.followers) if any(pair -> main_name(places) in pair, drawn_on)]
+    followers = Symbol[name for places in get(panel, :places, SamePlaces[])::Vector{SamePlaces} for name in keys(places.followers) if any(pair -> main_name(places) in pair, drawn_on)]
     runs, numbers = axis_runs(drawn_on, followers)
-    names = unique(Iterators.flatten(runs))
+    names = Symbol[]
+    for run in runs, name in run
+        name in names || push!(names, name)
+    end
     ## A line that is not drawn still keeps the settings of its axes.
     if all(line -> line.drawn, Iterators.flatten(plot.lines for plot in plots))
         for name in [collect(keys(panel)); reduce(vcat, linked_names(get(panel, :link, ())); init=Symbol[])]
@@ -239,13 +242,13 @@ function combined(plots::Vector{Graphic}, facet_scales, panel::AbstractDict, set
 
     ## Plots with equal settings for a channel share its scale, among those that map it.
     text(plot, key) = (i = findlast(((role, _),) -> get(_USER_SCALE_ROLES, role, role) === key, plot.texts); i === nothing ? nothing : last(plot.texts[i]))
-    look(i, key) = (get(scales_of[i], key, Dict{Symbol,Any}()), text(plots[i], key))
+    look(i, key)::Tuple{Dict{Symbol,Any},Any} = (get(scales_of[i], key, Dict{Symbol,Any}()), text(plots[i], key))
     maps(i, key) = any(((p, _),) -> any(((_, channel),) -> scale_key(channel) === key, shown_channels(p)), processed[i])
     scales = Dict{Symbol,NamedArguments}(key => _kwdict(value, key) for (key, value) in facet_scales)
     texts = Pair{Symbol,Function}[]
     found = Dict{Symbol,Vector{Tuple{Dict{Symbol,Any},Any}}}()
     for key in unique(values(_USER_SCALE_ROLES))
-        found[key] = unique(look(i, key) for i in eachindex(plots) if maps(i, key))
+        found[key] = unique(Tuple{Dict{Symbol,Any},Any}[look(i, key) for i in eachindex(plots) if maps(i, key)])
         for i in eachindex(plots)
             unused = look(i, key)
             all(line -> line.drawn, plots[i].lines) || continue
@@ -289,7 +292,9 @@ function combined(plots::Vector{Graphic}, facet_scales, panel::AbstractDict, set
         chosen = NamedArguments()
         give!(settings) = foreach(((key, value),) -> chosen[key] = value, pairs(settings))
         theme === nothing || give!(get(makie_theme(theme), nameof(type), Makie.Attributes()))
-        give!((; (key => value for (key, value) in pairs(panel) if !(key in (:axis, :link, :places) || is_axis_name(key)))...))
+        for (key, value) in panel
+            key in (:axis, :link, :places) || is_axis_name(key) || (chosen[key] = value)
+        end
         letters = type === Makie.Axis3 ? (pair..., :z) : pair
         for name in letters
             give!(axis_attributes(name, settings(name)))
