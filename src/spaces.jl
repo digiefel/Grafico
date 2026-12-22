@@ -115,7 +115,7 @@ function elements_layer(layer::Layer)::Layer
     columns = Tables.columntable(layer.data.columns)
     length(layer.positional) == 1 || error("scaled(...) reads the elements of $P, which takes one column of values")
     value = only(layer.positional)
-    named = Pair{Symbol,Any}[role => v for (role, v) in pairs(layer.named)]
+    named = Pair{Symbol,Any}[Pair{Symbol,Any}(role, v) for (role, v) in pairs(layer.named)]
     roles = grouping([r => v for (r, v) in named if !(v isa Scaled)], columns)
     keyed = unique(Symbol[column(v) for (_, v) in roles])
     count = length(first(columns))

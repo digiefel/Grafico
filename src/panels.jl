@@ -137,7 +137,7 @@ function place_panels(grid::Array{AxisSpecEntries,3}, runs::Vector{Tuple{Symbol,
 
     ## How the panels link each axis, and share its ticks and its label.
     option(prefix, name, suffix) = get(facet, Symbol(prefix, axis_letter(name), suffix), automatic)
-    look(name, panel, key) = to_value(get(attributes(panel, first_run(name, panel)), Symbol(axis_letter(name), key), nothing))
+    look(name, panel, key) = _unobserve(get(attributes(panel, first_run(name, panel)), Symbol(axis_letter(name), key), nothing))
     function same_in(name, area, keys::Vector{Symbol})::Bool
         first_found = nothing
         for panel in area
@@ -388,8 +388,8 @@ function place_panels(grid::Array{AxisSpecEntries,3}, runs::Vector{Tuple{Symbol,
         end
         away_count == 0 || away_count == length(edges) || continue
         reference = spec_of(first(edges))
-        text = to_value(get(reference, Symbol(letter, :label), ""))
-        (text === nothing || text == "" || to_value(get(reference, Symbol(letter, :labelvisible), true)) === false) && continue
+        text = _unobserve(get(reference, Symbol(letter, :label), ""))
+        (text === nothing || text == "" || _unobserve(get(reference, Symbol(letter, :labelvisible), true)) === false) && continue
         for panel in panels
             has_label(name, panel) && (spec_of(panel)[Symbol(letter, :labelvisible)] = false)
         end
@@ -531,9 +531,9 @@ end
 function spine_attributes(name::Symbol, at::Symbol, settings)
     given = settings(name)
     found = Pair{Symbol,Any}[]
-    haskey(given, :spinecolor) ? push!(found, Symbol(at, :spinecolor) => given[:spinecolor]) :
-        haskey(given, :color) && push!(found, Symbol(at, :spinecolor) => given[:color])
-    haskey(given, :spinevisible) && push!(found, Symbol(at, :spinevisible) => given[:spinevisible])
+    haskey(given, :spinecolor) ? push!(found, Pair{Symbol,Any}(Symbol(at, :spinecolor), given[:spinecolor])) :
+        haskey(given, :color) && push!(found, Pair{Symbol,Any}(Symbol(at, :spinecolor), given[:color]))
+    haskey(given, :spinevisible) && push!(found, Pair{Symbol,Any}(Symbol(at, :spinevisible), given[:spinevisible]))
     return found
 end
 
@@ -555,7 +555,7 @@ function further_axis(name::Symbol, at::Symbol, settings, panel::Dict{Symbol,Any
     foreach(part -> ((found[Symbol(:x, part)] = false); (found[Symbol(:y, part)] = false)), (:gridvisible, :minorgridvisible))
     foreach(spine -> (found[Symbol(spine, :spinevisible)] = spine === at), keys(_BEYOND))
     foreach(((key, value),) -> (found[key] = value), spine_attributes(name, at, settings))
-    limits = to_value(get(panel, :limits, (nothing, nothing)))
+    limits = _unobserve(get(panel, :limits, (nothing, nothing)))
     merge!(found, Dict{Symbol,Any}(pairs((; limits=letter === :x ? (limits[1], nothing) : (nothing, limits[2]), backgroundcolor=:transparent, thickness => 0))))
     haskey(panel, len) && (found[len] = panel[len])
     return AxisSpec(Axis, position, found)
@@ -564,7 +564,7 @@ end
 # The label of a facet, above its panel or on the right of its row, in the style of the titles.
 function facet_label(attributes::Dict{Symbol,Any}, text, at::Symbol; tellheight=true)
     defaults = Makie.block_defaults(Axis, Dict(), nothing)
-    style = (; (key => to_value(get(attributes, Symbol(:title, key), defaults[Symbol(:title, key)])) for key in (:color, :font, :size, :visible))...)
+    style = (; (key => _unobserve(get(attributes, Symbol(:title, key), defaults[Symbol(:title, key)])) for key in (:color, :font, :size, :visible))...)
     padding = ntuple(i -> i == (at === :right ? 1 : 3) ? defaults[:titlegap] : 0.0f0, 4)
     return S.Label(; text, rotation=at === :right ? -π / 2 : 0.0, padding, style.color, style.font, fontsize=style.size, style.visible, tellheight)
 end
@@ -626,8 +626,8 @@ end
 function span_label(edges::Vector{Makie.BlockSpec}, attributes, name::Symbol, at::Symbol)
     letter = axis_letter(name)
     defaults = Makie.block_defaults(Axis, Dict(), nothing)
-    style = (; (key => to_value(get(attributes, Symbol(letter, :label, key), defaults[Symbol(letter, :label, key)])) for key in (:color, :font, :size))...)
-    label = S.Label(; text=to_value(attributes[Symbol(letter, :label)]), rotation=letter === :x ? 0.0 : at === :left ? π / 2 : -π / 2,
+    style = (; (key => _unobserve(get(attributes, Symbol(letter, :label, key), defaults[Symbol(letter, :label, key)])) for key in (:color, :font, :size))...)
+    label = S.Label(; text=_unobserve(attributes[Symbol(letter, :label)]), rotation=letter === :x ? 0.0 : at === :left ? π / 2 : -π / 2,
         style.color, style.font, fontsize=style.size, (letter === :x ? :tellwidth : :tellheight) => false)
     hook = _SpanLabelHook(WeakKeyDict{Any,_SpanLabelState}(), length(edges), name, at)
     foreach(edge -> edge.then(hook), edges)

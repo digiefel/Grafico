@@ -354,7 +354,7 @@ function tabulate(layer::Union{Layer,Layers}, items)
     ## A path's column is named after its last part, unless another column has that name too.
     short(t) = found[t] isa Path ? String(last(found[t].names)) : t
     names = Dict(t => Symbol(count(==(short(t)), map(short, order)) == 1 ? short(t) : lstrip(t, ':')) for t in order)
-    columns = Pair{Symbol,Any}[names[t] => found[t] for t in order]
+    columns = Pair{Symbol,Any}[Pair{Symbol,Any}(names[t], found[t]) for t in order]
     rewritten = map_paths(value -> names[string(value)], layer)
     without_data(l) = Layer(l.transformation, nothing, l.positional, l.named, l.inherited)
     rewritten = rewritten isa Layers ? Layers(map(without_data, rewritten.layers)) : without_data(rewritten)
@@ -496,7 +496,7 @@ function resolve(text::LegendText, input, results::Dict{Symbol,Any}, rows::IdDic
         table, rewritten = header.data === nothing || header.data isa Items ?
             tabulate(header, header.data === nothing ? input : header.data.source) :
             ((header.data::Columns).columns, map_paths(column_name, header))
-        LegendRows(Tables.columntable(table), Pair{Symbol,Any}[role => value for (role, value) in pairs(rewritten.named)],
+        LegendRows(Tables.columntable(table), collect(rewritten.named),
             Symbol[column(value) for value in rewritten.positional])
     end
     return entry -> text.text(entry, found, results)
@@ -520,7 +520,7 @@ function resolve(given::Graphic, input, results=Dict{Symbol,Any}(); axes=nothing
         results[name] = resolve(inherited(plot, line), input, results, roles)
     end
     rows = IdDict{Layer,LegendRows}()
-    texts = Pair{Symbol,Any}[role => (text isa LegendText ? resolve(text, input, results, rows) : text) for (role, text) in plot.texts]
+    texts = Pair{Symbol,Any}[Pair{Symbol,Any}(role, text isa LegendText ? resolve(text, input, results, rows) : text) for (role, text) in plot.texts]
     ## A line with settings of its own computes with them, and takes the others from the block. The
     ## settings of an axis are those of all lines, which share it.
     block = Accessors.@set plot.texts = texts

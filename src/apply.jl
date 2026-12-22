@@ -144,8 +144,8 @@ category(value, raw) = !(value isa Pair) ? raw : first(value) isa Union{Pair,Bin
 # The roles of `named` and the positions that divide the rows of `columns` into groups: `group`,
 # binned ones, such as `x = binned(:diameter, 0:5:50)`, and the roles of categories, such as
 # `wrap = :site`. A role of numbers, such as a continuous color, does not divide the rows.
-grouping(named::Vector, columns, positional::Vector = Any[]) = Pair{Symbol,Any}[role => value
-    for (role, value) in [named; [Symbol(:position, i) => v for (i, v) in enumerate(positional) if isbinned(v)]]
+grouping(named::Vector, columns, positional::Vector = Any[]) = Pair{Symbol,Any}[Pair{Symbol,Any}(role, value)
+    for (role, value) in [named; [Pair{Symbol,Any}(Symbol(:position, i), v) for (i, v) in enumerate(positional) if isbinned(v)]]
     if column(value) isa Symbol && haskey(columns, column(value)) &&
        (role === :group || isbinned(value) || !all(v -> v isa Number || ismissing(v), columns[column(value)]))]
 
@@ -376,7 +376,7 @@ function Result(step::Apply, columns::Table, positional::Vector, named::Vector; 
     keyed = unique(Symbol[column(v) for (_, v) in roles])
     readers = [roles[findfirst(((_, v),) -> column(v) === k, roles)][2] for k in keyed]
     count = isempty(columns) ? 0 : length(first(values(columns)))
-    keys_of(row) = Pair{Symbol,Any}[k => category(v, columns[k][row]) for (k, v) in zip(keyed, readers)]
+    keys_of(row) = Pair{Symbol,Any}[Pair{Symbol,Any}(k, category(v, columns[k][row])) for (k, v) in zip(keyed, readers)]
     row_keys = keys_of.(1:count)
     ## A single value repeats on each row when the layer maps a column that varies within a group.
     varies(value) = column(value) isa Symbol && haskey(columns, column(value)) && !(column(value) in keyed)
@@ -396,7 +396,7 @@ function Result(step::Apply, columns::Table, positional::Vector, named::Vector; 
         push!(kept, value)
     end
     ## `group` only splits the rows for the computation.
-    carried = Pair{Symbol,Any}[role => value for (role, value) in named if role !== :group && keeps(value)]
+    carried = Pair{Symbol,Any}[Pair{Symbol,Any}(role, value) for (role, value) in named if role !== :group && keeps(value)]
     return Result(table, kept, carried, keyed)
 end
 

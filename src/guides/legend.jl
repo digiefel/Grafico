@@ -64,14 +64,14 @@ end
 function _get(plottype, scale_args, attributes, key)
     return get(scale_args, key) do
         get(attributes, key) do
-            to_value(Makie.default_theme(nothing, plottype)[key])
+            _unobserve(Makie.default_theme(nothing, plottype)[key])
         end
     end
 end
 function _get(plottype, scale_args, attributes, key, fallback)
     return get(scale_args, key) do
         get(attributes, key) do
-            to_value(get(Makie.default_theme(nothing, plottype), key, fallback))
+            _unobserve(get(Makie.default_theme(nothing, plottype), key, fallback))
         end
     end
 end
