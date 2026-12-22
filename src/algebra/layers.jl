@@ -756,7 +756,7 @@ function reroute_generic_dodge(p::ProcessedLayer)
         channel === native_dodge_channel || continue
 
         if has_native_dodge
-            error("Layer with plot type `$(Makie.plotsym(p.plottype))` received both `$key` and `dodge` mappings, which both target the $(channelname(channel)) channel. Use only one.")
+            error("Layer with plot type `$(Makie.plotsym(p.plottype))` received both `$key` and `dodge` mappings, which both target the $channel channel. Use only one.")
         end
 
         primary[:dodge] = primary[key]

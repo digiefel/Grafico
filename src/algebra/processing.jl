@@ -68,38 +68,44 @@ function getnewindex(u, c)
     return v[Broadcast.newindex(v, c)]
 end
 
-function subgroups(vs, perm, rgs, axs)
-    return map(Iterators.product(rgs, CartesianIndices(axs))) do (rg, c)
-        v = getnewindex(vs, c)
-        return ndims(v) == 0 || rg === (:) ? v : view(v, perm[rg])
-    end
-end
-
-function shiftdims(v)
-    w = Broadcast.broadcastable(v)
-    return ndims(w) == 0 ? w[] : reshape(w, 1, axes(w)...)
-end
-
-function group(processedlayer::ProcessedLayer)
+# The pieces of `p`: the groups of its rows in each cell of its mappings, of which a list such as
+# `mapping([:a, :b])` makes one for each column. Each argument of the result holds one entry for each
+# piece, in order: the values of the rows of the piece, or for a role that groups rows, such as `color`,
+# one value for each row. With `pregrouped`, each cell is one piece.
+function group(p::ProcessedLayer; pregrouped::Bool = false)::ProcessedLayer
     grouping = AbstractVector[]
-    for v in values(processedlayer.primary)
-        ndims(v) == 0 && push!(grouping, only(v))
+    if !pregrouped
+        for v in values(p.primary)
+            ndims(v) == 0 && push!(grouping, only(v))
+        end
     end
     perm, rgs = permutation_ranges(grouping)
-    axs = shape(processedlayer)
-
+    cells = CartesianIndices(shape(p))
+    function pieces(vs)
+        found = Any[]
+        for c in cells, rg in rgs
+            v = getnewindex(vs, c)
+            push!(found, ndims(v) == 0 || rg === (:) ? v : v[perm[rg]])
+        end
+        return map(identity, found)
+    end
     primary, named, labels = NamedArguments(), NamedArguments(), MixedArguments()
-    for (k, vs) in pairs(processedlayer.primary)
-        primary[k] = subgroups(vs, perm, rgs, axs)
+    for (k, vs) in pairs(p.primary)
+        primary[k] = pieces(vs)
     end
-    positional = Any[subgroups(vs, perm, rgs, axs) for vs in processedlayer.positional]
-    for (k, vs) in pairs(processedlayer.named)
-        named[k] = subgroups(vs, perm, rgs, axs)
+    positional = Any[pieces(vs) for vs in p.positional]
+    for (k, vs) in pairs(p.named)
+        named[k] = pieces(vs)
     end
-    for (k, v) in pairs(processedlayer.labels)
-        labels[k] = shiftdims(v)
+    ## A label belongs to a cell, so each group of the cell takes it.
+    for (k, v) in pairs(p.labels)
+        found = Any[]
+        for c in cells, _ in rgs
+            push!(found, getnewindex(v, c))
+        end
+        labels[k] = map(identity, found)
     end
-    return ProcessedLayer(processedlayer; primary, positional, named, labels)
+    return ProcessedLayer(p; primary, positional, named, labels)
 end
 
 function getlabeledarray(layer::Layer, s, float::Bool = true)
@@ -202,25 +208,7 @@ end
 
 function process_prepared(layer::Layer, axis_transforms)
     processedlayer = process_mappings(layer)
-    grouped_entry = if layer.data === Pregrouped()
-        # For pregrouped data, apply shiftdims to match the structure of grouped data
-        # This adds a leading dimension to both data and labels
-        # TODO: determine if this is all really needed or if shiftdims can be removed completely at some point
-        primary, named, labels = NamedArguments(), NamedArguments(), MixedArguments()
-        for (k, v) in pairs(processedlayer.primary)
-            primary[k] = shiftdims(v)
-        end
-        positional = Any[shiftdims(v) for v in processedlayer.positional]
-        for (k, v) in pairs(processedlayer.named)
-            named[k] = shiftdims(v)
-        end
-        for (k, v) in pairs(processedlayer.labels)
-            labels[k] = shiftdims(v)
-        end
-        ProcessedLayer(processedlayer; primary, positional, named, labels)
-    else
-        group(processedlayer)
-    end
+    grouped_entry = group(processedlayer; pregrouped = layer.data === Pregrouped())
     primary = NamedArguments()
     for (k, vs) in pairs(grouped_entry.primary)
         primary[k] = map(getuniquevalue, vs)
