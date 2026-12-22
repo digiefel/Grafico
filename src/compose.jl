@@ -355,14 +355,14 @@ child_spec(child, _...; options...) = spec(child; options...)
 Base.convert(::Type{Makie.LayoutableSpec}, plot::Union{AbstractMark,_SpatialPlot,AbstractAlgebraic,Result,Graphic}) =
     Base.inferencebarrier(spec)(plot)::Makie.LayoutableSpec
 
-shares_legend(settings::NamedTuple)::Bool = _unobserve(get(settings, :sharelegend, false))
+shares_legend(settings::NamedArguments)::Bool = _unobserve(get(settings, :sharelegend, false))
 
-grid_settings(plot::Graphic, layout) =
-    merge(plot.layout === nothing ? (;) : plot.layout.settings, layout isa Layout ? layout.settings : (; layout...))
+grid_settings(plot::Graphic, layout)::NamedArguments =
+    merge(plot.layout === nothing ? NamedArguments() : plot.layout.settings, layout isa Layout ? layout.settings : NamedArguments(pairs(layout)))
 
 # The grid `plot`, whose plots are drawn as `cells`. Makie's `S.GridLayout` places them, and Grafico adds what its
 # plots share: the legend, and the limits, ticks and labels of the axes.
-function grid_spec(plot::Graphic, cells, settings::NamedTuple)
+function grid_spec(plot::Graphic, cells, settings::NamedArguments)
     legend = legend_settings(plot.theme, settings)
     grid, beside = _apply_grid_guides(S.GridLayout(cells), plot.theme, legend, shares_legend(settings))
     grid = _layout_spec(grid, settings)

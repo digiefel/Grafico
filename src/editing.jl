@@ -381,7 +381,8 @@ The plot with the layout setting `key` set to `value`, as `Layout(key = value)` 
 setting.
 """
 function set_layout(plot::Graphic, key::Symbol, value)::Graphic
-    settings = _set_key(plot.layout === nothing ? (;) : plot.layout.settings, key, value)
+    settings = plot.layout === nothing ? NamedArguments() : copy(plot.layout.settings)
+    value === nothing ? delete!(settings, key) : (settings[key] = value)
     return Accessors.@set plot.layout = isempty(settings) ? nothing : Layout(settings)
 end
 

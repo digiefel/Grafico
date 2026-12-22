@@ -153,7 +153,7 @@ one label for each row.
 - `size`: Panel sizing policy (see [`FacetSize`](@ref)).
 """
 struct Layout
-    settings::NamedTuple
+    settings::NamedArguments
 end
 
 # The settings of a `Layout` that arrange the facets of one plot.
@@ -167,5 +167,5 @@ function Layout(; kwargs...)
         key in _PANEL_LAYOUT_KEYS || key in _GRID_LAYOUT_KEYS || throw(ArgumentError(
             "`Layout` has no setting `$key`. It has $(join(string.("`", (_PANEL_LAYOUT_KEYS..., _GRID_LAYOUT_KEYS...), "`"), ", ", " and "))."))
     end
-    return Layout(NamedTuple(kwargs))
+    return Layout(NamedArguments(kwargs))
 end

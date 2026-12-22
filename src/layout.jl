@@ -232,9 +232,9 @@ const _PANEL_LAYOUT_KEYS = (:linkxaxes, :linkyaxes, :sharexlabel, :shareylabel, 
     :legendposition, _FACETING_KEYS...)
 
 # The settings come in a dictionary, so that the function compiles once for any of them.
-function _layout_spec(original::Makie.GridLayoutSpec, given::NamedTuple)::Makie.GridLayoutSpec
+function _layout_spec(original::Makie.GridLayoutSpec, given::NamedArguments)::Makie.GridLayoutSpec
     settings = Dict{Symbol,Any}()
-    for (key, value) in pairs(given)
+    for (key, value) in given
         settings[key] = _unobserve(value)
     end
     return _layout_spec(original, settings)
