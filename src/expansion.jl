@@ -529,7 +529,7 @@ function resolve(given::Graphic, input, results=Dict{Symbol,Any}(); axes=nothing
     block = Accessors.@set plot.texts = texts
     lines = PlotLine[term(line) !== nothing && line.layers isa InputLine ?
         PlotLine(resolve(under(block, own_plot(plot, line.layers)), input, results; axes=roles), Symbol[], line.drawn) : line.layers isa InputLine ?
-        PlotLine(resolve(inherited(plot, line.layers), input, results, roles; header=plot.header), shared_roles(plot, line.layers), line.drawn,
+        PlotLine(resolve(complete(inherited(plot, line.layers)), input, results, roles; header=plot.header), shared_roles(plot, line.layers), line.drawn,
             line.layers.result) : line
         for line in plot.lines]
     check_shapes(Any[inherited(plot, line.layers).layer for line in plot.lines if line.layers isa InputLine && term(line) === nothing], roles)
@@ -568,6 +568,31 @@ function own_plot(plot::Graphic, line::InputLine)::Graphic
         lines=[PlotLine(InputLine(inner.layers.layer, line.result), inner.shared, inner.drawn, inner.name) for inner in own.lines])
     plot.header === nothing && return own
     return Accessors.@set own.header = own.header === nothing ? plot.header : inherit(plot.header, own.header)
+end
+
+# The line with an empty layer in place of each layer that lacks arguments, so that it draws nothing.
+# In the plot editor, the user maps the arguments one by one: `visual(Lines)` under `mapping(x = :a)`
+# waits for y, and under `mapping(color = :a)` for y or for x and y.
+complete(line::InputLine) = line.result === nothing ? InputLine(complete(line.layer), nothing) : line
+complete(layer::Layer) = lacks_arguments(layer) ? Layer() : layer
+complete(layers::Layers) = Layers(map(complete, layers.layers))
+complete(layer) = layer
+
+# Whether a layer gives its arguments by name, and on one of its axes, such as `y2`, none of the forms
+# of its plot type is complete yet.
+function lacks_arguments(layer::Layer)::Bool
+    visuals = steps(layer.transformation)
+    all(step -> step isa Visual, visuals) || return false
+    isempty(layer.positional) && all(v -> isempty(v.arguments), visuals) || return false
+    plottype = drawn_plottype(layer)
+    forms = plottype === nothing ? POINT_SIGNATURES : signatures(plottype)::Forms
+    forms === nothing && return false
+    names = _names(forms)
+    fixed = Symbol[name for v in visuals for name in keys(v.fixed)]
+    return any(per_axis(layer)) do (_, on_axis)
+        given = Symbol[name for name in union(keys(on_axis.named), fixed) if name in names]
+        !any(form -> issetequal(form, given), forms) && any(form -> issubset(given, form), forms)
+    end
 end
 
 # The named roles of the header of `plot` that `line` takes: those its own mapping does not set.
