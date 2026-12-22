@@ -445,7 +445,7 @@ categorical_channel_props_type(::Type{<:VisualChannel}) = EmptyCategoricalProps
 categorical_channel_props(type::Type{<:VisualChannel}, props_dict::OrderedDict{Symbol, Any}) = channel_props(Val(:categorical), type, props_dict)
 
 const _CATEGORICAL_COMMON_SCALE_KEYS = (:legend, :show_labels, :hide_unused_legend, :label, :title, :labels, :categories, :palette, :colormap, :dim_labels)
-const _CONTINUOUS_COMMON_SCALE_KEYS = (:legend, :label, :title, :labels, :unit, :palette, :range)
+const _CONTINUOUS_COMMON_SCALE_KEYS = (:legend, :label, :title, :labels, :palette, :range)
 
 function _inactive_kind_scale_keys(::Val{:categorical}, type::Type{<:VisualChannel})
     return (_CONTINUOUS_COMMON_SCALE_KEYS..., fieldnames(continuous_channel_props_type(type))...)
@@ -640,11 +640,7 @@ struct ContinuousScaleProps
     channelprops::ContinuousChannelProps
     label # nothing or any type workable as a label
     legend::Bool
-    unit # nothing or any type workable as a unit
 end
-
-is_unit(::Nothing) = true
-is_unit(_) = false
 
 function ContinuousScaleProps(channeltype::Type{<:VisualChannel}, props::AbstractDict)
     props_copy = copy(props)
@@ -652,7 +648,6 @@ function ContinuousScaleProps(channeltype::Type{<:VisualChannel}, props::Abstrac
     _pop!(props_copy, :labels, nothing)
     title = _pop!(props_copy, :title, nothing)
     label = _pop!(props_copy, :label, title)
-    unit = _pop!(props_copy, :unit, nothing)
     if channeltype === ColorChannel
         pal = _pop!(props_copy, :palette, nothing)
         pal !== nothing && !haskey(props_copy, :colormap) && (props_copy[:colormap] = pal)
@@ -662,14 +657,8 @@ function ContinuousScaleProps(channeltype::Type{<:VisualChannel}, props::Abstrac
         rng = _pop!(props_copy, :range, nothing)
         rng !== nothing && !haskey(props_copy, :sizerange) && (props_copy[:sizerange] = rng)
     end
-    is_unit(unit) || error("`is_unit` returned false for unit = $unit passed to $channeltype scale.")
     channel_props = continuous_channel_props(channeltype, props_copy)
-    return ContinuousScaleProps(
-        channel_props,
-        label,
-        legend,
-        unit,
-    )
+    return ContinuousScaleProps(channel_props, label, legend)
 end
 
 struct EmptyContinuousProps <: ContinuousChannelProps end
@@ -726,71 +715,7 @@ function ContinuousScale(channeltype::Type{<:VisualChannel}, extrema, label, pro
     return ContinuousScale(extrema, label, force, props_typed)
 end
 
-function append_unit_string(s::String, u::String)
-    return s * " [$u]"
-end
-
-getunit(c::ContinuousScale) = nothing
-# Allow callers that hold a unit-bearing array (rather than a scale) to query its unit
-# the same way. Overridden in the Unitful / DynamicQuantities extensions.
-getunit(::AbstractVector) = nothing
-
-function unit_string end
-
-dimensionally_compatible(::Nothing, ::Nothing) = true
-dimensionally_compatible(_, _) = false
-
-# unit of a ratio channel (e.g. an ABLines slope is unit(YChannel) / unit(XChannel)).
-# `/` and `^-1` work for both Unitful's `FreeUnits` and DynamicQuantities' `Quantity`,
-# so no extension methods are needed.
-divide_units(::Nothing, ::Nothing) = nothing
-divide_units(u1, ::Nothing) = u1
-divide_units(::Nothing, u2) = u2^-1
-divide_units(u1, u2) = u1 / u2
-
-struct DimensionMismatch{X1, X2} <: Exception
-    x1::X1
-    x2::X2
-end
-
-function align_scale_unit(lead::ContinuousScale, follow::ContinuousScale)
-    ulead = getunit(lead)
-    ufollow = getunit(follow)
-    if dimensionally_compatible(ulead, ufollow)
-        return Accessors.@set follow.props.unit = ulead
-    else
-        throw(DimensionMismatch(ulead, ufollow))
-    end
-end
-
-# align `follow` to the unit of `numerator / denominator`, used for ratio channels
-# like an ABLines slope whose unit must equal unit(YChannel) / unit(XChannel).
-function align_ratio_unit(numerator::ContinuousScale, denominator::ContinuousScale, follow::ContinuousScale)
-    target = divide_units(getunit(numerator), getunit(denominator))
-    ufollow = getunit(follow)
-    if dimensionally_compatible(target, ufollow)
-        return Accessors.@set follow.props.unit = target
-    else
-        throw(DimensionMismatch(target, ufollow))
-    end
-end
-
-function getlabel(c::ContinuousScale)
-    l = c.props.label === nothing ? something(c.label, "") : c.props.label
-    unit = getunit(c)
-    unit === nothing && return l
-    suffix = unit_string(unit)
-    return append_unit_string(l, suffix)
-end
-
-
-function getlabel_with_merged_unit(c::ContinuousScale, unit_from::ContinuousScale)
-    l = c.props.label === nothing ? something(c.label, "") : c.props.label
-    unit = getunit(unit_from)
-    unit === nothing && return l
-    suffix = unit_string(unit)
-    return append_unit_string(l, suffix)
-end
+getlabel(c::ContinuousScale) = c.props.label === nothing ? something(c.label, "") : c.props.label
 
 getlabel(c::CategoricalScale) = c.props.label === nothing ? something(c.label, "") : c.props.label
 

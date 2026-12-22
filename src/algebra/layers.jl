@@ -105,17 +105,13 @@ function compute_entries_continuousscales(pls_grid, categoricalscales, scale_pro
 
         for (key, scale) in pairs(continuousscales)
             channel = mapped_channels[key]
-            scaledict = continuousscales_grid[idx]
-            if !haskey(scaledict, channel)
-                scaledict[channel] = valtype(scaledict)()
-            end
-            dict = scaledict[channel]
+            dict = get!(OrderedDict{Union{Nothing, Symbol}, ContinuousScale}, continuousscales_grid[idx], channel)
             scale_id = get(pl.scale_mapping, key, nothing)
             if !haskey(dict, scale_id)
                 dict[scale_id] = scale
             else
                 err = try
-                    dict[scale_id] = mergescales(dict[scale_id], scale)
+                    dict[scale_id] = mergescales(dict[scale_id], scale)::ContinuousScale
                     nothing
                 catch err
                     if err isa ExtendExtremaError
@@ -134,80 +130,13 @@ function compute_entries_continuousscales(pls_grid, categoricalscales, scale_pro
         push!(rescaled_pls_grid[idx], ProcessedLayer(pl; positional, named))
     end
 
-    # there are some scales that must match in unit or the plot will be incorrect,
-    # in all of these pairings there is one scale that is the "lead" and one which is the "follow"
-    # scale. For example, XChannel is lead and DeltaXChannel is follow. If those two appear together in a facet,
-    # we force DeltaXChannel to take the unit of XChannel.
-    for i in eachindex(continuousscales_grid)
-        scales = continuousscales_grid[i]
-        for (channel_lead, channel_follow) in [(XChannel, DeltaXChannel), (YChannel, DeltaYChannel), (ZChannel, DeltaZChannel), (YChannel, ABInterceptChannel)]
-            lead = extract_single(channel_lead, scales)
-            follow = extract_single(channel_follow, scales)
-            if lead !== nothing && follow !== nothing
-                local err
-                follow_aligned = try
-                    align_scale_unit(lead, follow)
-                catch e
-                    if e isa DimensionMismatch
-                        err = e
-                        nothing
-                    else
-                        rethrow(e)
-                    end
-                end
-                if follow_aligned === nothing
-                    error("While aligning the units of continuous scales, found units with incompatible dimensions for $(nameof(channel_lead)) and $(nameof(channel_follow)) scales. $(nameof(channel_lead)) had unit \"$(err.x1)\" and $(nameof(channel_follow)) had unit \"$(err.x2)\". Such an alignment error could happen if, for example, an errorbar layer had incompatible units for the errorbar position (YChannel) and error size (DeltaYChannel).")
-                end
-                dict = scales[channel_follow]
-                key = only(keys(dict))
-                dict[key] = follow_aligned
-            end
-        end
-
-        # an ABLines slope is a ratio of the y and x channels, so its unit must equal
-        # unit(YChannel) / unit(XChannel). align it to that derived unit when all three scales exist.
-        yscale = extract_single(YChannel, scales)
-        xscale = extract_single(XChannel, scales)
-        slopescale = extract_single(ABSlopeChannel, scales)
-        if yscale !== nothing && xscale !== nothing && slopescale !== nothing
-            local err
-            slope_aligned = try
-                align_ratio_unit(yscale, xscale, slopescale)
-            catch e
-                if e isa DimensionMismatch
-                    err = e
-                    nothing
-                else
-                    rethrow(e)
-                end
-            end
-            if slope_aligned === nothing
-                error("While aligning the units of continuous scales, found an ABLines slope whose unit is not dimensionally compatible with unit(YChannel) / unit(XChannel). The expected slope unit was \"$(err.x1)\" but the slope had unit \"$(err.x2)\".")
-            end
-            dict = scales[ABSlopeChannel]
-            key = only(keys(dict))
-            dict[key] = slope_aligned
-        end
-    end
-
-
     # Compute merged continuous scales, as it may be needed to use global extrema
     merged_continuousscales = MultiChannelScaleDict{ContinuousScale}()
     for multichannelscaledict in continuousscales_grid
         for (channel, scaledict) in pairs(multichannelscaledict)
-            existing = if !haskey(merged_continuousscales, channel)
-                d = OrderedDict{Union{Nothing, Symbol}, ContinuousScale}()
-                merged_continuousscales[channel] = d
-                d
-            else
-                merged_continuousscales[channel]
-            end
+            existing = get!(OrderedDict{Union{Nothing, Symbol}, ContinuousScale}, merged_continuousscales, channel)
             for (scale_id, scale) in pairs(scaledict)
-                if !haskey(existing, scale_id)
-                    existing[scale_id] = scale
-                else
-                    existing[scale_id] = mergescales(existing[scale_id], scale)
-                end
+                existing[scale_id] = haskey(existing, scale_id) ? mergescales(existing[scale_id], scale)::ContinuousScale : scale
             end
         end
     end
@@ -485,15 +414,8 @@ function compute_axes_grid(d::AbstractDrawable, scales::Scales = _internal_scale
         for (key, scale) in pairs(catscales)
             scale_id = get(processedlayer.scale_mapping, key, nothing)
             channel = hardcoded_or_mapped_channel(processedlayer, key, mapped_channels)
-            if !haskey(categoricalscales, channel)
-                categoricalscales[channel] = valtype(categoricalscales)()
-            end
-            scaledict = categoricalscales[channel]
-            if !haskey(scaledict, scale_id)
-                scaledict[scale_id] = scale
-            else
-                scaledict[scale_id] = mergescales(scaledict[scale_id], scale)
-            end
+            scaledict = get!(OrderedDict{Union{Nothing, Symbol}, CategoricalScale}, categoricalscales, channel)
+            scaledict[scale_id] = haskey(scaledict, scale_id) ? mergescales(scaledict[scale_id], scale::CategoricalScale) : scale
         end
     end
     # fit categorical scales (compute plot values using all data values)
@@ -524,7 +446,7 @@ function compute_axes_grid(d::AbstractDrawable, scales::Scales = _internal_scale
     panels_grid = compute_processedlayers_grid(processedlayers, categoricalscales)
     ## With `runs`, the pairs of axes that the layers draw on, the grid has a third dimension: the Makie
     ## axes of each panel, from the first to the last.
-    pls_grid = runs === nothing ? panels_grid : [filter(p -> p.axes == index, pls) for pls in panels_grid, index in eachindex(runs)]
+    pls_grid = runs === nothing ? panels_grid : Vector{ProcessedLayer}[filter(p -> p.axes == index, pls) for pls in panels_grid, index in eachindex(runs)]
     entries_grid, continuousscales_grid, merged_continuousscales =
         compute_entries_continuousscales(pls_grid, categoricalscales, scale_props)
 
@@ -573,9 +495,8 @@ function compute_axes_grid(d::AbstractDrawable, scales::Scales = _internal_scale
                 # that data ourselves in the form of invisible scatters
                 isempty(ae.entries) || categorical_limits_pseudo_entry!(ae, channel, scale)
             else
-                # the units are equalized in the merged scales, but the labels are in each separate scale
-                # so we have to assemble the label out of each component separately
-                label = getlabel_with_merged_unit(scale, merged)
+                ## The label is that of the scale of the panel, and the ticks those of the scale of all panels.
+                label = getlabel(scale)
                 # Use global scales for ticks for now
                 # TODO: requires a nicer mechanism that takes into account axis linking
                 scale = merged
@@ -698,8 +619,6 @@ function get_scale(key, channel, scale_mapping, categoricalscales, continuoussca
     return scale
 end
 
-strip_units(scale, data) = scale, data
-
 function full_rescale(data, key, mapped_channels, scale_mapping, categoricalscales, continuousscales)
     is_verbatim(data) && return data
     hc_channel = hardcoded_mapping(key)
@@ -709,9 +628,6 @@ function full_rescale(data, key, mapped_channels, scale_mapping, categoricalscal
     end
     scale = get_scale(key, channel, scale_mapping, categoricalscales, continuousscales)
     scale === nothing && return data
-    if scale isa ContinuousScale
-        scale, data = strip_units(scale, data)
-    end
     return full_rescale(data, channel, scale)
 end
 
