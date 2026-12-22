@@ -1,13 +1,15 @@
 using Makie: Makie, ABLines, Annotation, Arrows2D, Band, BarPlot, BoxPlot, Contour, CrossBar, Density, ECDFPlot, Errorbars, Heatmap, Hist, HLines, HSpan, Legend, LegendElement, LineElement, Lines, LineSegments, MarkerElement, Point2, Point2f, Poly, PolyElement, QQNorm, QQPlot, RainClouds, Rangebars, Scatter, ScatterLines, Stairs, Stem, Violin, VLines, VSpan, Wireframe, to_value
 
-function legendable_scales(kind::Val, scales)
-    in_principle_legendable = filterkeys(channel -> scale_is_legendable(kind, channel), scales)
-    disabled_legends_filtered = OrderedDict{Symbol, valtype(scales)}(
-        channel => filter(((_, scale),) -> scale.settings[:legend]::Bool && !(channel === :color && should_use_colorbar(scale)), dict)
-        for (channel, dict) in pairs(in_principle_legendable)
-    )
-    remaining = filter(((_, dict),) -> !isempty(dict), disabled_legends_filtered)
-    return remaining
+# The scales that the legend shows: those of a role that it can show, whose `legend` setting is on, and
+# that are no colours that a colorbar shows.
+function legendable_scales(kind::Val, scales::ScaleDict{T}) where {T}
+    found = ScaleDict{T}()
+    for (key, scale) in scales
+        scale_is_legendable(kind, key.role) && scale.settings[:legend]::Bool || continue
+        key.role === :color && should_use_colorbar(scale) && continue
+        found[key] = scale
+    end
+    return found
 end
 
 # Whether the legend shows a scale of `role`: categories of colours, markers, line styles and sizes, and the

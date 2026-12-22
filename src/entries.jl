@@ -41,15 +41,14 @@ function AxisSpec(position, options)
     return AxisSpec(type, Tuple(position), attributes)
 end
 
-# each VisualChannel can (potentially) have multiple separate scales associated with it, for example
-# two different color scales. For some channels like XChannel or WrapChannel it doesn't make sense to have more than one.
-# Those should trigger meaningful error messages if they are used with multiple scales
+# A role can have several scales, such as two color scales in a sum of plots. The roles `row`, `col`
+# and `wrap` have one at most.
 
 struct AxisSpecEntries
     axis::AxisSpec
     entries::Vector{Entry}
-    categoricalscales::MultiChannelScaleDict{CategoricalScale}
-    continuousscales::MultiChannelScaleDict{ContinuousScale}
+    categoricalscales::ScaleDict{CategoricalScale}
+    continuousscales::ScaleDict{ContinuousScale}
     processedlayers::Vector{ProcessedLayer} # the layers that were used to create the entries, for legend purposes
 end
 

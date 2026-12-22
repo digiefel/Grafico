@@ -482,15 +482,6 @@ function _default_categorical_colors(categories::AbstractVector)
     return apply_palette(pal, categories)
 end
 
-function get_categorical_palette(scale_props, channeltype, scale_id)
-    haskey(scale_props, channeltype) || return _default_categorical_palette(channeltype)
-    subdict = scale_props[channeltype]
-    haskey(subdict, scale_id) || return _default_categorical_palette(channeltype)
-    object = subdict[scale_id]
-    haskey(object, :palette) || return _default_categorical_palette(channeltype)
-    return get_categorical_palette(channeltype, object[:palette])
-end
-
 # The palette of `role` that `Scales` gives: a colormap with many colours is sampled from end to end.
 function get_categorical_palette(role::Symbol, palette)
     palette === nothing && return _default_categorical_palette(role)
@@ -504,16 +495,9 @@ end
 
 const ChannelMapping = OrderedDict{Union{Int, Symbol}, Symbol}
 
-function get_scale_props(scale_props, channel::Symbol, scale_id::Union{Symbol, Nothing})::OrderedDict{Symbol, Any}
-    if !haskey(scale_props, channel)
-        return OrderedDict{Symbol, Any}()
-    end
-    props_dict = scale_props[channel]
-    if !haskey(props_dict, scale_id)
-        return OrderedDict{Symbol, Any}()
-    end
-    return props_dict[scale_id]
-end
+# The settings that `Scales` gives the scale of `channel` named `scale_id`, or none.
+get_scale_props(scale_props::Dict{ScaleKey, Any}, channel::Symbol, scale_id::Union{Symbol, Nothing})::OrderedDict{Symbol, Any} =
+    get(scale_props, ScaleKey(channel, scale_id), OrderedDict{Symbol, Any}())
 
 # Extract a label from label_array for the given DimsIndex at dimension selected_dim.
 # Returns nothing if the label cannot be extracted.
@@ -670,18 +654,6 @@ function continuousscales(processedlayer::ProcessedLayer, scale_props)
     return continuousscales
 end
 
-function extract_single(channel, dict)
-    !haskey(dict, channel) && return nothing
-    subdict = dict[channel]
-    if length(subdict) == 0
-        return nothing
-    elseif length(subdict) > 1
-        error("Found more than one scale for channel $channel for which only one scale is allowed")
-    else
-        return only(values(subdict))
-    end
-end
-
 ## Machinery to convert a `ProcessedLayer` to a grid of slices of `ProcessedLayer`s
 
 function compute_grid_positions(categoricalscales, primary = NamedArguments())::Vector{Tuple{Int, Int}}
@@ -703,38 +675,8 @@ function compute_grid_positions(categoricalscales, primary = NamedArguments())::
     return positions
 end
 
-const MultiChannelScaleDict{T} = OrderedDict{Symbol, OrderedDict{Union{Nothing, Symbol}, T}}
 
-# function rescale(p::ProcessedLayer, categoricalscales::MultiChannelScaleDict{CategoricalScale})
-#     mapped_channels = channel_mapping(p)
-
-#     primary = map(keys(p.primary), p.primary) do key, values
-#         channel = hardcoded_or_mapped_channel(p, key, mapped_channels)
-#         scale_id = get(p.scale_mapping, key, nothing)
-#         scale_dict = get(categoricalscales, channel, nothing)
-#         scale = scale_dict === nothing ? nothing : get(scale_dict, scale_id, nothing)
-#         return rescale(values, scale)
-#     end
-#     positional = map(keys(p.positional), p.positional) do key, values
-#         channel = hardcoded_or_mapped_channel(p, key, mapped_channels)
-#         scale_id = get(p.scale_mapping, key, nothing)
-#         scale_dict = get(categoricalscales, channel, nothing)
-#         scale = scale_dict === nothing ? nothing : get(scale_dict, scale_id, nothing)
-#         return rescale.(values, Ref(scale))
-#     end
-
-#     # compute dodging information
-#     dodge = get(categoricalscales, :dodge, nothing)
-#     attributes = if isa(dodge, CategoricalScale)
-#         set(p.attributes, :n_dodge => maximum(plotvalues(dodge)))
-#     else
-#         p.attributes
-#     end
-
-#     return ProcessedLayer(p; primary, positional, attributes)
-# end
-
-function rescale(p::ProcessedLayer, categoricalscales::MultiChannelScaleDict{CategoricalScale})
+function rescale(p::ProcessedLayer, categoricalscales::ScaleDict{CategoricalScale})
     mapped_channels = channel_mapping(p)
 
     primary = NamedArguments()
@@ -744,8 +686,7 @@ function rescale(p::ProcessedLayer, categoricalscales::MultiChannelScaleDict{Cat
         # and so will never need any special plot-dependent logic
         if channel in (:col, :row, :group, :wrap)
             scale_id = get(p.scale_mapping, key, nothing)
-            scale_dict = get(categoricalscales, channel, nothing)
-            scale = scale_dict === nothing ? nothing : get(scale_dict, scale_id, nothing)
+            scale = get(categoricalscales, ScaleKey(channel, scale_id), nothing)
             primary[key] = rescale(values, scale; allow_continuous = false) # we know these channels are always categorical so we don't the option to mix continuous into it here (like drawing a scatter dot at 1.5 between A and B)
         else
             primary[key] = values
@@ -819,7 +760,7 @@ function concatenate(pls::AbstractVector{ProcessedLayer})
     return ProcessedLayer(pl; primary, positional, named)
 end
 
-function append_processedlayers!(pls_grid, processedlayer::ProcessedLayer, categoricalscales::MultiChannelScaleDict{CategoricalScale})
+function append_processedlayers!(pls_grid, processedlayer::ProcessedLayer, categoricalscales::ScaleDict{CategoricalScale})
     processedlayer = rescale(processedlayer, categoricalscales)
     tmp_pls_grid = map(_ -> ProcessedLayer[], pls_grid)
     for c in CartesianIndices(shape(processedlayer))
@@ -841,64 +782,3 @@ function append_processedlayers!(pls_grid, processedlayer::ProcessedLayer, categ
     end
     return pls_grid
 end
-
-## Attribute processing
-
-"""
-    compute_attributes(pl::ProcessedLayer, categoricalscales, continuousscales_grid, continuousscales)
-
-Process attributes of a `ProcessedLayer`. In particular,
-- remove Grafico-specific layout attributes,
-- opt out of Makie cycling mechanism,
-- customize behavior of `color` (implementing `alpha` transparency),
-- customize behavior of bar `width` (default to one unit when not specified),
-- set correct `colorrange`.
-Return computed attributes.
-"""
-function compute_attributes(
-        pl::ProcessedLayer,
-        categoricalscales,
-        continuousscales_grid::AbstractMatrix,
-        continuousscales::MultiChannelScaleDict{ContinuousScale}
-    )
-    plottype, primary, named, attributes = pl.plottype, pl.primary, pl.named, pl.attributes
-
-    attrs = NamedArguments()
-    merge!(attrs, attributes)
-    merge!(attrs, primary)
-    merge!(attrs, named)
-
-    # # implement alpha transparency
-    # alpha = get(attrs, :alpha, automatic)
-    # color = get(attrs, :color, automatic)
-    # (color !== automatic) && (alpha !== automatic) && (color = (color, alpha))
-
-    # opt out of the default cycling mechanism
-    cycle = nothing
-
-    merge!(attrs, NamedArguments(pairs(valid_options(; color, cycle))))
-
-    # avoid automatic bar width computation in Makie (issue #277)
-    # sensible default for dates (isse #369)
-    # TODO: consider only doing this for categorical scales or dates
-    if (plottype <: Union{BarPlot, BoxPlot, CrossBar, Violin}) && !haskey(attrs, :width)
-        xscale = get(continuousscales, 1, nothing)
-        width = if isnothing(xscale)
-            1
-        else
-            min, max = xscale.extrema
-            elementwise_rescale(oneunit(max - min))
-        end
-        attrs[:width] = width
-    end
-
-    # Match colorrange extrema
-    # TODO: might need to change to support temporal color scale
-    # TODO: maybe use plottype to infer whether this should be passed or not
-    colorscale = get(continuousscales, :color, nothing)
-    !isnothing(colorscale) && (attrs[:colorrange] = colorscale.extrema)
-
-    # remove unnecessary information
-    return filterkeys(!in((:col, :row, :wrap, :alpha, :group)), attrs)
-end
-
