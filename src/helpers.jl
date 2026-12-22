@@ -322,7 +322,7 @@ Base.show(io::IO, p::Presorted) = print(io, p.x)
 Base.isless(p::Presorted, p2::Presorted) = isless(p.i, p2.i)
 Base.isequal(p::Presorted, p2::Presorted) = isequal(p.x, p2.x)
 Base.:(==)(p::Presorted, p2::Presorted) = p.x == p2.x
-Base.hash(p::Presorted) = hash(p.x)
+Base.hash(p::Presorted, h::UInt) = hash(p.x, h)
 
 # `presorted` and `binned` wrap a value to change how it sorts or which scale it gets,
 # without changing its identity. `unwrap` recovers the underlying value (recursively, in case
