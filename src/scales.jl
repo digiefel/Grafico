@@ -263,7 +263,7 @@ mutable struct Cycler{K, V}
     idx::Int
 end
 
-function Cycler(p)
+function Cycler(p)::Cycler
     defaults = vec(collect(Any, p))
     pairs = splice!(defaults, findall(val -> val isa Pair, defaults))
     return Cycler(map(first, pairs), map(last, pairs), defaults, 0)
@@ -506,7 +506,7 @@ function _pop!(d::AbstractDict, key, default)
     end
 end
 
-function CategoricalScaleProps(channeltype::Type{<:VisualChannel}, props::AbstractDict)
+function CategoricalScaleProps(channeltype::Type{<:VisualChannel}, props::AbstractDict)::CategoricalScaleProps
     props_copy = copy(props)
     if channeltype <: Union{RowChannel, ColChannel, WrapChannel}
         if haskey(props_copy, :show_labels) && haskey(props_copy, :legend)
@@ -642,7 +642,7 @@ struct ContinuousScaleProps
     legend::Bool
 end
 
-function ContinuousScaleProps(channeltype::Type{<:VisualChannel}, props::AbstractDict)
+function ContinuousScaleProps(channeltype::Type{<:VisualChannel}, props::AbstractDict)::ContinuousScaleProps
     props_copy = copy(props)
     legend = _pop!(props_copy, :legend, true)
     _pop!(props_copy, :labels, nothing)

@@ -191,7 +191,7 @@ end
 analysis_typename(f::ComposedFunction) = analysis_typename(f.inner)
 analysis_typename(f) = nameof(typeof(f))
 
-function process(layer::Layer, axis_transforms = OrderedDict{Type{<:VisualChannel}, Base.Callable}())
+function process(layer::Layer, axis_transforms = OrderedDict{Type{<:VisualChannel}, Base.Callable}())::ProcessedLayers
     ready = prepared(place_arguments(layer))
     ready isa Layer && return process_prepared(ready, axis_transforms)
     return ProcessedLayers(reduce(vcat, [process_prepared(prepared(l), axis_transforms).layers for l in ready.layers]))
@@ -231,7 +231,7 @@ function process_prepared(layer::Layer, axis_transforms)
         throw(ScaleDomainError(transformed.forward, transformed.value, analysis_typename(layer.transformation), transformed.channel))
     end
     found = ProcessedLayer[]
-    for transformed_processlayer in ProcessedLayers(transformed).layers
+    for transformed_processlayer in (ProcessedLayers(transformed)::ProcessedLayers).layers
         attributes = merge(mandatory_attributes(transformed_processlayer.plottype), transformed_processlayer.attributes)
         possibly_without_visual = ProcessedLayer(transformed_processlayer; attributes)
         push!(found, binned_positions(reroute_generic_dodge(set_missing_visual(possibly_without_visual))))
@@ -272,7 +272,7 @@ const SPLITTING = Union{GroupChannel, WrapChannel, RowChannel, ColChannel, Dodge
 # by its binned argument when its plot type has an orientation, and with bins of numbers in its
 # arguments replaced by their values, where they sit on a continuous axis.
 function binned_positions(p::ProcessedLayer)
-    p = oriented(p.plottype, p)
+    p = oriented(p.plottype, p)::ProcessedLayer
     mapping = channel_mapping(p)
     role(key::Integer) = string(something(get(argument_names_of(p), key, nothing), "argument $key"))
     role(key::Symbol) = string(key)
@@ -284,10 +284,10 @@ function binned_positions(p::ProcessedLayer)
         all_placeable = true
         for group in values
             if key isa Symbol && haskey(p.primary, key)
-                all_placeable &= placeable(typeof(group))
+                all_placeable &= placeable(typeof(group))::Bool
             else
                 for v in group
-                    all_placeable &= placeable(typeof(v))
+                    all_placeable &= placeable(typeof(v))::Bool
                 end
             end
         end
