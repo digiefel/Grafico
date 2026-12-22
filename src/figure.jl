@@ -247,7 +247,7 @@ function panels_spec(plot::Graphic; axis=(;), legend=(;), colorbar=(;), facet=(;
             position = get(legend, :position, :right)
             rows, cols = size(ae, 1), size(ae, 2)
             if position isa Tuple{Any,Any}
-                rr, cc = _grid_range(position[1], rows), _grid_range(position[2], cols)
+                rr, cc = _grid_range(position[1], rows)::UnitRange{Int}, _grid_range(position[2], cols)::UnitRange{Int}
                 in_grid = first(rr) >= 1 && last(rr) <= rows && first(cc) >= 1 && last(cc) <= cols
                 mode = any(panel -> panel[1] in rr && panel[2] in cc && placed.present[panel], CartesianIndices((rows, cols))) ? :inside :
                     in_grid ? :empty_cell : :outside
@@ -286,7 +286,7 @@ function panels_spec(plot::Graphic; axis=(;), legend=(;), colorbar=(;), facet=(;
     end
     rows_down, cols_right = shift
     any(!=(0), shift) && (cells = [(p[1] .+ rows_down, p[2] .+ cols_right, p[3:end]...) => s for (p, s) in cells])
-    grid = S.GridLayout(cells; placed.xaxislinks, placed.yaxislinks)
+    grid = S.GridLayout(cells; placed.xaxislinks, placed.yaxislinks)::Makie.GridLayoutSpec
     grid = sized_layout(grid, placed, shift, plot.layout === nothing ? (;) : plot.layout.settings)
     if get(colorbar,:show,true)
         guides = compute_colorbars(ae[:, :, 1])
@@ -296,13 +296,13 @@ function panels_spec(plot::Graphic; axis=(;), legend=(;), colorbar=(;), facet=(;
             options = (;(key=>value for (key,value) in pairs(colorbar)
                           if key ∉ (:show,:position,:vertical))...)
             bars = S.GridLayout([(vertical ? (1,i) : (i,1)) =>
-                S.Colorbar(;guide...,vertical,options...) for (i,guide) in enumerate(guides)])
+                S.Colorbar(;guide...,vertical,options...) for (i,guide) in enumerate(guides)])::Makie.GridLayoutSpec
             both = position === :left ? [(1,1)=>bars,(1,2)=>grid] :
                    position === :top ? [(1,1)=>bars,(2,1)=>grid] :
                    position === :bottom ? [(1,1)=>grid,(2,1)=>bars] :
                    [(1,1)=>grid,(1,2)=>bars]
             ## Makie links axes only as the outermost grid says.
-            grid = S.GridLayout(both; grid.xaxislinks, grid.yaxislinks)
+            grid = S.GridLayout(both; grid.xaxislinks, grid.yaxislinks)::Makie.GridLayoutSpec
         end
     end
     return grid

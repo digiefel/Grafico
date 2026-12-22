@@ -58,7 +58,7 @@ function with_places(plot::Graphic)::Graphic
 end
 
 # The names of the axes that Makie links in each group of `link`.
-linked_names(link) = Vector{Symbol}[Symbol[name isa Scaled ? name.channel : name for name in group] for group in _link_groups(link)]
+linked_names(link)::Vector{Vector{Symbol}} = Vector{Symbol}[Symbol[name isa Scaled ? name.channel : name for name in group] for group in _link_groups(link)]
 
 ## The values of a layer
 

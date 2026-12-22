@@ -18,8 +18,8 @@
 #             │     │      y2 │ y4  │        │
 #             └─────┴─────────┴─────┴────────┘
 
-side(name::Symbol, settings) = get(settings(name), :position, axis_letter(name) === :x ? :bottom : :left)
-offset(name::Symbol, settings) = get(settings(name), :offset, nothing)
+side(name::Symbol, settings)::Symbol = get(settings(name), :position, axis_letter(name) === :x ? :bottom : :left)
+offset(name::Symbol, settings)::Union{Nothing,Real} = get(settings(name), :offset, nothing)
 
 # The names of `axes`, a list of pairs such as `(:x, :y2)`, for the letter `:x` or `:y`, by number.
 axis_names(axes, letter::Symbol)::Vector{Symbol} = sort(unique(pair[letter === :x ? 1 : 2] for pair in axes); by=axis_number)
@@ -27,12 +27,13 @@ axis_names(axes, letter::Symbol)::Vector{Symbol} = sort(unique(pair[letter === :
 # The pair of axes of each Makie axis of a panel, and the number of the Makie axis that draws each layer,
 # given the pair of each layer in drawing order. The axes `followers`, which share the places of another
 # one, have no layers. Each needs a Makie axis too.
-function axis_runs(pairs::Vector{Tuple{Symbol,Symbol}}, followers::Vector{Symbol}=Symbol[])
+function axis_runs(pairs::Vector{Tuple{Symbol,Symbol}}, followers::Vector{Symbol}=Symbol[])::Tuple{Vector{Tuple{Symbol,Symbol}},Vector{Int}}
     isempty(pairs) && return [(:x, :y)], Int[]
-    runs = [(first(axis_names(pairs, :x)), first(axis_names(pairs, :y)))]
-    numbers = map(pairs) do pair
+    runs = Tuple{Symbol,Symbol}[(first(axis_names(pairs, :x)), first(axis_names(pairs, :y)))]
+    numbers = Int[]
+    for pair in pairs
         last(runs) == pair || push!(runs, pair)
-        length(runs)
+        push!(numbers, length(runs))
     end
     for name in followers
         any(pair -> name in pair, runs) || push!(runs, axis_letter(name) === :x ? (name, first(runs)[2]) : (first(runs)[1], name))
@@ -157,7 +158,7 @@ function place_panels(grid::Array{AxisSpecEntries,3}, runs::Vector{Tuple{Symbol,
     above, below = Int[most(:top, row) for row in eachrow(panels)], Int[most(:bottom, row) for row in eachrow(panels)]
     place(before, after) = cumsum([0; (before .+ after .+ 1)[1:end-1]]) .+ before .+ 1
     panel_rows, panel_cols = place(above, below), place(before, after)
-    cell(panel, step=(0, 0)) = (panel_rows[panel[1]], panel_cols[panel[2]]) .+ step
+    cell(panel) = (panel_rows[panel[1]], panel_cols[panel[2]])
 
     ## What each Makie axis shows. The first one that has an axis shows it, if it stands at the edge.
     kept = [present[panel] && (k == 1 || !isempty(grid[panel, k].entries) ||
@@ -192,12 +193,12 @@ function place_panels(grid::Array{AxisSpecEntries,3}, runs::Vector{Tuple{Symbol,
             any(name -> shares_ticks[name], at_edge) && checkbounds(Bool, present, beyond...) && !present[beyond...] &&
                 (get!(Dict{Symbol,Any}, exact, cell(panel))[at] = Protrusion(0))
             for (step, name) in away(panel, at)
-                position = cell(panel, step .* _BEYOND[at])
+                position = cell(panel) .+ step .* _BEYOND[at]
                 spec = further_axis(name, at, settings, attributes(panel, owner(name, panel)), position)
                 has_label(name, panel) || (spec.attributes[Symbol(axis_letter(name), :labelvisible)] = false)
                 has_ticks(name, panel) || foreach(part -> (spec.attributes[Symbol(axis_letter(name), part)] = false), _TICKS)
                 further[(name, panel)] = (spec, position)
-                inner = cell(panel, (step - 1) .* _BEYOND[at])
+                inner = cell(panel) .+ (step - 1) .* _BEYOND[at]
                 gap = axis_letter(name) === :x ? (1, min(position[1], inner[1])) : (2, min(position[2], inner[2]))
                 gaps[gap] = Fixed(offset(name, settings) === nothing ? _AXIS_GAP : 0)
                 offset(name, settings) === nothing && continue
@@ -247,7 +248,7 @@ function place_panels(grid::Array{AxisSpecEntries,3}, runs::Vector{Tuple{Symbol,
     end
 
     ## One label for an axis that several rows or columns of panels show.
-    spans = Any[]
+    spans = @NamedTuple{name::Symbol, at::Symbol, edges::Vector{CartesianIndex{2}}, reference::NamedArguments}[]
     for name in names
         is2d && shares_label[name] === :all && any(panel -> has_label(name, panel), panels) || continue
         letter, at = axis_letter(name), side(name, settings)
@@ -313,7 +314,7 @@ end
 
 # `grid` with the sizes and gaps in `settings`, those of a `Layout`, which count the panels and the cells
 # beyond them, such as that of the legend. `shift` is the number of rows and columns before the panels.
-function sized_layout(grid::Makie.GridLayoutSpec, placed, shift, settings)
+function sized_layout(grid::Makie.GridLayoutSpec, placed, shift, settings)::Makie.GridLayoutSpec
     found = Dict{Symbol,Any}(key => _unobserve(value) for (key, value) in pairs(settings) if !(key in _PANEL_LAYOUT_KEYS))
     isempty(found) && isempty(placed.gaps) && return grid
     for (dim, sizes, gaps) in ((1, :rowsizes, :rowgaps), (2, :colsizes, :colgaps))

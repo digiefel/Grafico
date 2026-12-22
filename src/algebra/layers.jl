@@ -526,12 +526,10 @@ function compute_axes_grid(d::AbstractDrawable, scales::Scales = _internal_scale
     set_dodge_width_default!(categoricalscales, processedlayers)
     compute_plot_dependent_attributes!(processedlayers)
 
-    pls_grid = compute_processedlayers_grid(processedlayers, categoricalscales)
+    panels_grid = compute_processedlayers_grid(processedlayers, categoricalscales)
     ## With `runs`, the pairs of axes that the layers draw on, the grid has a third dimension: the Makie
     ## axes of each panel, from the first to the last.
-    if runs !== nothing
-        pls_grid = [filter(p -> p.axes == index, pls) for pls in pls_grid, index in eachindex(runs)]
-    end
+    pls_grid = runs === nothing ? panels_grid : [filter(p -> p.axes == index, pls) for pls in panels_grid, index in eachindex(runs)]
     entries_grid, continuousscales_grid, merged_continuousscales =
         compute_entries_continuousscales(pls_grid, categoricalscales, scale_props)
 
