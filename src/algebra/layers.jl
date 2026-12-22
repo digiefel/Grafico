@@ -78,8 +78,14 @@ ProcessedLayers(p::ProcessedLayers, ::Any) = p
 
 function compute_processedlayers_grid(processedlayers, categoricalscales)
     gridpositions = compute_grid_positions(categoricalscales)
-    indices = CartesianIndices((maximum(first, gridpositions), maximum(last, gridpositions)))
-    pls_grid = map(_ -> ProcessedLayer[], indices)
+    rows, cols = 0, 0
+    for (i, j) in gridpositions
+        rows, cols = max(rows, i), max(cols, j)
+    end
+    pls_grid = Matrix{Vector{ProcessedLayer}}(undef, rows, cols)
+    for index in eachindex(pls_grid)
+        pls_grid[index] = ProcessedLayer[]
+    end
     for processedlayer in processedlayers
         append_processedlayers!(pls_grid, processedlayer, categoricalscales)
     end
@@ -91,14 +97,21 @@ function compute_entries_continuousscales(pls_grid, categoricalscales, scale_pro
     # the categorical scales have been applied, but not
     # the continuous scales
 
-    rescaled_pls_grid = map(_ -> ProcessedLayer[], pls_grid)
-    continuousscales_grid = map(_ -> MultiChannelScaleDict{ContinuousScale}(), pls_grid)
+    rescaled_pls_grid = similar(pls_grid)
+    continuousscales_grid = similar(pls_grid, MultiChannelScaleDict{ContinuousScale})
+    for idx in eachindex(pls_grid)
+        rescaled_pls_grid[idx] = ProcessedLayer[]
+        continuousscales_grid[idx] = MultiChannelScaleDict{ContinuousScale}()
+    end
 
     for idx in eachindex(pls_grid), pl in pls_grid[idx]
         check_scale_channels(pl)
         # Apply continuous transformations
-        positional = map(contextfree_rescale, pl.positional)
-        named = NamedArguments(k => contextfree_rescale(v) for (k, v) in pairs(pl.named))
+        positional = Any[contextfree_rescale(value) for value in pl.positional]
+        named = NamedArguments()
+        for (k, v) in pairs(pl.named)
+            named[k] = contextfree_rescale(v)
+        end
         mapped_channels = channel_mapping(pl)
 
         continuousscales = Grafico.continuousscales(pl, scale_props)
@@ -141,10 +154,9 @@ function compute_entries_continuousscales(pls_grid, categoricalscales, scale_pro
         end
     end
 
-    entries_grid = map(rescaled_pls_grid, CartesianIndices(rescaled_pls_grid)) do processedlayers, idx
-        map(processedlayers) do processedlayer
-            to_entry(processedlayer, categoricalscales, merged_continuousscales)
-        end
+    entries_grid = similar(rescaled_pls_grid, Vector{Entry})
+    for idx in eachindex(rescaled_pls_grid)
+        entries_grid[idx] = Entry[to_entry(processedlayer, categoricalscales, merged_continuousscales) for processedlayer in rescaled_pls_grid[idx]]
     end
 
     return entries_grid, continuousscales_grid, merged_continuousscales
@@ -258,9 +270,9 @@ function compute_scale_properties(processedlayers::Vector{ProcessedLayer}, scale
                 push!(unnamed_channel, channel)
             end
         end
-        foreach(p!, pairs(processedlayer.positional))
-        foreach(p!, pairs(processedlayer.primary))
-        foreach(p!, pairs(processedlayer.named))
+        for arguments in (pairs(processedlayer.positional), pairs(processedlayer.primary), pairs(processedlayer.named)), pair in arguments
+            p!(pair)
+        end
     end
 
     dict = MultiChannelScaleDict{Any}()
