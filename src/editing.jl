@@ -352,7 +352,7 @@ sets it, such as `set_inset(plot, 1, :bbox, (0.1, 0.4, 0.6, 0.9))`.
 function set_inset(plot::Graphic, index::Int, key::Symbol, value)
     old = plot.insets[index]
     fields = (:visible, :bbox, :xlimits, :ylimits, :show_box)
-    settings = merge((; (k => getfield(old, k) for k in fields)...), old.kwargs)
+    settings = merge((; (k => getfield(old, k) for k in fields)...), (; pairs(old.kwargs)...))
     settings = key in fields && value === nothing ? Base.structdiff(settings, NamedTuple{(key,)}) : _set_key(settings, key, value)
     insets = copy(plot.insets)
     insets[index] = inset(; settings...)
