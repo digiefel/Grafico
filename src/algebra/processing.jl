@@ -14,9 +14,13 @@ end
 function permutation_ranges(columns::Vector{AbstractVector})
     isempty(columns) && return nothing, [:]
     ## One number for each combination of codes, as digits of a number whose base is the count of codes.
+    ## After each column the numbers become their ranks, from 0, so that they stay below the count of rows
+    ## squared and never overflow.
     key = zeros(Int, length(first(columns))::Int)
     for codes in Vector{Int}[group_codes(column) for column in columns]
         key .= key .* maximum(codes; init = 0) .+ codes .- 1
+        found = sort!(unique(key))
+        key .= searchsortedfirst.(Ref(found), key) .- 1
     end
     perm = sortperm(key)
     ranges = UnitRange{Int}[]
@@ -86,7 +90,7 @@ function group(processedlayer::ProcessedLayer)
     return ProcessedLayer(processedlayer; primary, positional, named, labels)
 end
 
-function getlabeledarray(layer::Layer, s)
+function getlabeledarray(layer::Layer, s, float::Bool = true)
     data, axs = layer.data, shape(layer)
     isdims = s isa DimsSelector || s isa Pair && first(s) isa DimsSelector
     if isdims
@@ -117,7 +121,7 @@ function getlabeledarray(layer::Layer, s)
             # categorical, but this cannot really be avoided in Julia without
             # return_type or promote_op shenanigans. It should at least be a relatively
             # rare edge case
-            return label, as_float(map(f, vs...))
+            return label, float ? as_float(map(f, vs...)) : map(f, vs...)
         end
         label = map(first, labeled_arr)
         arr = map(last, labeled_arr)
@@ -155,7 +159,9 @@ function process_mappings(layer::Layer)
     # the labels extracted here are directly related to their positional or named arguments
     # but some may later be remapped using `positional_mapping`
     labeled_positional = map(v -> getlabeledarray(layer, v), layer.positional)
-    labeled_named = NamedArguments(k => getlabeledarray(layer, v) for (k, v) in pairs(layer.named))
+    ## The values of `col`, `group` and the other roles that are always categories keep their type, so that
+    ## the year 2001 stays `2001`.
+    labeled_named = NamedArguments(k => getlabeledarray(layer, v, hardcoded_mapping(k) === nothing) for (k, v) in pairs(layer.named))
     positional = map(last, labeled_positional)
     named = NamedArguments(k => last(v) for (k, v) in pairs(labeled_named))
     labels = merge(MixedArguments(enumerate(map(first, labeled_positional))), NamedArguments(k => first(v) for (k, v) in pairs(labeled_named)))
