@@ -163,23 +163,44 @@ function plots_of(plot::Graphic)::Vector{Graphic}
     any(line -> term(line) !== nothing, plot.lines) || return [plot]
     bare = Accessors.setproperties(plot; insets=InsetSpec[])
     owner = is_sum(plot) ? first(plots_of(term(plot.lines[findfirst(line -> term(line) !== nothing, plot.lines)]))) : bare
-    return reduce(vcat, [term(line) === nothing ? [Accessors.@set owner.lines = [line]] : line.drawn ? plots_of(term(line)) : Graphic[]
-        for line in plot.lines])
+    found = Graphic[]
+    for line in plot.lines
+        if term(line) === nothing
+            push!(found, Accessors.@set owner.lines = [line])
+        elseif line.drawn
+            append!(found, plots_of(term(line)))
+        end
+    end
+    return found
 end
 
 # The lines that `line` draws: itself, or those of its own plot. For a plot, the lines of all its terms.
 own_lines(line::PlotLine)::Vector{PlotLine} = term(line) === nothing ? [line] : own_lines(term(line))
-own_lines(plot::Graphic)::Vector{PlotLine} = reduce(vcat, map(own_lines, plot.lines); init=PlotLine[])
+function own_lines(plot::Graphic)::Vector{PlotLine}
+    found = PlotLine[]
+    for line in plot.lines
+        append!(found, own_lines(line))
+    end
+    return found
+end
 
 # The insets that a plot gives the panel: its own, and those of its terms.
-gathered(plot::Graphic)::Vector{InsetSpec} =
-    reduce(vcat, [gathered(term(line)) for line in plot.lines if term(line) !== nothing]; init=plot.insets)
+function gathered(plot::Graphic)::Vector{InsetSpec}
+    found = copy(plot.insets)
+    for line in plot.lines
+        term(line) === nothing || append!(found, gathered(term(line)))
+    end
+    return found
+end
 
 # The values that `p` maps and the channel that shows each, such as `:color => ColorChannel`.
-function shown_channels(p::ProcessedLayer)
+function shown_channels(p::ProcessedLayer)::Vector{Pair{KeyType,Any}}
     channels = channel_mapping(p)
-    return Pair{KeyType,Any}[key => channels[key] for key in KeyType[eachindex(p.positional); collect(keys(p.primary)); collect(keys(p.named))]
-        if hardcoded_mapping(key) === nothing && haskey(channels, key)]
+    found = Pair{KeyType,Any}[]
+    for keys_of in (eachindex(p.positional), keys(p.primary), keys(p.named)), key in keys_of
+        hardcoded_mapping(key) === nothing && haskey(channels, key) && push!(found, key => channels[key])
+    end
+    return found
 end
 
 # The name of the `index`-th scale of a role. The first has none, as in a plot with one scale.
