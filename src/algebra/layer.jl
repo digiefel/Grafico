@@ -652,17 +652,6 @@ function continuousscales(processedlayer::ProcessedLayer, scale_props)
     # this is now handled via channel mapping plus custom Entry functions per plot type
 
     # # TODO: also encode colormap here
-    # if has_zcolor(processedlayer) && !haskey(continuousscales, :color)
-    #     colorscale = get(continuousscales, 3, nothing)
-    #     isnothing(colorscale) || insert!(continuousscales, :color, colorscale)
-    # end
-
-    # colorrange = get(processedlayer.attributes, :colorrange, nothing)
-    # if !isnothing(colorrange)
-    #     manualcolorscale = ContinuousScale(colorrange, "", force=true)
-    #     merge!(mergescales, continuousscales, Dictionary((color=manualcolorscale,)))
-    # end
-
     return continuousscales
 end
 
