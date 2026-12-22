@@ -989,8 +989,15 @@ function _strip_grid_blocks(grid::Makie.GridLayoutSpec, target::Symbol, collecte
             push!(cells, GridCell(pos, _copy_layout(child, copies)))
         end
     end
-    xaxislinks = Vector{Makie.BlockSpec}[Makie.BlockSpec[copies[ax] for ax in group if haskey(copies, ax)] for group in grid.xaxislinks]
-    yaxislinks = Vector{Makie.BlockSpec}[Makie.BlockSpec[copies[ax] for ax in group if haskey(copies, ax)] for group in grid.yaxislinks]
+    ## The links of the axes that are left, by their copies.
+    xaxislinks, yaxislinks = Vector{Makie.BlockSpec}[], Vector{Makie.BlockSpec}[]
+    for (links, found) in ((grid.xaxislinks, xaxislinks), (grid.yaxislinks, yaxislinks)), group in links
+        kept = Makie.BlockSpec[]
+        for axis in group
+            haskey(copies, axis) && push!(kept, copies[axis])
+        end
+        push!(found, kept)
+    end
     isempty(cells) && return S.GridLayout(cells; grid.alignmode, grid.tellheight, grid.tellwidth, grid.halign, grid.valign, xaxislinks, yaxislinks)
     ## The rows and columns that are left keep their sizes and the gaps between them.
     top, bottom, left, right = typemax(Int), typemin(Int), typemax(Int), typemin(Int)
@@ -1065,14 +1072,17 @@ function _apply_grid_guides(grid::Makie.GridLayoutSpec, theme::Union{Nothing,Plo
     stripped = _strip_grid_blocks(grid, :Legend, collected, IdDict{Any,Any}())
     isempty(collected) && return stripped, nothing
     cells = copy(stripped.content)
-    max_r = isempty(cells) ? 1 : maximum(last(pos[1]) for (pos, _) in cells)
-    max_c = isempty(cells) ? 1 : maximum(last(pos[2]) for (pos, _) in cells)
+    max_r, max_c = 1, 1
+    for (pos, _) in cells
+        max_r, max_c = max(max_r, last(pos[1])), max(max_c, last(pos[2]))
+    end
     inner = Makie.GridLayoutBase.Inner()
     pos = get(leg, :position, :right)
     if pos isa Tuple{Any,Any}
         rr, cc = _grid_range(pos[1], max_r)::UnitRange{Int}, _grid_range(pos[2], max_c)::UnitRange{Int}
-        overlaps_block = any(cells) do (p, _)
-            p[3] isa Makie.GridLayoutBase.Inner && _ranges_overlap(p[1], rr) && _ranges_overlap(p[2], cc)
+        overlaps_block = false
+        for (p, _) in cells
+            overlaps_block |= p[3] isa Makie.GridLayoutBase.Inner && _ranges_overlap(p[1], rr) && _ranges_overlap(p[2], cc)
         end
         in_grid = first(rr) >= 1 && last(rr) <= max_r && first(cc) >= 1 && last(cc) <= max_c
         mode = overlaps_block ? :inside : in_grid ? :empty_cell : :outside
