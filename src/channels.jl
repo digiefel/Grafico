@@ -70,13 +70,8 @@ end
 function channel_mapping end
 
 function positional_scientific_types(p::ProcessedLayer)::Vector{ScientificType}
-    return map(p.positional) do pos
-        if pos isa AbstractArray{<:AbstractArray}
-            return scientific_type(eltype(eltype(pos)))
-        else
-            return scientific_eltype(pos)
-        end
-    end
+    return ScientificType[pos isa AbstractArray{<:AbstractArray} ? scientific_type(eltype(eltype(pos))) : scientific_eltype(pos)
+        for pos in p.positional]
 end
 
 channel_mapping(p::ProcessedLayer) = channel_mapping(p.plottype, p.attributes, positional_scientific_types(p))
