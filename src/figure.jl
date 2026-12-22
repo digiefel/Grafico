@@ -201,7 +201,8 @@ function panels_spec(plot::Graphic; axis=(;), legend=(;), colorbar=(;), facet=(;
     settings = axis_settings(panel, plot.theme)
     plots = plots_of(plot)
     (; layers, runs, axes, scales, texts) = combined(plots, facet_scales, panel, settings, plot.theme, axis)
-    ae = compute_axes_grid(ProcessedLayers(first.(layers)), scales; axes, runs, facet=_kwdict(facet, :facet), header_labels=_header_labels(plot.header))
+    ae = compute_axes_grid(ProcessedLayers(first.(layers)), scales; axes, runs, facet=_kwdict(facet, :facet),
+        header_labels=_header_labels(plot.header))::Array{AxisSpecEntries,3}
 
     ## The plots of each Makie axis, and the place of the first one among those of all axes, which the
     ## legend uses to find the plots that an entry shows.
@@ -219,9 +220,9 @@ function panels_spec(plot::Graphic; axis=(;), legend=(;), colorbar=(;), facet=(;
     function build(index)
         ase, count, offset = ae[index], counts[index], offsets[index]
         _trace === nothing || push!(_trace, ase)
-        plots = drawn_plots(index)
-        !isempty(inset_axes) && index == last(inset_axes) && append!(plots, _inset_box_plotspecs(insets))
-        block = _axis_spec(ase.axis, plots)
+        specs = drawn_plots(index)
+        !isempty(inset_axes) && index == last(inset_axes) && append!(specs, _inset_box_plotspecs(insets))
+        block = _axis_spec(ase.axis, specs)
         block.then(_InspectorHook(axis -> begin
             for (k, pl) in enumerate(axis.scene.plots)
                 k <= count || continue
@@ -283,7 +284,8 @@ function panels_spec(plot::Graphic; axis=(;), legend=(;), colorbar=(;), facet=(;
             push!(cells, area => leg_spec)
         end
     end
-    any(!=(0), shift) && (cells = [(p[1] .+ shift[1], p[2] .+ shift[2], p[3:end]...) => s for (p, s) in cells])
+    rows_down, cols_right = shift
+    any(!=(0), shift) && (cells = [(p[1] .+ rows_down, p[2] .+ cols_right, p[3:end]...) => s for (p, s) in cells])
     grid = S.GridLayout(cells; placed.xaxislinks, placed.yaxislinks)
     grid = sized_layout(grid, placed, shift, plot.layout === nothing ? (;) : plot.layout.settings)
     if get(colorbar,:show,true)
@@ -1154,11 +1156,11 @@ end
 function _fixes_all(_, layer::Layer)
     plottype = drawn_plottype(layer)
     plottype === nothing && return false
-    visuals = filter(step -> step isa Visual, steps(layer.transformation))
+    visuals = Visual[step for step in steps(layer.transformation) if step isa Visual]
     places = sum(v -> length(v.arguments), visuals; init = 0)
-    names = Set(k for v in visuals for k in keys(v.fixed))
+    names = Set{Symbol}(k for v in visuals for k in keys(v.fixed))
     places + length(names) > 0 || return false
-    forms = signatures(plottype)
+    forms = signatures(plottype)::Forms
     forms === nothing && return true
     return any(form -> length(form) == places + length(names) && issubset(names, form[places+1:end]), forms)
 end

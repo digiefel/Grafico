@@ -84,7 +84,7 @@ Returns the cells, the links, which panels are `present`, the cell of a panel an
 `col` that turn the row or column of a panel into that of the cells, also for one beyond the panels. `gaps`
 are the gaps between the cells that belong to one panel, such as `(2, 3) => Fixed(14)` after column 3.
 """
-function place_panels(grid::Array{AxisSpecEntries,3}, runs, settings, link, build; facet)
+function place_panels(grid::Array{AxisSpecEntries,3}, runs::Vector{Tuple{Symbol,Symbol}}, settings, link::Vector{Vector{Symbol}}, build; facet::AbstractDict)
     nrows, ncols, _ = size(grid)
     panels = CartesianIndices((nrows, ncols))
     names = [axis_names(runs, :x); axis_names(runs, :y)]
@@ -106,17 +106,17 @@ function place_panels(grid::Array{AxisSpecEntries,3}, runs, settings, link, buil
     look(name, panel, key) = to_value(get(attributes(panel, first_run(name, panel)), Symbol(axis_letter(name), key), nothing))
     function same_in(name, area, keys...)
         found = [Tuple(look(name, panel, key) for key in keys) for panel in area if present[panel] && uses(name, panel)]
-        return allequal(found)
+        return allequal(found)::Bool
     end
     function mode_of(name)
         lines = axis_letter(name) === :x ? eachcol(panels) : eachrow(panels)
         keys = is2d ? (:label, :scale) : (:label,)
         return normalize_link(option(:link, name, :axes), axis_letter(name), same_in(name, panels, keys...), all(line -> same_in(name, line, keys...), lines))
     end
-    modes = Dict(name => facets ? mode_of(linked_to(name, link) in names ? linked_to(name, link) : name) : :all for name in names)
-    shares_ticks = Dict(name => facets && normalize_share_ticks(option(:share, name, :ticks), modes[name], axis_letter(name)) for name in names)
-    same_label = Dict(name => same_in(name, panels, :label) for name in names)
-    shares_label = Dict(name => facets ? normalize_share_label(option(:share, name, :label), axis_letter(name), same_label[name], shares_ticks[name]) : :none for name in names)
+    modes = Dict{Symbol,Symbol}(name => facets ? mode_of(linked_to(name, link) in names ? linked_to(name, link) : name) : :all for name in names)
+    shares_ticks = Dict{Symbol,Bool}(name => facets && normalize_share_ticks(option(:share, name, :ticks), modes[name], axis_letter(name)) for name in names)
+    same_label = Dict{Symbol,Bool}(name => same_in(name, panels, :label) for name in names)
+    shares_label = Dict{Symbol,Symbol}(name => facets ? normalize_share_label(option(:share, name, :label), axis_letter(name), same_label[name], shares_ticks[name]) : :none for name in names)
     for name in names
         shares_label[name] === :all && !same_label[name] &&
             different_labels(name, unique(look(name, panel, :label) for panel in panels if present[panel] && uses(name, panel)))
@@ -153,8 +153,8 @@ function place_panels(grid::Array{AxisSpecEntries,3}, runs, settings, link, buil
 
     ## The columns and rows of the cells: those of the panels, with room for the further axes on both sides.
     most(at, area) = maximum(panel -> maximum(first, away(panel, at); init=0), area)
-    before, after = [most(:left, col) for col in eachcol(panels)], [most(:right, col) for col in eachcol(panels)]
-    above, below = [most(:top, row) for row in eachrow(panels)], [most(:bottom, row) for row in eachrow(panels)]
+    before, after = Int[most(:left, col) for col in eachcol(panels)], Int[most(:right, col) for col in eachcol(panels)]
+    above, below = Int[most(:top, row) for row in eachrow(panels)], Int[most(:bottom, row) for row in eachrow(panels)]
     place(before, after) = cumsum([0; (before .+ after .+ 1)[1:end-1]]) .+ before .+ 1
     panel_rows, panel_cols = place(above, below), place(before, after)
     cell(panel, step=(0, 0)) = (panel_rows[panel[1]], panel_cols[panel[2]]) .+ step
