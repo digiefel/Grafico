@@ -88,7 +88,7 @@ function is_binned(scale::CategoricalScale)
 end
 
 function categorical_colorbar(scale::CategoricalScale)
-    pv = plotvalues(scale)
+    pv = map(identity, plotvalues(scale))
     label = getlabel(scale)
     is_binned(scale) && return binned_colorbar(sort(datavalues(scale); by = x -> x.high), pv, label)
     limits = (0.5, length(pv) + 0.5)

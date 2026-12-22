@@ -427,8 +427,8 @@ function _resolve_lazy_layout!(categoricalscales::MultiChannelScaleDict{Categori
     scaledict = categoricalscales[WrapChannel]
     for (key, scale) in pairs(scaledict)
         plot = scale.plot
-        eltype(plot) <: Integer || continue  # already resolved
-        new_plot = resolve_lazy_wrap(plot, length(plot), aspect)
+        !isempty(plot) && all(value -> value isa Integer, plot) || continue  # already resolved
+        new_plot = resolve_lazy_wrap(map(identity, plot), length(plot), aspect)
         scaledict[key] = CategoricalScale(scale.data, new_plot, scale.label, scale.props, scale.channel)
     end
     return
@@ -837,7 +837,7 @@ function to_entry(P::Type{Heatmap}, p::ProcessedLayer, categoricalscales::Abstra
     z_indices, scale = numerical_rescale(p.positional[3], 3, mapped_channels, scale_mapping, categoricalscales, continuousscales)
 
     if scale isa CategoricalScale
-        colormap = plotvalues(scale)
+        colormap = map(identity, plotvalues(scale))
         color_attributes = NamedArguments(
             [
                 :colormap => colormap,
