@@ -1,6 +1,9 @@
 # Composition settings operate on Makie's own layout and axis specifications.
 # Copy the specifications, not their data, so cached child plots stay reusable.
-function _copy_layout(block::Makie.BlockSpec, copies)
+# A cell of a `GridLayoutSpec`: its rows, columns and side, and the block or grid in it.
+const GridCell = eltype(fieldtype(Makie.GridLayoutSpec, :content))
+
+function _copy_layout(block::Makie.BlockSpec, copies)::Makie.BlockSpec
     get!(copies, block) do
         copy = Makie.BlockSpec(block.type, Base.copy(block.kwargs), block.plots)
         union!(copy.then_funcs, block.then_funcs)
@@ -8,8 +11,8 @@ function _copy_layout(block::Makie.BlockSpec, copies)
     end
 end
 
-function _copy_layout(grid::Makie.GridLayoutSpec, copies)
-    cells = [position => _copy_layout(child, copies) for (position, child) in grid.content]
+function _copy_layout(grid::Makie.GridLayoutSpec, copies)::Makie.GridLayoutSpec
+    cells = GridCell[position => _copy_layout(child, copies) for (position, child) in grid.content]
     links(groups) = Vector{Makie.BlockSpec}[Makie.BlockSpec[copies[axis] for axis in group] for group in groups]
     S.GridLayout(cells;
         grid.colsizes, grid.rowsizes, grid.colgaps, grid.rowgaps,
@@ -29,14 +32,17 @@ function _panel_content(grid::Makie.GridLayoutSpec)
 end
 _panel_content(block) = [block]
 
-function _layout_axes(block::Makie.BlockSpec)
-    block.type === :Axis ? [block] : Makie.BlockSpec[]
+_layout_axes(block::Makie.BlockSpec)::Vector{Makie.BlockSpec} = block.type === :Axis ? [block] : Makie.BlockSpec[]
+function _layout_axes(grid::Makie.GridLayoutSpec)::Vector{Makie.BlockSpec}
+    found = Makie.BlockSpec[]
+    for (_, child) in grid.content
+        append!(found, _layout_axes(child))
+    end
+    return found
 end
-_layout_axes(grid::Makie.GridLayoutSpec) =
-    reduce(vcat, (_layout_axes(child) for (_, child) in grid.content); init = Makie.BlockSpec[])
 
-function _layout_links(grid::Makie.GridLayoutSpec, dimension)
-    groups = copy(getproperty(grid, Symbol(dimension, :axislinks)))
+function _layout_links(grid::Makie.GridLayoutSpec, dimension::Symbol)::Vector{Vector{Makie.BlockSpec}}
+    groups = copy(dimension === :x ? grid.xaxislinks : grid.yaxislinks)
     for (_, child) in grid.content
         child isa Makie.GridLayoutSpec || continue
         append!(groups, _layout_links(child, dimension))
@@ -159,9 +165,9 @@ end
 
 # The text and style of a label as attributes of a Makie axis, such as `ylabelcolor`.
 function _label_attributes(block::Makie.BlockSpec, dimension)
-    block.type === :Label || return NamedArguments((; (key => _unobserve(value) for (key, value) in block.kwargs)...))
-    return NamedArguments((; (Symbol(dimension, :label, part) => block.kwargs[key]
-        for (part, key) in (Symbol("") => :text, :color => :color, :font => :font, :size => :fontsize))...))
+    block.type === :Label || return NamedArguments(key => _unobserve(value) for (key, value) in block.kwargs)
+    return NamedArguments(Symbol(dimension, :label, part) => block.kwargs[key]
+        for (part, key) in (Symbol("") => :text, :color => :color, :font => :font, :size => :fontsize))
 end
 
 _axis_side(axis::Makie.BlockSpec, dimension)::Symbol =
@@ -225,29 +231,47 @@ end
 const _PANEL_LAYOUT_KEYS = (:linkxaxes, :linkyaxes, :sharexlabel, :shareylabel, :sharexticks, :shareyticks, :sharelegend,
     :legendposition, _FACETING_KEYS...)
 
-function _layout_spec(original::Makie.GridLayoutSpec, settings)
+# The settings come in a dictionary, so that the function compiles once for any of them.
+function _layout_spec(original::Makie.GridLayoutSpec, given::NamedTuple)::Makie.GridLayoutSpec
+    settings = Dict{Symbol,Any}()
+    for (key, value) in pairs(given)
+        settings[key] = _unobserve(value)
+    end
+    return _layout_spec(original, settings)
+end
+function _layout_spec(original::Makie.GridLayoutSpec, settings::Dict{Symbol,Any})::Makie.GridLayoutSpec
     isempty(settings) && isempty(_layout_links(original, :x)) && isempty(_layout_links(original, :y)) && return original
     ## Makie links axes only as the outermost grid says, so the links of the grids inside move to it.
-    settings = _unobserve((; settings...))
     copies = IdDict{Any,Any}()
     grid = _copy_layout(original, copies)
     cells = Pair{Any,Any}[position => content for (position, child) in grid.content for content in _panel_content(child)]
-    records = [(; rows = position[1], cols = position[2], axis)
-               for (position, child) in cells for axis in _layout_axes(child)]
+    ## Each axis of the grid, at its rows and columns.
+    records = @NamedTuple{rows::UnitRange{Int}, cols::UnitRange{Int}, axis::Makie.BlockSpec}[]
+    for (position, child) in cells, axis in _layout_axes(child)
+        push!(records, (; rows = position[1], cols = position[2], axis))
+    end
     xlinks, ylinks = _layout_links(grid, :x), _layout_links(grid, :y)
     for (dimension, links) in ((:x, xlinks), (:y, ylinks))
         directional = dimension === :x ? :colwise : :rowwise
         labels = _layout_labels(cells, dimension)
-        placed = [(; record..., side = _axis_side(record.axis, dimension)) for record in records]
+        placed = @NamedTuple{rows::UnitRange{Int}, cols::UnitRange{Int}, axis::Makie.BlockSpec, side::Symbol}[
+            (; record..., side = _axis_side(record.axis, dimension)) for record in records]
+        names = Symbol[]
+        for record in records
+            name = axis_name(record.axis, dimension)
+            name === nothing || name in names || push!(names, name)
+        end
         ## The axes with the same name link, such as the `y2` of two plots.
-        for name in filter(!isnothing, unique(axis_name(record.axis, dimension) for record in records))
+        for name in names
             named = filter(record -> axis_name(record.axis, dimension) === name, placed)
             directional_groups = _layout_groups(named, dimension, directional)
             mode = normalize_link(get(settings, Symbol(:link, dimension, :axes), :none),
                 dimension, _consistent_layout_axis(named, dimension),
                 all(group -> _consistent_layout_axis(group, dimension), directional_groups))
             groups = _layout_groups(named, dimension, mode)
-            append!(links, [[record.axis for record in group] for group in groups])
+            for group in groups
+                push!(links, Makie.BlockSpec[record.axis for record in group])
+            end
             shares_ticks = normalize_share_ticks(get(settings, Symbol(:share, dimension, :ticks), Makie.automatic), mode, dimension)
             shares_ticks && _share_layout_ticks!(mode === :none ? directional_groups : groups, dimension)
             own = filter(label -> label.name === name, labels)
@@ -265,8 +289,10 @@ function _layout_spec(original::Makie.GridLayoutSpec, settings)
     else
         value
     end
-    native = (; (key => native_value(key, value)
-                 for (key, value) in pairs(settings) if key ∉ _PANEL_LAYOUT_KEYS)...)
+    native = Dict{Symbol,Any}()
+    for (key, value) in settings
+        key in _PANEL_LAYOUT_KEYS || (native[key] = native_value(key, value))
+    end
     isempty(native) && isempty(xlinks) && isempty(ylinks) && !any(in(_PANEL_LAYOUT_KEYS), keys(settings)) && return original
     S.GridLayout(cells;
         grid.colsizes, grid.rowsizes, grid.colgaps, grid.rowgaps,

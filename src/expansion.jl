@@ -300,7 +300,7 @@ end
 # ordinary table: any value that is not a table, such as a named tuple whose `data` holds a named
 # tuple of columns. Downstream packages may specialize this for custom item collections.
 is_item_source(value) = !Tables.istable(value)
-is_item_source(::Union{Nothing,Columns,Pregrouped}) = false
+is_item_source(::Union{Nothing,Columns,Pregrouped,Items}) = false
 
 """
     sample_columns(input) -> Union{Nothing,NamedTuple}
@@ -327,7 +327,7 @@ function map_paths(f, layer::Layer)
     )
     mapped(value) = value
     return Layer(layer.transformation, layer.data, Any[mapped(v) for v in layer.positional],
-        NamedArguments(collect(keys(layer.named)), Any[mapped(v) for v in layer.named]), layer.inherited)
+        NamedArguments(k => mapped(v) for (k, v) in pairs(layer.named)), layer.inherited)
 end
 map_paths(f, layers::Layers) = Layers([map_paths(f, layer) for layer in layers.layers])
 
@@ -380,7 +380,7 @@ end
 
 function _slice_result(result::Result, indices::Vector{Int})::Result
     table = getfield(result, :table)
-    sub_table = (; (k => table[k][indices] for k in keys(table))...)
+    sub_table = Table(k => table[k][indices] for k in keys(table))
     return Result(sub_table, getfield(result, :positional), getfield(result, :named), getfield(result, :keys))
 end
 
@@ -446,8 +446,8 @@ end
 # `data(items)`. Also gives these items and, for those of `input`, the code of the points, with which the
 # workspace computes the analyses again when the items change.
 function with_rows(layer::Layer, input)
-    layer.data === nothing || is_item_source(layer.data) || return map_paths(column_name, layer), nothing, nothing
-    items = layer.data === nothing ? input : layer.data
+    layer.data === nothing || layer.data isa Items || return map_paths(column_name, layer), nothing, nothing
+    items = layer.data === nothing ? input : layer.data.source
     tabulated = tabulate(layer, items)
     tabulated === nothing && return layer, nothing, nothing
     table, rewritten, columns = tabulated
@@ -458,12 +458,12 @@ end
 # the rows of `header`: each row takes the value of its group in the result, the one value of the
 # result's rows whose group columns, such as `species`, equal the row's.
 function joined(header::Layer, line::Layer, result::Result, input)
-    if header.data === nothing || is_item_source(header.data)
-        tabulated = tabulate(header, header.data === nothing ? input : header.data)
+    if header.data === nothing || header.data isa Items
+        tabulated = tabulate(header, header.data === nothing ? input : header.data.source)
         tabulated === nothing && error("A line that reads a result takes the rows of the header, which reads no columns")
         base, header = Tables.columntable(tabulated[1]), tabulated[2]
     else
-        base, header = Tables.columntable(header.data.columns), map_paths(column_name, header)
+        base, header = Tables.columntable((header.data::Columns).columns), map_paths(column_name, header)
         header = Layer(header.transformation, nothing, header.positional, header.named, header.inherited)
     end
     table = getfield(result, :table)
@@ -489,13 +489,13 @@ end
 
 # The text of each legend entry over `input`: the rows of the header with the paths the text reads,
 # which `rows` keeps for each header, and the named results in `results`.
-function resolve(text::LegendText, input, results::Dict{Symbol,Any}, rows::IdDict{Any,Any})
-    text.header === nothing && return entry -> text.text(entry, nothing, results)
-    found = get!(rows, text.header) do
-        header = text.header
-        table, rewritten = header.data === nothing || is_item_source(header.data) ?
-            tabulate(header, header.data === nothing ? input : header.data) :
-            (header.data.columns, map_paths(column_name, header))
+function resolve(text::LegendText, input, results::Dict{Symbol,Any}, rows::IdDict{Layer,LegendRows})
+    header = text.header
+    header === nothing && return entry -> text.text(entry, nothing, results)
+    found = get!(rows, header) do
+        table, rewritten = header.data === nothing || header.data isa Items ?
+            tabulate(header, header.data === nothing ? input : header.data.source) :
+            ((header.data::Columns).columns, map_paths(column_name, header))
         LegendRows(Tables.columntable(table), Pair{Symbol,Any}[role => value for (role, value) in pairs(rewritten.named)],
             Symbol[column(value) for value in rewritten.positional])
     end
@@ -509,29 +509,28 @@ The plot drawn over `input`: its named lines run in order, then its lines read t
 `input`, or of the results of the named lines, and its legend texts and annotations take those
 results. A plot with data of its own, such as `data(df)`, has nothing to read and stays as it is.
 """
-function resolve(plot::Graphic, input, results=Dict{Symbol,Any}(); axes=nothing)
-    if axes === nothing
-        plot = with_places(plot)
-        axes = axis_settings(plot)
-        learn_places(plot, get(panel_settings(plot), :places, SamePlaces[]), input, axes)
-    end
-    axes = role_settings(plot, axes)
+function resolve(given::Graphic, input, results=Dict{Symbol,Any}(); axes=nothing)
+    ## The block that settles the places of the axes takes them from its lines; its terms take them from it.
+    plot = axes === nothing ? with_places(given)::Graphic : given
+    settings = axes === nothing ? axis_settings(plot) : axes
+    axes === nothing && learn_places(plot, get(panel_settings(plot), :places, SamePlaces[]), input, settings)
+    roles = role_settings(plot, settings)
     results = copy(results)
     for (name, line) in plot.steps
-        results[name] = resolve(inherited(plot, line), input, results, axes)
+        results[name] = resolve(inherited(plot, line), input, results, roles)
     end
-    rows = IdDict{Any,Any}()
+    rows = IdDict{Layer,LegendRows}()
     texts = Pair{Symbol,Any}[role => (text isa LegendText ? resolve(text, input, results, rows) : text) for (role, text) in plot.texts]
     ## A line with settings of its own computes with them, and takes the others from the block. The
     ## settings of an axis are those of all lines, which share it.
     block = Accessors.@set plot.texts = texts
-    lines = [term(line) !== nothing && line.layers isa InputLine ?
-        PlotLine(resolve(under(block, own_plot(plot, line.layers)), input, results; axes), Symbol[], line.drawn) : line.layers isa InputLine ?
-        PlotLine(resolve(inherited(plot, line.layers), input, results, axes; header=plot.header), shared_roles(plot, line.layers), line.drawn,
+    lines = PlotLine[term(line) !== nothing && line.layers isa InputLine ?
+        PlotLine(resolve(under(block, own_plot(plot, line.layers)), input, results; axes=roles), Symbol[], line.drawn) : line.layers isa InputLine ?
+        PlotLine(resolve(inherited(plot, line.layers), input, results, roles; header=plot.header), shared_roles(plot, line.layers), line.drawn,
             line.layers.result) : line
         for line in plot.lines]
-    check_shapes([inherited(plot, line.layers).layer for line in plot.lines if line.layers isa InputLine && term(line) === nothing], axes)
-    return Accessors.setproperties(plot; lines, steps=Pair{Symbol,InputLine}[], texts)
+    check_shapes(Any[inherited(plot, line.layers).layer for line in plot.lines if line.layers isa InputLine && term(line) === nothing], roles)
+    return Accessors.setproperties(plot; lines, steps=Pair{Symbol,InputLine}[], texts)::Graphic
 end
 
 """
@@ -593,7 +592,7 @@ Return `true` if `plot` carries its own data table (for example via `data(df)` i
 a layer), or `false` if it is a data-less template awaiting `data(items) * plot`.
 """
 function has_data(plot::Graphic)
-    own(layer::Layer) = layer.data !== nothing && !is_item_source(layer.data)
+    own(layer::Layer) = layer.data isa Union{Columns,Pregrouped}
     own(layers::Layers) = any(own, layers.layers)
     own(term::Graphic) = has_data(term)
     own(_) = false

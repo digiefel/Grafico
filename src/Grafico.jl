@@ -3,7 +3,11 @@ Declarative grammar of graphics built on `Makie` and `Makie.SpecApi`.
 """
 module Grafico
 
-using Makie: Lines, Scatter, boundingbox
+## For a call whose argument types Julia learns only when it runs, inference compiles no candidate methods ahead.
+Base.Experimental.@max_methods 1
+
+using Makie: Makie, Lines, Scatter, boundingbox
+using OrderedCollections: OrderedDict
 using PrecompileTools: @compile_workload, @setup_workload
 
 export Smooth
@@ -23,7 +27,7 @@ public plan, seek!, duration
 export Layer, Layers, ProcessedLayer, ProcessedLayers, zerolayer
 export Entry, AxisEntries, FigureGrid
 export renamer, binned, verbatim, presorted, cols
-export visual, subvisual, transformation, data, geodata, dims, mapping
+export visual, subvisual, transformation, data, dims, mapping
 export draw, facet!, colorbar!, legend!, paginate
 export pregrouped, direct, from_continuous, wrapped, clipped, FacetSize, show_channels
 
@@ -56,8 +60,8 @@ include("expansion.jl")
 include("figure.jl")
 include("compose.jl")
 include("layout.jl")
-include("sum.jl")
 include("places.jl")
+include("sum.jl")
 include("zoom.jl")
 include("panels.jl")
 include("marks.jl")
@@ -91,6 +95,15 @@ include("save.jl")
     rows = [(x=x, y=2x + offset, chip=chip)
         for (chip, offset) in (("A", 1.0), ("B", 3.0)) for x in (1.0, 2.0, 3.0)]
     @compile_workload begin
+        ## The kinds of plot that a user meets first, each as a figure.
+        groups = data(rows) * mapping(:x => "X", :y; color = binned(:chip))
+        scatter = groups * visual(Scatter)
+        figure(scatter)
+        figure(groups * visual(Lines))
+        figure(data(rows) * mapping(:y) * visual(Makie.Hist; bins = 4))
+        figure(data(rows) * mapping(:x, :y; col = :chip) * visual(Lines))
+        figure(Graphic([scatter data(rows) * mapping(binned(:chip), :y) * apply(:y => sum) * visual(Makie.BarPlot)]))
+        ## A plot of a block, then edited as the GUI edits it.
         ordinary = @plot data(rows) * mapping(:x, :y; color=binned(:chip)) begin
             visual(Scatter)
             visual(Lines)

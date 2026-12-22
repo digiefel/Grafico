@@ -1,25 +1,27 @@
-using Dictionaries: AbstractDictionary, Dictionary, getindices
 using Makie: automatic
 
 const KeyType = Union{Symbol, Int}
 
 const Arguments = Vector{Any}
-const NamedArguments = Dictionary{Symbol, Any}
-const MixedArguments = Dictionary{KeyType, Any}
+const NamedArguments = OrderedDict{Symbol, Any}
+const MixedArguments = OrderedDict{KeyType, Any}
 
 # make a copy with distinct keys
-set(d::AbstractDictionary, ps::Pair...) = merge(d, Dictionary(map(first, ps), map(last, ps)))
+set(d::AbstractDict, ps::Pair...) = merge(d, OrderedDict(ps))
 
-function filterkeys(f, d::AbstractDictionary)
-    idxs = findall(f, keys(d))
-    return getindices(d, idxs)
+function filterkeys(f, d::AbstractDict)
+    found = empty(d)
+    for (k, v) in pairs(d)
+        f(k) && (found[k] = v)
+    end
+    return found
 end
 
-function separate_by_key_value(f, d::AbstractDictionary)
+function separate_by_key_value(f, d::AbstractDict)
     d1, d2 = empty(d), empty(d)
     for (k, v) in pairs(d)
         target = ifelse(f(k, v), d1, d2)
-        insert!(target, k, v)
+        target[k] = v
     end
     return d1, d2
 end

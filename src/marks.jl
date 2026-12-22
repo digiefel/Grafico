@@ -1,4 +1,3 @@
-using Dictionaries: dictionary
 using GeometryBasics: Point2f, Polygon
 using Makie: Makie, Arrows2D, DataAspect, Figure, Lines, LineSegments, Poly, Scatter, ScatterLines
 import Makie: boundingbox

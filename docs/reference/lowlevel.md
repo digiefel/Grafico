@@ -26,9 +26,3 @@ Entry
 AxisEntries
 FigureGrid
 ```
-
-## Deprecated
-
-```@docs
-geodata
-```

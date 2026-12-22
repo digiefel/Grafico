@@ -74,38 +74,30 @@ _grid_range(::Colon, n::Int) = 1:n
 
 _ranges_overlap(a::AbstractUnitRange, b::AbstractUnitRange) = max(first(a), first(b)) <= min(last(a), last(b))
 
-function _legend_block_spec(sections, legend::NamedTuple;
-        mode::Union{Nothing,Symbol}=nothing, default_orient::Union{Nothing,Symbol}=nothing)
+function _legend_block_spec(sections, legend;
+        mode::Symbol=:none, default_orient::Symbol=:none)
     position = get(legend, :position, :right)
-    resolved_mode = mode !== nothing ? mode : (position === :inside ? :inside : :outside)
+    resolved_mode = mode !== :none ? mode : (position === :inside ? :inside : :outside)
     shown = get(legend, :titlevisible, true)
-    titles = [shown && !isempty(something(s.title, "")) ? s.title : nothing for s in sections]
+    titles = Any[shown && !isempty(something(s.title, "")) ? s.title : nothing for s in sections]
+    ## The settings of the legend's place, which those of `legend` replace.
+    settings = Dict{Symbol,Any}()
     if resolved_mode === :inside
-        kwargs = (k => v for (k, v) in pairs(legend)
-            if k ∉ (:show, :position, :merge, :orientation, :halign, :valign, :backgroundcolor, :tellwidth, :tellheight))
-        return S.Legend([s.samples for s in sections], [s.texts for s in sections], titles;
-            orientation=get(legend, :orientation, something(default_orient, :vertical)),
-            tellwidth=get(legend, :tellwidth, false),
-            tellheight=get(legend, :tellheight, false),
-            halign=get(legend, :halign, 0.95),
-            valign=get(legend, :valign, 0.95),
-            backgroundcolor=get(legend, :backgroundcolor, (:white, 0.92)),
-            kwargs...)
+        settings[:orientation] = (default_orient === :none ? :vertical : default_orient)
+        settings[:tellwidth], settings[:tellheight] = false, false
+        settings[:halign], settings[:valign] = 0.95, 0.95
+        settings[:backgroundcolor] = (:white, 0.92)
     elseif resolved_mode === :empty_cell
-        kwargs = (k => v for (k, v) in pairs(legend)
-            if k ∉ (:show, :position, :merge, :orientation, :halign, :valign, :tellwidth, :tellheight))
-        return S.Legend([s.samples for s in sections], [s.texts for s in sections], titles;
-            orientation=get(legend, :orientation, something(default_orient, :vertical)),
-            tellwidth=get(legend, :tellwidth, false),
-            tellheight=get(legend, :tellheight, false),
-            halign=get(legend, :halign, :center),
-            valign=get(legend, :valign, :center),
-            kwargs...)
+        settings[:orientation] = (default_orient === :none ? :vertical : default_orient)
+        settings[:tellwidth], settings[:tellheight] = false, false
+        settings[:halign], settings[:valign] = :center, :center
+    else
+        settings[:orientation] = (default_orient !== :none ? default_orient : position isa Symbol ? default_orientation(position) : :vertical)
     end
-    orient = something(default_orient, position isa Symbol ? default_orientation(position) : :vertical)
-    kwargs = (k => v for (k, v) in pairs(legend) if k ∉ (:show, :position, :merge, :orientation))
-    return S.Legend([s.samples for s in sections], [s.texts for s in sections], titles;
-        orientation=get(legend, :orientation, orient), kwargs...)
+    for (key, value) in pairs(legend)
+        key in (:show, :position, :merge) || (settings[key] = value)
+    end
+    return S.Legend(Vector{Vector{LegendElement}}[s.samples for s in sections], Vector{Any}[s.texts for s in sections], titles; settings...)
 end
 
 # The line of the plot that drew each Makie plot of a figure, such as `:f` or `Symbol("line 1")`, as a
@@ -123,11 +115,25 @@ struct _LegendBindHook{F} <: Function
 end
 (h::_LegendBindHook)(leg) = h.apply(leg)
 function _LegendBindHook(spec::Makie.BlockSpec, sections, plot_slots)
-    values(attributes) = Dict(k => to_value(v) for (k, v) in attributes)
-    entries = [(title, [([(typeof(e), values(e.attributes)) for e in entry.elements], values(entry.attributes)) for entry in group])
-        for (title, group) in spec.kwargs[:entrygroups]]
-    return _LegendBindHook(leg -> _bind_legend_plots!(leg, sections, plot_slots),
-        (filter(p -> first(p) !== :entrygroups, spec.kwargs), entries), sections, plot_slots)
+    function values(attributes)
+        found = Dict{Symbol,Any}()
+        for (k, v) in attributes
+            found[k] = to_value(v)
+        end
+        return found
+    end
+    entries = Any[]
+    for (title, group) in spec.kwargs[:entrygroups]
+        of_group = Any[]
+        for entry in group
+            elements = Any[(typeof(e), values(e.attributes)) for e in entry.elements]
+            push!(of_group, (elements, values(entry.attributes)))
+        end
+        push!(entries, (title, of_group))
+    end
+    kwargs = copy(spec.kwargs)
+    delete!(kwargs, :entrygroups)
+    return _LegendBindHook(leg -> _bind_legend_plots!(leg, sections, plot_slots), (kwargs, entries), sections, plot_slots)
 end
 
 _resolve_slot(slots::AbstractVector, idx::Int) = 1 <= idx <= length(slots) ? slots[idx] : nothing
@@ -139,7 +145,7 @@ function _bind_legend_plots!(leg::Makie.Legend, sections, plot_slots::AbstractVe
     bound = false
     for (sidx, (_, entries)) in enumerate(groups)
         sec = sections[sidx]
-        hasproperty(sec, :indices) && length(entries) == length(sec.indices) || continue
+        length(entries) == length(sec.indices) || continue
         for (eidx, entry) in enumerate(entries)
             isempty(entry.elements) && continue
             matched = Makie.AbstractPlot[]
@@ -188,37 +194,50 @@ end
 
 # The grid of the panels of the resolved `plot`, with its legend and colorbars.
 function panels_spec(plot::Graphic; axis=(;), legend=(;), colorbar=(;), facet=(;), _trace=nothing)
-    legend = merge(legend_settings(plot.theme, plot.layout === nothing ? (;) : plot.layout.settings), (; legend...))
-    colorbar = merge(_theme_colorbar_settings(plot.theme), (; colorbar...))
+    ## The settings are kept in dictionaries, whose type is the same for any settings, so that the functions
+    ## that take them compile once.
+    settings_of(blocks...) = merge(OrderedDict{Symbol,Any}(), (OrderedDict{Symbol,Any}(pairs(block)) for block in blocks)...)
+    legend = settings_of(legend_settings(plot.theme, plot.layout === nothing ? (;) : plot.layout.settings), legend)
+    colorbar = settings_of(_theme_colorbar_settings(plot.theme), colorbar)
     facet_scales, facet_options = _layout_facet_scales_and_options(plot.layout)
-    facet = merge(facet_options, (; facet...))
+    facet = settings_of(facet_options, facet)
     plot.layout === nothing || get(plot.layout.settings, :sharelegend, true) || throw(ArgumentError(
         "The panels of one plot share its legend. `sharelegend = false` is only for a grid, as in `Graphic([a b])`."))
-    panel = panel_settings(plot)
+    panel = settings_of(panel_settings(plot))
     settings = axis_settings(panel, plot.theme)
     plots = plots_of(plot)
-    (; layers, runs, axes, scales, texts) = combined(plots, facet_scales, panel, settings, plot.theme, axis)
-    ae = compute_axes_grid(ProcessedLayers(first.(layers)), scales; axes, runs, facet=_kwdict(facet, :facet), header_labels=_header_labels(plot.header))
+    (; layers, runs, axes, scales, texts) = combined(plots, facet_scales, panel, settings,
+        plot.theme === nothing ? Makie.Attributes() : makie_theme(plot.theme), axis)
+    ae = compute_axes_grid(ProcessedLayers(ProcessedLayer[first(pair) for pair in layers]), scales; axes, runs, facet=_kwdict(facet, :facet),
+        header_labels=_header_labels(plot.header))::Array{AxisSpecEntries,3}
 
     ## The plots of each Makie axis, and the place of the first one among those of all axes, which the
     ## legend uses to find the plots that an entry shows.
-    counts = [length(ase.processedlayers) for ase in ae]
-    offsets = reshape(cumsum([0; vec(counts)])[1:end-1], size(counts))
+    counts = Int[length(ase.processedlayers) for ase in ae]
+    offsets = similar(counts)
+    total = 0
+    for i in eachindex(counts)
+        offsets[i] = total
+        total += counts[i]
+    end
     plot_slots = Vector{Union{Nothing,Makie.Plot}}(nothing, sum(counts))
     insets = gathered(plot)
     ## An inset shows the plots on the first x and y axis of the first panel with data. If there are none,
     ## it shows the first plots of the panel.
     first_drawn = something(findfirst(ase -> !isempty(ase.entries), ae), first(CartesianIndices(ae)))
-    on_first_axes = [CartesianIndex(first_drawn[1], first_drawn[2], k) for k in eachindex(runs)
-        if runs[k] == first(runs) && !isempty(ae[first_drawn[1], first_drawn[2], k].entries)]
+    on_first_axes = CartesianIndex{3}[]
+    for k in eachindex(runs)
+        index = CartesianIndex(first_drawn[1], first_drawn[2], k)
+        runs[k] == first(runs) && !isempty(ae[index].entries) && push!(on_first_axes, index)
+    end
     inset_axes = isempty(insets) ? CartesianIndex{3}[] : isempty(on_first_axes) ? [first_drawn] : on_first_axes
     drawn_plots(index) = Makie.PlotSpec[_entry_spec(_resolve_entry_measures(entry, ae[index])) for entry in ae[index].entries]
     function build(index)
         ase, count, offset = ae[index], counts[index], offsets[index]
         _trace === nothing || push!(_trace, ase)
-        plots = drawn_plots(index)
-        !isempty(inset_axes) && index == last(inset_axes) && append!(plots, _inset_box_plotspecs(insets))
-        block = _axis_spec(ase.axis, plots)
+        specs = drawn_plots(index)
+        !isempty(inset_axes) && index == last(inset_axes) && append!(specs, _inset_box_plotspecs(insets))
+        block = _axis_spec(ase.axis, specs)
         block.then(_InspectorHook(axis -> begin
             for (k, pl) in enumerate(axis.scene.plots)
                 k <= count || continue
@@ -232,7 +251,13 @@ function panels_spec(plot::Graphic; axis=(;), legend=(;), colorbar=(;), facet=(;
     end
     placed = place_panels(ae, runs, settings, linked_names(get(panel, :link, ())), build; facet)
     cells = placed.cells
-    isempty(inset_axes) || _append_inset_axes!(cells, placed.cell(first(inset_axes)), reduce(vcat, map(drawn_plots, inset_axes)), insets)
+    if !isempty(inset_axes)
+        inset_plots = Makie.PlotSpec[]
+        for index in inset_axes
+            append!(inset_plots, drawn_plots(index))
+        end
+        _append_inset_axes!(cells, placed.cell(first(inset_axes)), inset_plots, insets)
+    end
 
     ## The place of the legend. Its row and column count panels, so they skip the rows and columns that
     ## hold only an axis.
@@ -243,7 +268,7 @@ function panels_spec(plot::Graphic; axis=(;), legend=(;), colorbar=(;), facet=(;
             position = get(legend, :position, :right)
             rows, cols = size(ae, 1), size(ae, 2)
             if position isa Tuple{Any,Any}
-                rr, cc = _grid_range(position[1], rows), _grid_range(position[2], cols)
+                rr, cc = _grid_range(position[1], rows)::UnitRange{Int}, _grid_range(position[2], cols)::UnitRange{Int}
                 in_grid = first(rr) >= 1 && last(rr) <= rows && first(cc) >= 1 && last(cc) <= cols
                 mode = any(panel -> panel[1] in rr && panel[2] in cc && placed.present[panel], CartesianIndices((rows, cols))) ? :inside :
                     in_grid ? :empty_cell : :outside
@@ -267,7 +292,7 @@ function panels_spec(plot::Graphic; axis=(;), legend=(;), colorbar=(;), facet=(;
                     end
                 end
             else
-                mode, default_orient = nothing, nothing
+                mode, default_orient = :none, :none
                 whole(at, count) = count == 1 ? at(1) : (at(1):at(count))
                 all_rows, all_cols = whole(placed.row, rows), whole(placed.col, cols)
                 position === :top && (shift = (1, 0))
@@ -280,9 +305,13 @@ function panels_spec(plot::Graphic; axis=(;), legend=(;), colorbar=(;), facet=(;
             push!(cells, area => leg_spec)
         end
     end
-    any(!=(0), shift) && (cells = [(p[1] .+ shift[1], p[2] .+ shift[2], p[3:end]...) => s for (p, s) in cells])
-    grid = S.GridLayout(cells; placed.xaxislinks, placed.yaxislinks)
-    grid = sized_layout(grid, placed, shift, plot.layout === nothing ? (;) : plot.layout.settings)
+    rows_down, cols_right = shift
+    ## A row or column, or a range of them, moved by `by`.
+    moved(at::Integer, by::Int) = at + by
+    moved(at::AbstractUnitRange, by::Int) = (first(at) + by):(last(at) + by)
+    any(!=(0), shift) && (cells = [(moved(p[1], rows_down), moved(p[2], cols_right), p[3:end]...) => s for (p, s) in cells])
+    grid = S.GridLayout(cells; placed.xaxislinks, placed.yaxislinks)::Makie.GridLayoutSpec
+    grid = sized_layout(grid, placed, shift, plot.layout === nothing ? Dict{Symbol,Any}() : Dict{Symbol,Any}(pairs(plot.layout.settings)))
     if get(colorbar,:show,true)
         guides = compute_colorbars(ae[:, :, 1])
         if !isempty(guides)
@@ -291,13 +320,13 @@ function panels_spec(plot::Graphic; axis=(;), legend=(;), colorbar=(;), facet=(;
             options = (;(key=>value for (key,value) in pairs(colorbar)
                           if key ∉ (:show,:position,:vertical))...)
             bars = S.GridLayout([(vertical ? (1,i) : (i,1)) =>
-                S.Colorbar(;guide...,vertical,options...) for (i,guide) in enumerate(guides)])
+                S.Colorbar(;guide...,vertical,options...) for (i,guide) in enumerate(guides)])::Makie.GridLayoutSpec
             both = position === :left ? [(1,1)=>bars,(1,2)=>grid] :
                    position === :top ? [(1,1)=>bars,(2,1)=>grid] :
                    position === :bottom ? [(1,1)=>grid,(2,1)=>bars] :
                    [(1,1)=>grid,(1,2)=>bars]
             ## Makie links axes only as the outermost grid says.
-            grid = S.GridLayout(both; grid.xaxislinks, grid.yaxislinks)
+            grid = S.GridLayout(both; grid.xaxislinks, grid.yaxislinks)::Makie.GridLayoutSpec
         end
     end
     return grid
@@ -444,26 +473,36 @@ end
 # values do, and stay among the values of the groups for the legend.
 # `settings` gives the settings of an axis by its name.
 function processed_lines(lines::Vector{PlotLine}, settings=_ -> (;))::Vector{Vector{Pair{ProcessedLayer,Any}}}
-    drawn = [line.layers === nothing || line.layers === false ? Layers(Layer[]) : mapped_layers(drawable(line.layers)) for line in lines]
+    drawn = Layers[line.layers === nothing || line.layers === false ? Layers(Layer[]) : mapped_layers(drawable(line.layers)) for line in lines]
     ## A shape, such as an annotation, is on the axes of the plot's other layers, if these are all on the same ones.
-    pairs_of_axes = unique(axes_of(layer) for layers in drawn for layer in layers.layers if !fixes_all(layer))
+    pairs_of_axes = Tuple{Symbol,Symbol}[]
+    for layers in drawn, layer in layers.layers
+        fixes_all(layer) || axes_of(layer) in pairs_of_axes || push!(pairs_of_axes, axes_of(layer))
+    end
     names = length(pairs_of_axes) == 1 ? only(pairs_of_axes) : nothing
-    return map(enumerate(lines)) do (i, line)
+    found = Vector{Pair{ProcessedLayer,Any}}[]
+    for (i, line) in enumerate(lines)
         # TODO: a line without a name is known by its place, which changes when a line is added above it.
         name = something(line.name, Symbol("line ", i))
-        layers = Layers([names !== nothing && fixes_all(layer) ? on_axes(names, layer) : layer for layer in drawn[i].layers])
-        processed = [ProcessedLayer(p; axis_names=axes_of(layer)) for layer in layers.layers
-            for p in process(layer, axis_transforms(name -> get(settings(name), :scale, identity), axes_of(layer))).layers]
-        map(processed) do p
-            shown = channel_mapping(p)
-            skipped = [key for key in line.shared if !haskey(shown, key) && hardcoded_mapping(key) === nothing]
-            primary, named, labels = copy(p.primary), copy(p.named), copy(p.labels)
-            for key in skipped, values in (primary, named, labels)
-                haskey(values, key) && delete!(values, key)
+        of_line = Pair{ProcessedLayer,Any}[]
+        for layer in drawn[i].layers
+            layer = names !== nothing && fixes_all(layer) ? on_axes(names, layer) : layer
+            for p in (process(layer, axis_transforms(name -> get(settings(name), :scale, identity), axes_of(layer)))::ProcessedLayers).layers
+                shown = channel_mapping(p)
+                primary, named, labels = copy(p.primary), copy(p.named), copy(p.labels)
+                ## The roles of the header that the plot type cannot show.
+                for key in line.shared
+                    !haskey(shown, key) && hardcoded_mapping(key) === nothing || continue
+                    for values in (primary, named, labels)
+                        haskey(values, key) && delete!(values, key)
+                    end
+                end
+                push!(of_line, Pair{ProcessedLayer,Any}(ProcessedLayer(p; primary, named, labels, line = name, axis_names=axes_of(layer)), p.primary))
             end
-            Pair{ProcessedLayer,Any}(ProcessedLayer(p; primary, named, labels, line = name), p.primary)
         end
+        push!(found, of_line)
     end
+    return found
 end
 
 # The layers that have points: those that map a value, and those whose `visual` fixes all its
@@ -476,8 +515,20 @@ function mapped_layers(drawn::AbstractAlgebraic)::Layers
 end
 
 # The values of each group that the layers in `drawn` draw, such as `:color => "oak"`.
-drawn_groups(drawn) = Dict{Symbol,Any}[Dict{Symbol,Any}(key => values[i] for (key, values) in pairs(primary))
-    for (_, primary) in drawn if !isempty(primary) for i in eachindex(first(values(primary)))]
+function drawn_groups(drawn)::Vector{Dict{Symbol,Any}}
+    found = Dict{Symbol,Any}[]
+    for (_, primary) in drawn
+        isempty(primary) && continue
+        for i in eachindex(first(values(primary)))
+            group = Dict{Symbol,Any}()
+            for (key, column) in pairs(primary)
+                group[key] = column[i]
+            end
+            push!(found, group)
+        end
+    end
+    return found
+end
 
 # The named roles each line can show: those of its plot types, and those that split it into subplots.
 function mappings(plot::Graphic)::Vector{Vector{Symbol}}
@@ -575,62 +626,150 @@ scale_of(p::ProcessedLayer, mapping, key) = ScaleKey(get(mapping, key, nothing),
 # one set of attributes.
 piece(p::ProcessedLayer) = (p.plottype, p.attributes)
 
-# The legend's sections, each as `(; samples, texts, title)`: the categorical scales' sections, then
-# one for each continuous scale, then one for the pieces with their own label. A section without
-# entries is left out. `all_groups` are the values of every group's roles, as `figure` takes them.
-function legend_sections(grid, texts::Vector{Pair{Symbol,Function}}, merge, all_groups::Vector{Dict{Symbol,Any}})
-    scales(kind) = unique(first, [ScaleKey(channel, name) => scale for entry in grid
-        for (channel, d) in pairs(legendable_scales(Val(kind),
-            kind === :categorical ? entry.categoricalscales : entry.continuousscales))
-        for (name, scale) in pairs(d)])
-    categorical, continuous = Dict(scales(:categorical)), scales(:continuous)
-    order = first.(scales(:categorical))
-    processed = mapreduce(entry -> entry.processedlayers, vcat, grid)
-    groups = map(processed) do p
+# A section of the legend: the samples and the text of each entry, and the title. `indices` holds, for
+# each entry, the plots that the entry toggles: their places among the drawn groups, or for a legend that
+# merges the legends of several plots, the plot and the place in it.
+struct LegendSection{I}
+    samples::Vector{Vector{LegendElement}}
+    texts::Vector{Any}
+    title::Union{Nothing,String}
+    indices::Vector{Vector{I}}
+end
+
+# The groups that the pieces of a legend drew: the piece, and the value of each categorical scale that it
+# shows, by the scale.
+const DrawnGroups = Vector{Pair{Tuple{Type,NamedArguments},Dict{ScaleKey,Any}}}
+
+# The legend's sections: the categorical scales' sections, then one for each continuous scale, then one
+# for the pieces with their own label. A section without entries is left out. `all_groups` are the
+# values of every group's roles, as `figure` takes them.
+function legend_sections(grid::Array{AxisSpecEntries,3}, texts::Vector{Pair{Symbol,Function}}, merge, all_groups::Vector{Dict{Symbol,Any}})
+    ## The scales that the legend shows, each once, in the order of the panels.
+    categorical, continuous = OrderedDict{ScaleKey,Any}(), OrderedDict{ScaleKey,Any}()
+    for entry in grid
+        for (channel, d) in pairs(legendable_scales(Val(:categorical), entry.categoricalscales)), (name, scale) in pairs(d)
+            get!(categorical, ScaleKey(channel, name), scale)
+        end
+        for (channel, d) in pairs(legendable_scales(Val(:continuous), entry.continuousscales)), (name, scale) in pairs(d)
+            get!(continuous, ScaleKey(channel, name), scale)
+        end
+    end
+    order = collect(keys(categorical))
+    processed = ProcessedLayer[]
+    for entry in grid
+        append!(processed, entry.processedlayers)
+    end
+    groups = DrawnGroups()
+    for p in processed
         mapping = channel_mapping(p)
-        values = Dict{ScaleKey,Any}(scale_of(p, mapping, key) => value for (key, value) in pairs(p.primary)
-            if haskey(categorical, scale_of(p, mapping, key)))
-        same = filter(g -> all(((key, value),) -> isequal(get(g, key, nothing), value), pairs(p.primary)), all_groups)
+        values = Dict{ScaleKey,Any}()
+        for (key, value) in pairs(p.primary)
+            scale = scale_of(p, mapping, key)
+            haskey(categorical, scale) && (values[scale] = value)
+        end
+        ## The groups of `all_groups` with the values of this piece's group.
+        same = Dict{Symbol,Any}[]
+        for g in all_groups
+            agrees = true
+            for (key, value) in pairs(p.primary)
+                agrees &= isequal(get(g, key, nothing), value)
+            end
+            agrees && push!(same, g)
+        end
         for channel in order
             (haskey(values, channel) || haskey(mapping, role(channel))) && continue
-            found = unique(g[role(channel)] for g in same if haskey(g, role(channel)))
+            found = Any[]
+            for g in same
+                haskey(g, role(channel)) && !(g[role(channel)] in found) && push!(found, g[role(channel)])
+            end
             length(found) == 1 && (values[channel] = only(found))
         end
-        piece(p) => values
+        push!(groups, piece(p) => values)
     end
+    keys_of_order = Symbol[label_key(channel) for channel in order]
     for (r, _) in texts
-        r in label_key.(order) || error("The legend text is given for $r, which no categorical role of the plot maps")
+        r in keys_of_order || error("The legend text is given for $r, which no categorical role of the plot maps")
     end
-    names = Dict(channel => Dict{Any,String}(zip(datavalues(scale), string.(datalabels(scale))))
-        for (channel, scale) in categorical)
-    sections = map(section_roles(order, groups, merge)) do section
-        given = [text for (r, text) in texts if r in label_key.(section)]
-        length(given) <= 1 || error("The legend texts of $(join(role.(section), " and ")) name one section; give one")
-        categorical_section(section, categorical, groups, processed, names, isempty(given) ? nothing : only(given))
+    names = Dict{ScaleKey,Dict{Any,String}}()
+    for (channel, scale) in categorical
+        of_scale = Dict{Any,String}()
+        for (value, label) in zip(datavalues(scale), datalabels(scale))
+            of_scale[value] = string(label)
+        end
+        names[channel] = of_scale
     end
-    append!(sections, [continuous_section(channel, scale, processed) for (channel, scale) in continuous])
-    labelled = unique(piece, filter(p -> haskey(p.attributes, :label), processed))
-    labels = unique(p.attributes[:label] for p in labelled)
+    sections = LegendSection{Int}[]
+    for section in section_roles(order, groups, merge)
+        keys_of_section = Symbol[label_key(channel) for channel in section]
+        given = Function[]
+        for (r, text) in texts
+            r in keys_of_section && push!(given, text)
+        end
+        length(given) <= 1 || error("The legend texts of $(join(keys_of_section, " and ")) name one section; give one")
+        push!(sections, categorical_section(section, categorical, groups, processed, names, given))
+    end
+    for (channel, scale) in continuous
+        push!(sections, continuous_section(channel, scale, processed))
+    end
+    ## A section for the pieces with their own label: one entry for each label, with the samples of
+    ## the pieces that have it.
+    labels = Any[]
+    for p in processed
+        haskey(p.attributes, :label) && !(p.attributes[:label] in labels) && push!(labels, p.attributes[:label])
+    end
     if !isempty(labels)
-        label_indices = [[i for (i, p) in enumerate(processed) if get(p.attributes, :label, nothing) == label] for label in labels]
-        push!(sections, (; samples=[reduce(vcat, [_legend_elements(p, MixedArguments())
-            for p in labelled if p.attributes[:label] == label]) for label in labels], texts=labels, title=nothing, indices=label_indices))
+        samples, indices = Vector{LegendElement}[], Vector{Int}[]
+        for label in labels
+            found, drawn = LegendElement[], Int[]
+            for (i, p) in enumerate(processed)
+                get(p.attributes, :label, nothing) == label || continue
+                push!(drawn, i)
+                any(other -> piece(other) == piece(p), view(processed, 1:i-1)) || append!(found, _legend_elements(p, MixedArguments()))
+            end
+            push!(samples, found)
+            push!(indices, drawn)
+        end
+        push!(sections, LegendSection(samples, labels, nothing, indices))
     end
-    return filter(s -> !isempty(s.texts), sections)
+    kept = LegendSection{Int}[]
+    for section in sections
+        isempty(section.texts) || push!(kept, section)
+    end
+    return kept
 end
 
 # The values of each drawn group in `section`, a vector of channels: one tuple for each distinct
 # combination, from the groups that map all of them.
-combinations(section, groups) = unique(reduce(vcat, [group_combinations(section, values)
-    for (_, values) in groups if all(channel -> haskey(values, channel), section)]; init=Tuple[]))
+function combinations(section::Vector{ScaleKey}, groups::DrawnGroups)::Vector{Vector{Any}}
+    found = Vector{Any}[]
+    for (_, values) in groups
+        issubset(section, keys(values)) && append!(found, group_combinations(section, values))
+    end
+    return unique(found)
+end
 
 # The combinations of the values of `section` in one drawn group. A plot that draws all its groups at
 # once, such as the bars of `BarPlot`, holds a vector of values, one for each
 # element it draws; the combinations then pair the elements' values in order.
-function group_combinations(section, values)
-    any(channel -> values[channel] isa AbstractVector, section) || return [Tuple(values[channel] for channel in section)]
-    n = only(unique(length(values[channel]) for channel in section if values[channel] isa AbstractVector))
-    return [Tuple(values[channel] isa AbstractVector ? values[channel][i] : values[channel] for channel in section) for i in 1:n]
+function group_combinations(section::Vector{ScaleKey}, values::Dict{ScaleKey,Any})::Vector{Vector{Any}}
+    n = nothing
+    for channel in section
+        value = values[channel]
+        value isa AbstractVector || continue
+        n === nothing || n == length(value) || error("The values of a drawn group for $section have different lengths")
+        n = length(value)
+    end
+    n === nothing && return [Any[values[channel] for channel in section]]
+    found = Vector{Any}[]
+    for i in 1:n
+        combination = Any[]
+        for channel in section
+            value = values[channel]
+            push!(combination, value isa AbstractVector ? value[i] : value)
+        end
+        push!(found, combination)
+    end
+    return found
 end
 
 # Whether a drawn group's value of a channel is `value`, or holds it, for a plot that draws all its
@@ -640,85 +779,172 @@ drew_value(drawn, value) = drawn isa AbstractVector ? any(isequal(value), drawn)
 # The scales of each legend section. With `merge = false`, each has its own. Otherwise those
 # that `merge` names share one; then sections join while one of their channels determines the
 # others: while there are as many combinations of their values as one of them has values.
-function section_roles(order, groups, merge)
-    merge === false && return [[channel] for channel in order]
-    merged = merge === true ? role.(order) : merge === nothing ? Symbol[] : collect(merge)
+function section_roles(order::Vector{ScaleKey}, groups::DrawnGroups, merge)::Vector{Vector{ScaleKey}}
+    roles = Symbol[role(channel) for channel in order]
+    sections = Vector{ScaleKey}[]
+    if merge === false
+        for channel in order
+            push!(sections, [channel])
+        end
+        return sections
+    end
+    merged = merge === true ? roles : merge === nothing ? Symbol[] : Symbol[r for r in merge]
     for r in merged
-        r in role.(order) || error("The legend merges $r, which no categorical role of the plot maps")
+        r in roles || error("The legend merges $r, which no categorical role of the plot maps")
     end
-    sections = [[channel] for channel in order if !(length(merged) > 1 && role(channel) in merged)]
-    length(merged) > 1 && pushfirst!(sections, [channel for channel in order if role(channel) in merged])
-    function determined(section)
-        found = combinations(section, groups)
-        return !isempty(found) && length(found) == maximum(k -> length(unique(getindex.(found, k))), eachindex(section))
+    together = ScaleKey[]
+    for channel in order
+        length(merged) > 1 && role(channel) in merged ? push!(together, channel) : push!(sections, [channel])
     end
+    isempty(together) || pushfirst!(sections, together)
     i = 1
     while i <= length(sections)
-        j = findfirst(j -> j > i && determined([sections[i]; sections[j]]), eachindex(sections))
-        j === nothing ? (i += 1) : (append!(sections[i], sections[j]); deleteat!(sections, j))
+        j = i + 1
+        while j <= length(sections) && !determined([sections[i]; sections[j]], groups)
+            j += 1
+        end
+        j > length(sections) ? (i += 1) : (append!(sections[i], sections[j]); deleteat!(sections, j))
     end
     return sections
 end
 
+# Whether one channel of `section` determines the others: whether the drawn groups have as many
+# combinations of their values as one channel has values.
+function determined(section::Vector{ScaleKey}, groups::DrawnGroups)::Bool
+    found = combinations(section, groups)
+    isempty(found) && return false
+    most = 0
+    for k in eachindex(section)
+        values = Any[]
+        for combination in found
+            combination[k] in values || push!(values, combination[k])
+        end
+        most = max(most, length(values))
+    end
+    return length(found) == most
+end
+
 # The section of categorical channels: one entry for each combination of their values that is
-# drawn, in the order of the scales. Its text is `text(entry)`, or the values' names, each name once.
+# drawn, in the order of the scales. Its text is that of the function in `given`, if there is one, or
+# the values' names, each name once.
 # Its title joins the titles of the scales, each once, without the empty ones.
-function categorical_section(section, scales, groups, processed, names, text)
-    looks = [Dict(zip(datavalues(scales[channel]), plotvalues(scales[channel]))) for channel in section]
-    position(k, value) = something(findfirst(==(value), datavalues(scales[section[k]])), typemax(Int))
-    found = sort(combinations(section, groups); by=c -> [position(k, v) for (k, v) in enumerate(c)])
-    samples = map(found) do combination
-        entry_samples(Dict(channel => looks[k][combination[k]] for (k, channel) in enumerate(section)),
-            Dict(zip(section, combination)), processed, groups)
+function categorical_section(section::Vector{ScaleKey}, scales::OrderedDict{ScaleKey,Any}, groups::DrawnGroups,
+        processed::Vector{ProcessedLayer}, names::Dict{ScaleKey,Dict{Any,String}}, given::Vector{Function})::LegendSection{Int}
+    ## The legend shows the categorical scales of the section, whose palettes are known.
+    of_section = CategoricalScale[scales[channel] for channel in section]
+    ## The entries follow the order of the values in their scales: by the place of their first value,
+    ## then of their second, and so on.
+    found = combinations(section, groups)
+    places = Vector{Int}[]
+    for combination in found
+        place = Int[]
+        for (k, value) in enumerate(combination)
+            push!(place, something(findfirst(isequal(value), datavalues(of_section[k])), typemax(Int)))
+        end
+        push!(places, place)
     end
-    texts = map(found) do combination
-        entry = LegendEntry(Dict(role(channel) => v for (channel, v) in zip(section, combination)),
-            Dict(role(channel) => names[channel] for channel in [collect(keys(names)); section]))
-        text === nothing ? join(unique(names[channel][v] for (channel, v) in zip(section, combination)), ", ") :
-            Base.invokelatest(text, entry)
+    ## Sorting by the last place first, then by each earlier one, keeps the order of equal places.
+    order = collect(1:length(found))
+    for k in length(section):-1:1
+        order = order[sortperm(Int[places[i][k] for i in order])]
     end
-    indices = map(found) do combination
-        target = Dict(zip(section, combination))
-        [i for (i, (_, vals)) in enumerate(groups)
-            if all(channel -> haskey(vals, channel) && drew_value(vals[channel], target[channel]), keys(target))]
+    found = found[order]
+    samples, texts, indices = Vector{LegendElement}[], Any[], Vector{Int}[]
+    for combination in found
+        values, entry_looks = Dict{ScaleKey,Any}(), Dict{ScaleKey,Any}()
+        for (k, channel) in enumerate(section)
+            values[channel] = combination[k]
+            scale = of_section[k]
+            entry_looks[channel] = plotvalues(scale)[findfirst(isequal(combination[k]), datavalues(scale))]
+        end
+        push!(samples, entry_samples(entry_looks, values, processed, groups))
+        if isempty(given)
+            shown = String[]
+            for (channel, value) in zip(section, combination)
+                name = names[channel][value]
+                name in shown || push!(shown, name)
+            end
+            push!(texts, join(shown, ", "))
+        else
+            entry_values, entry_names = Dict{Symbol,Any}(), Dict{Symbol,Dict{Any,String}}()
+            for (channel, of_channel) in names
+                entry_names[role(channel)] = of_channel
+            end
+            for (channel, value) in zip(section, combination)
+                entry_values[role(channel)] = value
+                entry_names[role(channel)] = names[channel]
+            end
+            push!(texts, Base.invokelatest(only(given), LegendEntry(entry_values, entry_names)))
+        end
+        drawn_here = Int[]
+        for (i, (_, drawn)) in enumerate(groups)
+            shows = true
+            for channel in section
+                shows &= haskey(drawn, channel) && drew_value(drawn[channel], values[channel])
+            end
+            shows && push!(drawn_here, i)
+        end
+        push!(indices, drawn_here)
     end
-    title = join(filter(!isempty, unique(string(getlabel(scales[channel])) for channel in section)), ", ")
-    return (; samples, texts, title, indices)
+    titles = String[]
+    for scale in of_section
+        title = string(getlabel(scale))
+        isempty(title) || title in titles || push!(titles, title)
+    end
+    return LegendSection(samples, texts, join(titles, ", "), indices)
 end
 
 # The samples of one entry: one from each piece that drew a group with the entry's `values`, drawn
 # with the entry's `looks`, as `channel => look`.
-function entry_samples(looks, values, processed, groups)
+function entry_samples(looks::Dict{ScaleKey,Any}, values::Dict{ScaleKey,Any}, processed::Vector{ProcessedLayer}, groups::DrawnGroups)
     samples = LegendElement[]
-    for p in unique(piece, processed)
+    for (i, p) in enumerate(processed)
+        ## Each piece once.
+        any(other -> piece(other) == piece(p), view(processed, 1:i-1)) && continue
         mapping = channel_mapping(p)
         attributes = MixedArguments()
-        for key in [collect(keys(p.primary)); collect(keys(p.named))]
+        for key in Iterators.flatten((keys(p.primary), keys(p.named)))
             channel = scale_of(p, mapping, key)
-            haskey(looks, channel) && insert!(attributes, key, looks[channel])
+            haskey(looks, channel) && (attributes[key] = looks[channel])
         end
-        drew = any(groups) do (drawn_by, group)
-            drawn_by == piece(p) && all(channel -> !haskey(group, channel) || drew_value(group[channel], values[channel]), keys(values))
+        isempty(attributes) && continue
+        drew = false
+        for (drawn_by, group) in groups
+            drawn_by == piece(p) || continue
+            shows = true
+            for (channel, value) in values
+                shows &= !haskey(group, channel) || drew_value(group[channel], value)
+            end
+            drew |= shows
         end
-        isempty(attributes) || !drew || append!(samples, _legend_elements(p, attributes))
+        drew && append!(samples, _legend_elements(p, attributes))
     end
     return samples
 end
 
 # The section of a continuous scale, such as marker sizes: an entry for each of its ticks.
-function continuous_section(channel, scale, processed)
+function continuous_section(channel::ScaleKey, scale, processed::Vector{ProcessedLayer})::LegendSection{Int}
     _, looks, labels = datavalues_plotvalues_datalabels(channel.channel, scale)
-    samples = map(looks) do look
-        reduce(vcat, map(unique(piece, processed)) do p
+    samples = Vector{LegendElement}[]
+    for look in looks
+        found = LegendElement[]
+        for (i, p) in enumerate(processed)
+            any(other -> piece(other) == piece(p), view(processed, 1:i-1)) && continue
             mapping = channel_mapping(p)
             attributes = MixedArguments()
             for key in keys(p.named)
-                scale_of(p, mapping, key) == channel && insert!(attributes, key, look)
+                scale_of(p, mapping, key) == channel && (attributes[key] = look)
             end
-            isempty(attributes) ? LegendElement[] : _legend_elements(p, attributes)
-        end)
+            isempty(attributes) || append!(found, _legend_elements(p, attributes))
+        end
+        push!(samples, found)
     end
-    return (; samples, texts=string.(labels), title=string(getlabel(scale)), indices=[Int[] for _ in labels])
+    texts, indices = Any[], Vector{Int}[]
+    for label in labels
+        push!(texts, string(label))
+        push!(indices, Int[])
+    end
+    return LegendSection(samples, texts, string(getlabel(scale)), indices)
 end
 
 # Grafico-specific keys inside `Theme(Legend = ...)` and `Theme(Colorbar = ...)`, stripped before
@@ -746,8 +972,8 @@ end
 
 _legend_elem_sig(e) = (typeof(e), Dict(k => to_value(v) for (k, v) in e.attributes))
 
-function _strip_grid_blocks(grid::Makie.GridLayoutSpec, target::Symbol, collected::Vector{Makie.BlockSpec}, copies)
-    cells, removed = Pair{Any,Any}[], false
+function _strip_grid_blocks(grid::Makie.GridLayoutSpec, target::Symbol, collected::Vector{Makie.BlockSpec}, copies)::Makie.GridLayoutSpec
+    cells, removed = GridCell[], false
     for (pos, child) in grid.content
         if child isa Makie.BlockSpec && child.type === target
             push!(collected, child)
@@ -758,24 +984,27 @@ function _strip_grid_blocks(grid::Makie.GridLayoutSpec, target::Symbol, collecte
             push!(cells, pos => _copy_layout(child, copies))
         end
     end
-    kept = cells
-    if removed && !isempty(cells)
-        dr = minimum(first(pos[1]) for (pos, _) in cells) - 1
-        dc = minimum(first(pos[2]) for (pos, _) in cells) - 1
-        (dr > 0 || dc > 0) && (cells = [((pos[1] .- dr), (pos[2] .- dc), pos[3]) => child for (pos, child) in cells])
-    end
-    links(groups) = Vector{Makie.BlockSpec}[Makie.BlockSpec[copies[ax] for ax in group if haskey(copies, ax)] for group in groups]
+    xaxislinks = Vector{Makie.BlockSpec}[Makie.BlockSpec[copies[ax] for ax in group if haskey(copies, ax)] for group in grid.xaxislinks]
+    yaxislinks = Vector{Makie.BlockSpec}[Makie.BlockSpec[copies[ax] for ax in group if haskey(copies, ax)] for group in grid.yaxislinks]
+    isempty(cells) && return S.GridLayout(cells; grid.alignmode, grid.tellheight, grid.tellwidth, grid.halign, grid.valign, xaxislinks, yaxislinks)
     ## The rows and columns that are left keep their sizes and the gaps between them.
-    left(dim) = (indices = reduce(union, (pos[dim] for (pos, _) in kept)); minimum(indices)-grid.offsets[dim]:maximum(indices)-grid.offsets[dim])
-    sizing = isempty(kept) ? (;) : (; colsizes=grid.colsizes[left(2)], rowsizes=grid.rowsizes[left(1)],
-        colgaps=grid.colgaps[left(2)[1:end-1]], rowgaps=grid.rowgaps[left(1)[1:end-1]])
-    return S.GridLayout(cells; sizing...,
-        grid.alignmode, grid.tellheight, grid.tellwidth, grid.halign, grid.valign,
-        xaxislinks = links(grid.xaxislinks), yaxislinks = links(grid.yaxislinks))
+    top, bottom, left, right = typemax(Int), typemin(Int), typemax(Int), typemin(Int)
+    for (pos, _) in cells
+        top, bottom = min(top, first(pos[1])), max(bottom, last(pos[1]))
+        left, right = min(left, first(pos[2])), max(right, last(pos[2]))
+    end
+    rows, cols = (top:bottom) .- grid.offsets[1], (left:right) .- grid.offsets[2]
+    ## Without the blocks, the cells start at the first row and column.
+    if removed
+        dr, dc = first(rows) - 1 + grid.offsets[1], first(cols) - 1 + grid.offsets[2]
+        (dr > 0 || dc > 0) && (cells = GridCell[(pos[1] .- dr, pos[2] .- dc, pos[3]) => child for (pos, child) in cells])
+    end
+    return S.GridLayout(cells; colsizes=grid.colsizes[cols], rowsizes=grid.rowsizes[rows], colgaps=grid.colgaps[cols[1:end-1]],
+        rowgaps=grid.rowgaps[rows[1:end-1]], grid.alignmode, grid.tellheight, grid.tellwidth, grid.halign, grid.valign, xaxislinks, yaxislinks)
 end
 
 function _merge_legend_specs(legends::Vector{Makie.BlockSpec}, leg_settings::NamedTuple;
-        mode::Union{Nothing,Symbol}=nothing, default_orient::Union{Nothing,Symbol}=nothing)
+        mode::Symbol=:none, default_orient::Symbol=:none)
     slot_groups, section_order = Any[], Any[]
     section_entries = Dict{Any, Tuple{Vector{String}, Dict{String, Any}}}()
     for block in legends, hook in block.then_funcs
@@ -789,7 +1018,7 @@ function _merge_legend_specs(legends::Vector{Makie.BlockSpec}, leg_settings::Nam
             end
             for (i, txt) in enumerate(sec.texts)
                 samples = sec.samples[i]
-                refs = hasproperty(sec, :indices) ? Tuple{Int,Int}[(gidx, pidx) for pidx in sec.indices[i]] : Tuple{Int,Int}[]
+                refs = Tuple{Int,Int}[(gidx, pidx) for pidx in sec.indices[i]]
                 if !haskey(entries, txt)
                     push!(order, txt)
                     entries[txt] = (; samples = collect(LegendElement, samples), sigs = Set(_legend_elem_sig.(samples)), refs)
@@ -807,8 +1036,8 @@ function _merge_legend_specs(legends::Vector{Makie.BlockSpec}, leg_settings::Nam
     isempty(section_order) && return nothing
     merged_sections = map(section_order) do t
         order, entries = section_entries[t]
-        (; samples = [entries[txt].samples for txt in order], texts = order, title = t,
-           indices = [entries[txt].refs for txt in order])
+        LegendSection(Vector{LegendElement}[entries[txt].samples for txt in order], Any[order...], t,
+            Vector{Tuple{Int,Int}}[entries[txt].refs for txt in order])
     end
     leg_spec = _legend_block_spec(merged_sections, leg_settings; mode, default_orient)
     leg_spec.then(_LegendBindHook(leg_spec, merged_sections, slot_groups))
@@ -920,7 +1149,7 @@ function _layout_facet_scales_and_options(lay::Union{Nothing,Layout})
         if wcols !== Makie.automatic || wrows !== Makie.automatic || wbycol
             wrap_dict[:palette] = wrapped(; cols = wcols, rows = wrows, by_col = wbycol)
         end
-        push!(facet_scales, :Wrap => (; wrap_dict...))
+        push!(facet_scales, :Wrap => wrap_dict)
     end
     for (k, ch) in ((:col, :Col), (:row, :Row))
         haskey(s, k) && s[k] isa NamedTuple && push!(facet_scales, ch => s[k])
@@ -1129,16 +1358,38 @@ function inherit(header::Layer, line::Layer)
     line.data === nothing || return line
     fixes_all(line) && return line
     own = isempty(line.positional)
-    dropped_pos = Set(k for (k, v) in pairs(line.named) if v === nothing && k in (:x, :y, :z))
+    dropped_pos = Set{Symbol}()
+    set_named = NamedArguments()
+    for (k, v) in pairs(line.named)
+        v === nothing && k in (:x, :y, :z) && push!(dropped_pos, k)
+        v === nothing || (set_named[k] = v)
+    end
     positional, base_named = own ? _promote_dropped_positions(header.positional, header.named, dropped_pos) : (line.positional, header.named)
-    given = Dict(letter => length(line.positional) >= place || _gives(filter(!isnothing, line.named), letter) for (place, letter) in enumerate((:x, :y)))
+    given = Dict{Symbol,Bool}()
+    for (place, letter) in enumerate((:x, :y))
+        given[letter] = length(line.positional) >= place || any(key -> _gives(key, letter), keys(set_named))
+    end
     ## A place that a numbered argument of the line replaces stays empty.
-    if own && any(!isnothing, map(numbered, collect(keys(line.named))))
+    if own && any(key -> numbered(key) !== nothing, keys(line.named))
         positional = Any[get(given, place == 1 ? :x : place == 2 ? :y : :z, false) ? nothing : value for (place, value) in enumerate(positional)]
     end
-    fixed = Set(k for step in steps(line.transformation) if step isa Visual for k in keys(step.fixed))
-    kept(key) = !(key in fixed) && !any(letter -> given[letter] && _gives((; key => nothing), letter), (:x, :y))
-    named = filter(!isnothing, merge(filterkeys(kept, base_named), line.named))
+    fixed = Set{Symbol}()
+    for step in steps(line.transformation)
+        step isa Visual && union!(fixed, keys(step.fixed))
+    end
+    kept(key) = !(key in fixed) && !any(letter -> given[letter] && _gives(key, letter), (:x, :y))
+    ## The line's own values replace those of the header, and a value `nothing` removes the role.
+    merged = NamedArguments()
+    for (k, v) in pairs(base_named)
+        kept(k) && (merged[k] = v)
+    end
+    for (k, v) in pairs(line.named)
+        merged[k] = v
+    end
+    named = NamedArguments()
+    for (k, v) in merged
+        v === nothing || (named[k] = v)
+    end
     return Layer(header.transformation ⨟ line.transformation, header.data, positional, named, own && !isempty(positional))
 end
 
@@ -1151,11 +1402,11 @@ end
 function _fixes_all(_, layer::Layer)
     plottype = drawn_plottype(layer)
     plottype === nothing && return false
-    visuals = filter(step -> step isa Visual, steps(layer.transformation))
+    visuals = Visual[step for step in steps(layer.transformation) if step isa Visual]
     places = sum(v -> length(v.arguments), visuals; init = 0)
-    names = Set(k for v in visuals for k in keys(v.fixed))
+    names = Set{Symbol}(k for v in visuals for k in keys(v.fixed))
     places + length(names) > 0 || return false
-    forms = signatures(plottype)
+    forms = signatures(plottype)::Forms
     forms === nothing && return true
     return any(form -> length(form) == places + length(names) && issubset(names, form[places+1:end]), forms)
 end
@@ -1164,8 +1415,10 @@ inherit(header::Layer, line::Apply) = inherit(header, Layer(; transformation = l
 inherit(::Layer, line::Result) = drawable(line)
 
 # The steps of a layer's transformation, in the order they apply.
-steps(transformation::ComposedFunction) = [steps(transformation.inner); steps(transformation.outer)]
-steps(transformation) = transformation === identity ? Any[] : Any[transformation]
+function steps(transformation)::Vector{Any}
+    transformation isa ComposedFunction && return [steps(transformation.inner); steps(transformation.outer)]
+    return transformation === identity ? Any[] : Any[transformation]
+end
 
 # Default evaluation hook for an `Analysis`. Downstream packages may specialize this on item
 # selections to evaluate analyses as cached workspace computations.
@@ -1207,7 +1460,7 @@ function _resolve(names, layer::Layer, items, axes, points, others=Pair{Symbol,A
     if !any(computes, found)
         is_list(y_value(layer)) && layer.data isa Columns || return on_axes(names, drawable(layer))
         table, y, named = one_y(layer.data.columns, y_value(layer), named)
-        stacked = Layer(layer.transformation, Columns(table), layer.positional, NamedArguments(first.(named), last.(named)), layer.inherited)
+        stacked = Layer(layer.transformation, Columns(table), layer.positional, NamedArguments(named), layer.inherited)
         return on_axes(names, drawable(with_y(stacked, y)))
     end
     layer = drawable(layer)
@@ -1221,7 +1474,7 @@ function _resolve(names, layer::Layer, items, axes, points, others=Pair{Symbol,A
     settings = (; x=computing_settings(names[1], axes), y=computing_settings(names[2], axes), z=axes(:z),
         (role => computing_settings(role, axes) for role in scaled_roles(step) if !(role in (:x, :y, :z)))...)
     analysis = Analysis(step, layer.positional, named, settings, points, layer.data.form)
-    result = points === nothing ? analysis(layer.data.columns) :
+    result = points === nothing ? analysis(table_of(layer.data.columns)) :
         evaluate_analysis(analysis, layer.data.columns, items)
     result = on_axes(names, result)
     after = found[2:end]
@@ -1248,7 +1501,7 @@ end
 x_value(layer::Layer) = get(() -> isempty(layer.positional) ? nothing : first(layer.positional), layer.named, :x)
 y_value(layer::Layer) = get(() -> length(layer.positional) >= 2 ? layer.positional[2] : nothing, layer.named, :y)
 function with_y(layer::Layer, value)::Layer
-    haskey(layer.named, :y) && return Accessors.@set layer.named = set!(copy(layer.named), :y, value)
+    haskey(layer.named, :y) && return Accessors.@set layer.named = setindex!(copy(layer.named), value, :y)
     return Accessors.@set layer.positional = Any[layer.positional[1], value, layer.positional[3:end]...]
 end
 is_list(value) = value isa AbstractVector
@@ -1261,19 +1514,19 @@ function told_apart(parts)
     first_part = last(first(parts))
     ys = [y_value(part) for (_, part) in parts]
     x = x_value(first_part)
-    (length(parts) > 1 || any(is_list, ys)) && any(is_ydims, first_part.named) || return parts
+    (length(parts) > 1 || any(is_list, ys)) && any(is_ydims, values(first_part.named)) || return parts
     legend_title(value) = value isa Pair && last(value) isa Union{AbstractString,Makie.RichText} ? last(value) : ""
     if !(first_part.data isa Columns)
         ## Values without a table have no titles: each axis goes by its name.
         length(parts) > 1 || return parts
-        return [names => (Accessors.@set part.named = map(value -> is_ydims(value) ? Bin(string(names[2])) => legend_title(value) : value, part.named)) for (names, part) in parts]
+        return [names => (Accessors.@set part.named = NamedArguments(k => is_ydims(value) ? Bin(string(names[2])) => legend_title(value) : value for (k, value) in pairs(part.named))) for (names, part) in parts]
     end
     x isa AbstractArray && return parts
     order = unique(title(value) for y in ys if y !== nothing for value in (is_list(y) ? y : [y]))
     return map(parts) do (names, part)
         y = y_value(part)
         y === nothing && return names => part
-        named = map(value -> is_ydims(value) ? binned(:ydims; by=order) => legend_title(value) : value, part.named)
+        named = NamedArguments(k => is_ydims(value) ? binned(:ydims; by=order) => legend_title(value) : value for (k, value) in pairs(part.named))
         part = Accessors.@set part.named = named
         names => with_y(part, is_list(y) ? y : [y])
     end
@@ -1296,7 +1549,7 @@ function formulas_first(layer::Layer, items, axes, points)
     roles = Pair{Symbol,Any}[role => value for (role, value) in pairs(layer.named) if !(role in (:x, :y)) && numbered(role) === nothing]
     others = computed(ys) ? xs : ys
     analysis = Analysis(first(found), Any[value for value in others[1:min(end, 1)]], roles, (x=axes(:x), y=axes(:y), z=axes(:z)), points, layer.data.form)
-    result = points === nothing ? analysis(layer.data.columns) : evaluate_analysis(analysis, layer.data.columns, items)
+    result = points === nothing ? analysis(table_of(layer.data.columns)) : evaluate_analysis(analysis, layer.data.columns, items)
     rest = foldl(⨟, found[2:end]; init=identity)
     return Layer(rest, Columns(getfield(result, :table)), layer.positional, layer.named, layer.inherited), nothing, nothing
 end
@@ -1318,13 +1571,14 @@ setting(analysis::Analysis, r, key, default) = get(get(analysis.axes, r, (;)), k
 # Axis limits never filter data before analyses.
 function taken(analysis::Analysis, columns)
     positional, named = analysis.positional, analysis.named
-    length(positional) >= 2 && is_list(positional[2]) || return Tables.columntable(columns), positional, named
+    length(positional) >= 2 && is_list(positional[2]) || return table_of(columns), positional, named
     table, y, named = one_y(columns, positional[2], named)
     return table, Any[positional[1], y, positional[3:end]...], named
 end
 
 # The result of the analysis over the points of `columns`.
-function (analysis::Analysis)(columns)::Result
+(analysis::Analysis)(columns) = analysis(table_of(columns))
+function (analysis::Analysis)(columns::Table)::Result
     table, positional, named = taken(analysis, columns)
     return Result(analysis.step, table, positional, named; axes=analysis.axes, form=analysis.form)
 end
@@ -1340,16 +1594,16 @@ title(value) = !(value isa Pair) ? string(column(value)) : last(value) isa Abstr
 # `y`, and its title in the column `ydims`, which the roles that `ydims()` maps take. If no role takes it, each value of the list is a group
 # of its own. Returns the table, its y and its roles.
 function one_y(table, ys::AbstractVector, named::Vector)
-    columns = Tables.columntable(table)
-    repeated = [name => reduce(vcat, [columns[name] for _ in ys]) for name in keys(columns)]
-    count = length(first(columns))
+    columns = table_of(table)
+    count = length(first(values(columns)))
     y = haskey(columns, :y) ? Symbol("ydims.y") : :y
-    stacked = (; repeated..., y => reduce(vcat, [row_values(v, columns) for v in ys]),
-        ydims=reduce(vcat, [fill(title(v), count) for v in ys]))
+    stacked = Table(name => reduce(vcat, [values for _ in ys]) for (name, values) in columns)
+    stacked[y] = reduce(vcat, [row_values(v, columns) for v in ys])
+    stacked[:ydims] = reduce(vcat, [fill(title(v), count) for v in ys])
     if !any(((_, value),) -> column(value) === :ydims, named)
         index = findfirst(((role, _),) -> role === :group, named)
-        groups = index === nothing ? stacked.ydims : collect(zip(category.(Ref(last(named[index])), stacked[column(last(named[index]))]), stacked.ydims))
-        stacked = (; stacked..., ydims_group=groups)
+        groups = index === nothing ? stacked[:ydims] : collect(zip(category.(Ref(last(named[index])), stacked[column(last(named[index]))]), stacked[:ydims]))
+        stacked[:ydims_group] = groups
         named = [filter(((role, _),) -> role !== :group, named); :group => :ydims_group]
     end
     return stacked, y => (length(ys) == 1 ? title(only(ys)) : ""), named
@@ -1366,7 +1620,7 @@ function over_result(result::Result, table, layer)
     layer = layer isa Layers ? Layers(map(with_places, layer.layers)) : with_places(layer)
     ## A line with its own positions takes none of those that the result has on other axes, such as `y2`.
     roles(l) = filter(((role, _),) -> isempty(l.positional) || l.inherited || numbered(role) === nothing, getfield(result, :named))
-    over(l) = data(merge(getfield(result, :table), table)) * mapping(; roles(l)...) * l
+    over(l) = data(merge(getfield(result, :table), table_of(table))) * mapping(; roles(l)...) * l
     return layer isa Layers ? Layers(map(over, layer.layers)) : over(layer)
 end
 

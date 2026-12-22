@@ -52,13 +52,13 @@ function with_places(plot::Graphic)::Graphic
         names = sort(Symbol[name.channel for name in group]; by=axis_number)
         ## The scale of a theme applies to the main axis, and the others take it from there.
         has_scale(name) = haskey(name === first(names) ? settings(name) : get(given, name, (;)), :scale)
-        SamePlaces(names, Dict{Symbol,Any}(name => _unobserve(settings(name).scale) for name in names if has_scale(name)))
+        SamePlaces(names, Dict{Symbol,Any}(name => _unobserve(settings(name)[:scale]) for name in names if has_scale(name)))
     end
     return Accessors.@set plot.axes = [plot.axes; (; places)]
 end
 
 # The names of the axes that Makie links in each group of `link`.
-linked_names(link) = Vector{Symbol}[Symbol[name isa Scaled ? name.channel : name for name in group] for group in _link_groups(link)]
+linked_names(link)::Vector{Vector{Symbol}} = Vector{Symbol}[Symbol[name isa Scaled ? name.channel : name for name in group] for group in _link_groups(link)]
 
 ## The values of a layer
 
@@ -76,19 +76,31 @@ function with_axis_value(layer::Layer, key::Symbol, value)::Layer
         return Layer(layer.transformation, layer.data, positional, layer.named, true)
     end
     value === nothing && return Accessors.@set layer.named = filterkeys(!=(key), layer.named)
-    return Accessors.@set layer.named = set!(copy(layer.named), key, value)
+    return Accessors.@set layer.named = setindex!(copy(layer.named), value, key)
 end
 
 # The axes with a number, such as `y2`, on which `layer` has values.
-numbered_axes(layer::Layer)::Vector{Symbol} = unique(Symbol[first(numbered(key)) for key in keys(layer.named)
-    if key isa Symbol && numbered(key) !== nothing && layer.named[key] !== nothing])
+function numbered_axes(layer::Layer)::Vector{Symbol}
+    found = Symbol[]
+    for (key, value) in pairs(layer.named)
+        on = numbered(key)
+        on === nothing || value === nothing || first(on) in found || push!(found, first(on))
+    end
+    return found
+end
 
 # The name of an argument on the axis `name`: `:lower` on `y2` is `:lower2`.
 on_axis(argument::Symbol, name::Symbol)::Symbol = axis_number(name) == 1 ? argument : Symbol(argument, axis_number(name))
 
 # The arguments of `layer` on the axis `name`, as `:lower2 => :lower` for `y2`.
-arguments_on(layer::Layer, name::Symbol)::Vector{Pair{Symbol,Symbol}} = [key => last(numbered(key)) for key in keys(layer.named)
-    if key isa Symbol && numbered(key) !== nothing && first(numbered(key)) === name && layer.named[key] !== nothing]
+function arguments_on(layer::Layer, name::Symbol)::Vector{Pair{Symbol,Symbol}}
+    found = Pair{Symbol,Symbol}[]
+    for (key, value) in pairs(layer.named)
+        on = numbered(key)
+        on === nothing || value === nothing || first(on) !== name || push!(found, key => last(on))
+    end
+    return found
+end
 
 # The function of a value such as `:wavelength => f => "title"`, or `identity`.
 function value_function(value)
@@ -109,7 +121,7 @@ end
 # values to the group. Values that the layer gives on another axis alone, such as energies on `x2`, move to
 # their places on the main one. `axes` gives the settings of an axis by its name.
 function lined_up(layer::Layer, axes)::Layer
-    for places in unique(objectid, SamePlaces[axes(name).places for name in numbered_axes(layer) if haskey(axes(name), :places)])
+    for places in unique(objectid, SamePlaces[axes(name)[:places] for name in numbered_axes(layer) if haskey(axes(name), :places)])
         main = main_name(places)
         for name in places.names[2:end], (key, argument) in arguments_on(layer, name)
             on_main = on_axis(argument, main)
@@ -193,21 +205,27 @@ end
 
 # The settings that `scaled(name)` computes with: for an axis that follows another one, the function that
 # gives the place of a value, and the way back.
-function computing_settings(name::Symbol, axes)::NamedTuple
-    settings = axes(name)
-    haskey(settings, :places) && haskey(settings.places.followers, name) || return settings
-    found, scale = settings.places.followers[name], get(settings, :scale, identity)
-    return merge(settings, (; scale=scale ∘ found.place, inverse=found.value ∘ unscaled(scale)))
+function computing_settings(name::Symbol, axes)::NamedArguments
+    settings = axes(name)::NamedArguments
+    haskey(settings, :places) && haskey((settings[:places]::SamePlaces).followers, name) || return settings
+    found, scale = (settings[:places]::SamePlaces).followers[name], get(settings, :scale, identity)
+    settings = copy(settings)
+    settings[:scale] = scale ∘ found.place
+    settings[:inverse] = found.value ∘ unscaled(scale)
+    return settings
 end
 
 # Throw an error if `lines` draw a shape, such as `annotate(HLines, 80)`, next to layers whose values all move
 # from another axis to the main one: the shape is on the axis of these layers, and does not move.
 function check_shapes(lines::Vector, axes)
-    layers = reduce(vcat, [_layers(line) for line in lines if line isa Union{Layer,Layers}]; init=Layer[])
+    layers = Layer[]
+    for line in lines
+        line isa Union{Layer,Layers} && append!(layers, _layers(line))
+    end
     others = filter(!fixes_all, layers)
     length(others) < length(layers) || any(line -> line isa AbstractMark, lines) || return
     function moves(layer, name)
-        main = haskey(axes(name), :places) ? main_name(axes(name).places) : name
+        main = haskey(axes(name), :places) ? main_name(axes(name)[:places]) : name
         return name !== main && all(((_, argument),) -> axis_value(layer, on_axis(argument, main)) === nothing, arguments_on(layer, name))
     end
     moving = [filter(name -> moves(layer, name), numbered_axes(layer)) for layer in others]
@@ -219,7 +237,11 @@ end
 # Find out how the axes in `groups` follow their main one, from the lines of `plot` that map both, before any
 # line is computed. A line can then give values on `x2` alone, also above the one that maps both.
 function learn_places(plot::Graphic, groups::Vector{SamePlaces}, input, axes)
-    for line in InputLine[last.(plot.steps); [line.layers for line in plot.lines if line.layers isa InputLine]]
+    lines = InputLine[last(step) for step in plot.steps]
+    for line in plot.lines
+        line.layers isa InputLine && push!(lines, line.layers)
+    end
+    for line in lines
         unknown = filter(places -> any(name -> !haskey(places.followers, name), places.names[2:end]), groups)
         isempty(unknown) && return
         if term(line) !== nothing
@@ -387,22 +409,31 @@ end
 
 # The settings of the axis `name` of `places`, given those that the user and the theme set, `own` of an axis
 # by its name.
-function placed_settings(name::Symbol, places::SamePlaces, own)::NamedTuple
-    settings = merge(own(name), (; places))
+function placed_settings(name::Symbol, places::SamePlaces, own)::NamedArguments
+    settings = own(name)::NamedArguments
+    settings[:places] = places
     main = main_name(places)
-    reversed = foldl((found, other) -> agree("the axes $(join(places.names, " and "))", :reversed, found, get(own(other), :reversed, nothing)), places.names; init=nothing)
-    reversed === nothing || (settings = merge(settings, (; reversed)))
+    reversed = nothing
+    for other in places.names
+        reversed = agree("the axes $(join(places.names, " and "))", :reversed, reversed, get(own(other)::NamedArguments, :reversed, nothing))
+    end
+    reversed === nothing || (settings[:reversed] = reversed)
     (name === main || !haskey(places.followers, name)) && return settings
-    minorticks = PlacedTicks(places, name, get(settings, :minorticks, Makie.IntervalsBetween(2)))
-    settings = merge((; label=places.followers[name].title), settings, (; ticks=PlacedTicks(places, name, get(settings, :ticks, Makie.automatic)), minorticks))
+    follower = places.followers[name]
+    haskey(settings, :label) || (settings[:label] = follower.title)
+    settings[:ticks] = PlacedTicks(places, name, get(settings, :ticks, Makie.automatic))
+    settings[:minorticks] = PlacedTicks(places, name, get(settings, :minorticks, Makie.IntervalsBetween(2)))
     limits = _unobserve(get(settings, :limits, nothing))
     if limits !== nothing
-        on_main = map(limit -> limit === nothing ? nothing : value_at(places.followers[name].place, limit), limits)
-        f, range = places.followers[name].value, finite_range(places.range)
-        settings = merge(settings, (; limits=value_at(f, range[2]) < value_at(f, range[1]) ? reverse(on_main) : on_main))
+        on_main = map(limit -> limit === nothing ? nothing : value_at(follower.place, limit), limits)
+        f, range = follower.value, finite_range(places.range)
+        settings[:limits] = value_at(f, range[2]) < value_at(f, range[1]) ? reverse(on_main) : on_main
     end
-    settings = (; (key => value for (key, value) in pairs(settings) if key !== :scale)...)
-    return haskey(own(main), :scale) ? merge(settings, (; own(main).scale)) : settings
+    ## The values of the axis take the scale of the main axis.
+    delete!(settings, :scale)
+    main_settings = own(main)::NamedArguments
+    haskey(main_settings, :scale) && (settings[:scale] = main_settings[:scale])
+    return settings
 end
 
 # The axis that draws the layers of the axis `name`: `name` itself, unless it shares the places of another one.

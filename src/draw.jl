@@ -1,4 +1,3 @@
-using Dictionaries: Dictionary, dictionary
 using GridLayoutBase: Protrusion, update!
 using Makie: Makie, Axis, Axis3, Block, Figure, Fixed, GridLayout, GridPosition, GridSubposition, Label, Mixed, Right, Top, plot!, resize_to_layout!
 import Accessors
@@ -36,12 +35,12 @@ function Makie.plot(
     return FigureGrid(fig, grid)
 end
 
-_kwdict(d::Dictionary{Symbol, Any}, ::Symbol)::Dictionary{Symbol, Any} = copy(d)
+_kwdict(d::OrderedDict{Symbol, Any}, ::Symbol)::OrderedDict{Symbol, Any} = copy(d)
 
-function _kwdict(prs, keyword::Symbol)::Dictionary{Symbol, Any}
+function _kwdict(prs, keyword::Symbol)::OrderedDict{Symbol, Any}
     err = nothing
     dict = try
-        _dict::Dictionary{Symbol, Any} = dictionary(pairs(prs))
+        _dict = OrderedDict{Symbol, Any}(pairs(prs))
     catch _err
         err = _err
     end
@@ -49,7 +48,7 @@ function _kwdict(prs, keyword::Symbol)::Dictionary{Symbol, Any}
         io = IOBuffer()
         Base.showerror(io, err)
         errmsg = String(take!(io))
-        throw(ArgumentError("Can't convert value passed via the keyword `$keyword` to a `Dictionary{Symbol,Any}`. If you intended to pass a single-element `NamedTuple`, check that you didn't write `$keyword = (key = value)` as this expression resolves to just `value`. Use either `$keyword = (; key = value)` or `$keyword = (key = value,)`. The invalid value that was passed was:\n\n$(repr(prs))\n\nThe underlying error message was:\n\n$errmsg"))
+        throw(ArgumentError("Can't convert value passed via the keyword `$keyword` to an `OrderedDict{Symbol,Any}`. If you intended to pass a single-element `NamedTuple`, check that you didn't write `$keyword = (key = value)` as this expression resolves to just `value`. Use either `$keyword = (; key = value)` or `$keyword = (key = value,)`. The invalid value that was passed was:\n\n$(repr(prs))\n\nThe underlying error message was:\n\n$errmsg"))
     end
     return dict
 end
@@ -175,7 +174,7 @@ function _draw(
     return _draw(ae; figure, facet, legend, colorbar)
 end
 
-function _draw(ae::Matrix{AxisSpecEntries}; axis = Dictionary{Symbol, Any}(), figure = Dictionary{Symbol, Any}(), facet = Dictionary{Symbol, Any}(), legend = Dictionary{Symbol, Any}(), colorbar = Dictionary{Symbol, Any}(), facet_size_grid::Union{Nothing, NTuple{2, Int}} = nothing)
+function _draw(ae::Matrix{AxisSpecEntries}; axis = OrderedDict{Symbol, Any}(), figure = OrderedDict{Symbol, Any}(), facet = OrderedDict{Symbol, Any}(), legend = OrderedDict{Symbol, Any}(), colorbar = OrderedDict{Symbol, Any}(), facet_size_grid::Union{Nothing, NTuple{2, Int}} = nothing)
 
     facet_size = get(facet, :size, nothing)
     if facet_size !== nothing

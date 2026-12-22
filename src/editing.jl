@@ -231,11 +231,11 @@ function set_mapping(plot::Graphic, line::Union{Nothing,Int,Symbol}, role::Symbo
         if role in POSITIONAL_ROLES
             places = length(positional) == 1 ? (:y,) : POSITIONAL_ROLES
             for (name, place) in zip(places, positional)
-                set!(named, name, place)
+                named[name] = place
             end
             empty!(positional)
         end
-        value === nothing ? (haskey(named, role) && delete!(named, role)) : set!(named, role, value)
+        value === nothing ? (haskey(named, role) && delete!(named, role)) : (named[role] = value)
         return Layer(layer.transformation, layer.data, positional, named)
     end
     return _with_own(changed, plot, line)

@@ -4,7 +4,7 @@ import Makie: hidedecorations!, hidexdecorations!, hideydecorations!, linkaxes!,
 
 ## Options preprocessing
 
-function normalize_link(link, var, consistent, directionally_consistent)
+function normalize_link(link, var, consistent, directionally_consistent)::Symbol
     directionwise = var == :x ? :colwise : :rowwise
     default = consistent ? :all : directionally_consistent ? directionwise : :none
     link === automatic && return default

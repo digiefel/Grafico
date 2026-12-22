@@ -14,7 +14,11 @@ struct Entry
     # an `Entry` holds plot-ready data, so the `Verbatim` wrappers that mark data
     # which no scale applies to during scale resolution are stripped here
     function Entry(plottype::PlotType, positional, named)
-        return new(plottype, map(unwrap_verbatim, positional), map(unwrap_verbatim, named))
+        unwrapped = NamedArguments()
+        for (k, v) in pairs(named)
+            unwrapped[k] = unwrap_verbatim(v)
+        end
+        return new(plottype, Any[unwrap_verbatim(value) for value in positional], unwrapped)
     end
 end
 
