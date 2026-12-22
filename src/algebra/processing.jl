@@ -99,7 +99,7 @@ function getlabeledarray(layer::Layer, s)
             # categorical, but this cannot really be avoided in Julia without
             # return_type or promote_op shenanigans. It should at least be a relatively
             # rare edge case
-            return label, map(f, vs...)
+            return label, as_float(map(f, vs...))
         end
         label = map(first, labeled_arr)
         arr = map(last, labeled_arr)
@@ -109,6 +109,14 @@ function getlabeledarray(layer::Layer, s)
 
     return label, arr
 end
+
+# The numbers that a mapping reads become `Float64`, so the code that places, groups and scales them, and
+# Makie's code that draws them, compile once for any numeric column. A function in the mapping, as in
+# `:month => monthname`, still takes the values of the table. `Bool` values are categories and stay, and
+# so do other kinds of vector, such as those that remember the rows of their values.
+as_float(column) = column
+as_float(column::Vector{T}) where {T<:Real} = T <: Bool ? column : convert(Vector{Float64}, column)
+as_float(column::Vector{Union{Missing,T}}) where {T<:Real} = T <: Bool ? column : convert(Vector{Union{Missing,Float64}}, column)
 
 with_presorted_indices(arr) = arr
 function with_presorted_indices(arr::AbstractArray{<:AbstractArray{<:Presorted}})
