@@ -369,23 +369,13 @@ Base.@kwdef struct ProcessedLayer <: AbstractDrawable
     scale_assumed_channel::OrderedDict{Int, Type{<:VisualChannel}} = OrderedDict{Int, Type{<:VisualChannel}}() # positional => channel the analysis assumed when fitting in scale space, checked against the resolved layer
 end
 
-function ProcessedLayer(processedlayer::ProcessedLayer; kwargs...)
-    nt = (;
-        processedlayer.plottype,
-        processedlayer.primary,
-        processedlayer.positional,
-        processedlayer.named,
-        processedlayer.labels,
-        processedlayer.attributes,
-        processedlayer.scale_mapping,
-        processedlayer.label,
-        processedlayer.axis_names,
-        processedlayer.axes,
-        processedlayer.line,
-        processedlayer.axis_transforms,
-        processedlayer.scale_assumed_channel,
-    )
-    return ProcessedLayer(; merge(nt, values(kwargs))...)
+# A copy of `p` with the fields that the keywords give.
+function ProcessedLayer(p::ProcessedLayer; plottype = p.plottype, primary = p.primary, positional = p.positional,
+        named = p.named, labels = p.labels, attributes = p.attributes, scale_mapping = p.scale_mapping, label = p.label,
+        axis_names = p.axis_names, axes = p.axes, line = p.line, axis_transforms = p.axis_transforms,
+        scale_assumed_channel = p.scale_assumed_channel)::ProcessedLayer
+    return ProcessedLayer(plottype, primary, positional, named, labels, attributes, scale_mapping, label, axis_names, axes,
+        line, axis_transforms, scale_assumed_channel)
 end
 
 """

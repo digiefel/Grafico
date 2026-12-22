@@ -456,7 +456,7 @@ function processed_lines(lines::Vector{PlotLine}, settings=_ -> (;))::Vector{Vec
         of_line = Pair{ProcessedLayer,Any}[]
         for layer in drawn[i].layers
             layer = names !== nothing && fixes_all(layer) ? on_axes(names, layer) : layer
-            for p in process(layer, axis_transforms(name -> get(settings(name), :scale, identity), axes_of(layer))).layers
+            for p in (process(layer, axis_transforms(name -> get(settings(name), :scale, identity), axes_of(layer)))::ProcessedLayers).layers
                 shown = channel_mapping(p)
                 primary, named, labels = copy(p.primary), copy(p.named), copy(p.labels)
                 ## The roles of the header that the plot type cannot show.

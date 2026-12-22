@@ -74,7 +74,7 @@ function positional_scientific_types(p::ProcessedLayer)::Vector{ScientificType}
         for pos in p.positional]
 end
 
-channel_mapping(p::ProcessedLayer) = channel_mapping(p.plottype, p.attributes, positional_scientific_types(p))
+channel_mapping(p::ProcessedLayer) = channel_mapping(p.plottype, p.attributes, positional_scientific_types(p))::ChannelMapping
 
 function channel_mapping(plottype, attributes, scitypes::Vector{ScientificType})::ChannelMapping
     mapping = channel_mapping(plottype, scitypes...)
@@ -216,7 +216,7 @@ positional_channels(::Type{Annotation}, ::Normal, ::Normal, ::Normal, ::Normal) 
     4 => YChannel,
 ]
 
-function channel_mapping(T::Type{<:Plot}, scitypes::ScientificType...)
+function channel_mapping(T::Type{<:Plot}, scitypes::ScientificType...)::OrderedDict{Union{Int, Symbol}, Any}
     return OrderedDict{Union{Int, Symbol}, Any}([positional_channels(T, scitypes...)..., plot_attribute_channels(T)...])
 end
 
