@@ -183,7 +183,7 @@ Result(table::NamedTuple, positional, named, keys) = Result(table_of(table), pos
 # A column, such as `c.diameter`.
 Base.getproperty(result::Result, name::Symbol) = getfield(result, :table)[name]
 Base.propertynames(result::Result) = keys(getfield(result, :table))
-Base.length(result::Result) = isempty(getfield(result, :table)) ? 0 : length(first(values(getfield(result, :table))))
+Base.length(result::Result) = isempty(getfield(result, :table)) ? 0 : length(first(values(getfield(result, :table))))::Int
 Tables.istable(::Type{Result}) = true
 Tables.columnaccess(::Type{Result}) = true
 Tables.columns(result::Result) = getfield(result, :table)

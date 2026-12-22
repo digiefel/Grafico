@@ -1,6 +1,9 @@
 # Composition settings operate on Makie's own layout and axis specifications.
 # Copy the specifications, not their data, so cached child plots stay reusable.
-function _copy_layout(block::Makie.BlockSpec, copies)
+# A cell of a `GridLayoutSpec`: its rows, columns and side, and the block or grid in it.
+const GridCell = eltype(fieldtype(Makie.GridLayoutSpec, :content))
+
+function _copy_layout(block::Makie.BlockSpec, copies)::Makie.BlockSpec
     get!(copies, block) do
         copy = Makie.BlockSpec(block.type, Base.copy(block.kwargs), block.plots)
         union!(copy.then_funcs, block.then_funcs)
@@ -8,8 +11,8 @@ function _copy_layout(block::Makie.BlockSpec, copies)
     end
 end
 
-function _copy_layout(grid::Makie.GridLayoutSpec, copies)
-    cells = [position => _copy_layout(child, copies) for (position, child) in grid.content]
+function _copy_layout(grid::Makie.GridLayoutSpec, copies)::Makie.GridLayoutSpec
+    cells = GridCell[position => _copy_layout(child, copies) for (position, child) in grid.content]
     links(groups) = Vector{Makie.BlockSpec}[Makie.BlockSpec[copies[axis] for axis in group] for group in groups]
     S.GridLayout(cells;
         grid.colsizes, grid.rowsizes, grid.colgaps, grid.rowgaps,
