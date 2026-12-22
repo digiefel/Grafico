@@ -272,8 +272,8 @@ function set_scale(plot::Graphic, role::Symbol, key::Symbol, value)
     end
     scales_vec = copy(plot.scales)
     i = findlast(pair -> first(pair) === role, scales_vec)
-    prev = i === nothing ? (;) : (last(scales_vec[i]) isa NamedTuple ? last(scales_vec[i]) : NamedTuple(pairs(_normalize_scale_value(role, last(scales_vec[i])))))
-    settings = _set_key(prev, key, value)
+    settings = i === nothing ? NamedArguments() : copy(last(scales_vec[i]))
+    value === nothing ? delete!(settings, key) : (settings[key] = value)
     i === nothing ? push!(scales_vec, role => settings) : (scales_vec[i] = role => settings)
     filter!(pair -> !isempty(last(pair)), scales_vec)
     return Accessors.@set plot.scales = scales_vec

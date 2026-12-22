@@ -259,14 +259,13 @@ const PlotSpecObject = Union{AbstractAlgebraic, Result, Graphic}
 Graphic(plot::Graphic) = plot
 Graphic(plot::Union{AbstractAlgebraic, Result}) = Graphic([PlotLine(InputLine(plot, nothing), Symbol[], true)])
 
-function _merge_scale_entry(scales_vec::Vector{Pair{Symbol,Any}}, role::Symbol, nt::NamedTuple)
-    isempty(nt) && return scales_vec
+function _merge_scale_entry(scales_vec::Vector{Pair{Symbol,NamedArguments}}, role::Symbol, settings::NamedArguments)
+    isempty(settings) && return scales_vec
     i = findlast(pair -> first(pair) === role, scales_vec)
     if i === nothing
-        push!(scales_vec, role => nt)
+        push!(scales_vec, role => settings)
     else
-        prev = last(scales_vec[i])
-        scales_vec[i] = role => (prev isa NamedTuple ? merge(prev, nt) : nt)
+        scales_vec[i] = role => merge(last(scales_vec[i]), settings)
     end
     return scales_vec
 end
@@ -280,10 +279,9 @@ function apply_modifier(plot::Graphic, s::Scales)
         if haskey(d, :labels)
             filter!(pair -> first(pair) !== k, texts)
             push!(texts, k => d[:labels])
-            rest = (; (rk => rv for (rk, rv) in pairs(d) if rk !== :labels)...)
-            _merge_scale_entry(scales_vec, k, rest)
+            _merge_scale_entry(scales_vec, k, filter(pair -> first(pair) !== :labels, d))
         else
-            _merge_scale_entry(scales_vec, k, NamedTuple(pairs(d)))
+            _merge_scale_entry(scales_vec, k, copy(d))
         end
     end
     return Accessors.setproperties(plot; scales = scales_vec, texts)

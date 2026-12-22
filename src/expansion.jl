@@ -147,7 +147,7 @@ function _declare_scale_entry(key::Symbol, value)
         owner = get(_DISALLOWED_SCALE_ROLES, key, "Axes")
         throw(ArgumentError("Set `$key` on $owner(...), not Scales(...)."))
     end
-    return key => NamedTuple(pairs(_normalize_scale_value(key, value)))
+    return key => _normalize_scale_value(key, value)
 end
 
 # The `Scales(...)`, `Axes(...)`, `Theme(...)` or `theme_blank()`, `Layout(...)`, and `Inspector(...)` lines as the
@@ -208,7 +208,7 @@ function declare_settings(settings, header, header_value::Symbol, names::Vector{
         :($(QuoteNode(role)) => $LegendText(($entry, $rows, $results) -> string($text), $shared, $(QuoteNode(template))))
     end
     return [
-        Expr(:kw, :scales, :(Pair{Symbol,Any}[$(scales_exprs...)])),
+        Expr(:kw, :scales, :(Pair{Symbol,$NamedArguments}[$(scales_exprs...)])),
         Expr(:kw, :texts, :(let $shared = $rows_of; Pair{Symbol,Any}[$(texts...)] end)),
         Expr(:kw, :theme, theme_expr),
         Expr(:kw, :axes, :(NamedTuple[$(axes_exprs...)])),

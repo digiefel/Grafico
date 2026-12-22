@@ -140,7 +140,7 @@ function (settings::RoleSettings)(role::Symbol)::Dict{Symbol,Any}
     found = Dict{Symbol,Any}()
     for (name, value) in settings.plot.scales
         target(name) === target(role) || continue
-        for (key, setting) in pairs(_normalize_scale_value(name, value))
+        for (key, setting) in value
             found[key] = setting
         end
     end
@@ -253,7 +253,7 @@ function combined(plots::Vector{Graphic}, facet_scales, panel::AbstractDict, set
         plot_scales = Dict{Symbol,Dict{Symbol,Any}}()
         for (role, value) in plot.scales
             of_role = get!(Dict{Symbol,Any}, plot_scales, get(_USER_SCALE_ROLES, role, role))
-            for (key, setting) in pairs(_normalize_scale_value(role, value))
+            for (key, setting) in value
                 of_role[key] = setting
             end
         end
