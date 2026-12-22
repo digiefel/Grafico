@@ -657,9 +657,8 @@ function to_entry(P, p::ProcessedLayer, categoricalscales::AbstractDict, continu
     mapped_channels = channel_mapping(p)
     scale_mapping = p.scale_mapping
 
-    positional = map(eachindex(p.positional)) do i
-        full_rescale(p.positional[i], i, mapped_channels, scale_mapping, categoricalscales, continuousscales)
-    end
+    positional = Any[full_rescale(p.positional[i], i, mapped_channels, scale_mapping, categoricalscales, continuousscales)
+        for i in eachindex(p.positional)]
     named = NamedArguments(key => full_rescale(value, key, mapped_channels, scale_mapping, categoricalscales, continuousscales) for (key, value) in pairs(p.named))
     primary = NamedArguments()
     for (key, values) in pairs(p.primary)
@@ -679,9 +678,9 @@ function to_entry(P, p::ProcessedLayer, categoricalscales::AbstractDict, continu
         dodge_channel = dodge === :dodge_x ? DodgeXChannel : DodgeYChannel
         axis_channel = dodge === :dodge_x ? XChannel : YChannel
         if haskey(primary, dodge)
-            positional = map(eachindex(positional)) do i
-                mapped_channels[i] == axis_channel || return positional[i]
-                return compute_dodge(positional[i], dodge, primary[dodge], scale_mapping, categoricalscales, dodge_channel)
+            for i in eachindex(positional)
+                mapped_channels[i] == axis_channel || continue
+                positional[i] = compute_dodge(positional[i], dodge, primary[dodge], scale_mapping, categoricalscales, dodge_channel)
             end
             named = NamedArguments(key => mapped_channels[key] == axis_channel ? compute_dodge(values, dodge, primary[dodge], scale_mapping, categoricalscales, dodge_channel) : values
                 for (key, values) in pairs(named))
