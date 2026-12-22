@@ -42,16 +42,15 @@ end
 shape(pl::ProcessedLayer) = Broadcast.combine_axes(values(pl.primary)..., pl.positional..., values(pl.named)...)
 
 function shape(l::Layer)
-    containers = (l.positional, values(l.named))
-    wrap(x::AbstractArray) = x
-    wrap(x) = fill(x, ())
-    extract(x) = x
-    extract(x::Pair) = x[1]
-
-    wrappedvars = (wrap(extract(v)) for vs in containers for v in vs)
-
+    wrappedvars = (as_array(selected(v)) for vs in (l.positional, values(l.named)) for v in vs)
     return Broadcast.combine_axes(wrappedvars...)
 end
+# The array of a value of a mapping, or a zero-dimensional array that holds it.
+as_array(x::AbstractArray) = x
+as_array(x) = fill(x, ())
+# The value of a mapping without its title or function after `=>`.
+selected(x) = x
+selected(x::Pair) = x[1]
 
 function assert_equal(a, b)
     if !isequal(a, b)

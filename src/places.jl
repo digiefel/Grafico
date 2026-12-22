@@ -250,8 +250,8 @@ function learn_places(plot::Graphic, groups::Vector{SamePlaces}, input, axes)
             found = inherited(plot, line).layer
             for layer in (found isa Union{Layer,Layers} ? _layers(found) : Layer[])
                 any(places -> axis_value(layer, main_name(places)) !== nothing && any(name -> axis_value(layer, name) !== nothing, places.names[2:end]), unknown) || continue
-                layer, _, _ = with_rows(layer, input)
-                lined_up(first(formulas_first(layer, nothing, axes, nothing)), axes)
+                tabled, _, _ = with_rows(layer, input)
+                lined_up(first(formulas_first(tabled, nothing, axes, nothing)), axes)
             end
         end
     end
