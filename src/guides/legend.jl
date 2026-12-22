@@ -1,4 +1,3 @@
-using Dictionaries: Dictionary
 using Makie: Makie, ABLines, Annotation, Arrows2D, Band, BarPlot, BoxPlot, Contour, CrossBar, Density, ECDFPlot, Errorbars, Heatmap, Hist, HLines, HSpan, Legend, LegendElement, LineElement, Lines, LineSegments, MarkerElement, Point2, Point2f, Poly, PolyElement, QQNorm, QQPlot, RainClouds, Rangebars, Scatter, ScatterLines, Stairs, Stem, Violin, VLines, VSpan, Wireframe, to_value
 
 function legend!(
@@ -56,12 +55,11 @@ compute_legend(fg::FigureGrid; order, hide_unused = true) = compute_legend(fg.gr
 # ignore positional scales and keywords that don't support legends
 function legendable_scales(kind::Val, scales)
     in_principle_legendable = filterkeys(channel -> scale_is_legendable(kind, channel), scales)
-    disabled_legends_filtered = map(pairs(in_principle_legendable)) do (channel, dict)
-        filter(dict) do scale
-            scale.props.legend && !(channel === ColorChannel && should_use_colorbar(scale))
-        end
-    end
-    remaining = filter(!isempty, disabled_legends_filtered)
+    disabled_legends_filtered = OrderedDict{Type{<:VisualChannel}, valtype(scales)}(
+        channel => filter(((_, scale),) -> scale.props.legend && !(channel === ColorChannel && should_use_colorbar(scale)), dict)
+        for (channel, dict) in pairs(in_principle_legendable)
+    )
+    remaining = filter(((_, dict),) -> !isempty(dict), disabled_legends_filtered)
     return remaining
 end
 
@@ -109,12 +107,12 @@ function _build_layer_data_presence(processedlayers, channels, scale_ids)
     for pl in processedlayers
         # Skip processedlayers with empty data (can happen with pregrouped)
         _has_data = any(v -> v isa AbstractArray && !isempty(v), pl.positional) ||
-            any(v -> v isa AbstractArray && !isempty(v), pl.named)
+            any(v -> v isa AbstractArray && !isempty(v), values(pl.named))
         _has_data || continue
 
         sig = (pl.plottype, pl.attributes)
         mapped_channels = channel_mapping(pl)
-        all_kv = merge(Dictionary(pl.positional), pl.primary, pl.named)
+        all_kv = merge(MixedArguments(enumerate(pl.positional)), pl.primary, pl.named)
         for (channel, scale_id) in zip(channels, scale_ids)
             for (key, val) in pairs(all_kv)
                 if get(mapped_channels, key, nothing) === channel &&
@@ -150,7 +148,7 @@ function compute_legend(grid::Matrix{<:Union{AxisEntries, AxisSpecEntries}}; ord
 
     # some layers might have been explicitly labelled with `visual(label = "some label")`
     # and these need to get their own legend section
-    labelled_layers = Dictionary{Any, Vector{Any}}()
+    labelled_layers = OrderedDict{Any, Vector{Any}}()
     for pl in unique_processedlayers
         haskey(pl.attributes, :label) || continue
         label = pl.attributes[:label]
@@ -162,14 +160,14 @@ function compute_legend(grid::Matrix{<:Union{AxisEntries, AxisSpecEntries}}; ord
     # if there are no legendable scales or labelled layers, we don't need a legend
     isempty(scales) && isempty(labelled_layers) && return nothing
 
-    scales_by_symbol = Dictionary{Symbol, ScaleWithMeta}()
+    scales_by_symbol = OrderedDict{Symbol, ScaleWithMeta}()
 
     _channel_sym(::Type{A}) where {A <: VisualChannel} = scale_key(A)
 
     for (channel, scaledict) in scales
         for (scale_id, scale) in pairs(scaledict)
             symbol = scale_id === nothing ? _channel_sym(channel) : scale_id
-            insert!(scales_by_symbol, symbol, ScaleWithMeta(channel, scale_id, scale))
+            scales_by_symbol[symbol] = ScaleWithMeta(channel, scale_id, scale)
         end
     end
 
@@ -306,17 +304,16 @@ function compute_legend(grid::Matrix{<:Union{AxisEntries, AxisSpecEntries}}; ord
                     # for which the channel and the scale id match a mapping of the processed layer
                     # (so basically we're finding all mappings which have used this scale)
                     all_plotval_kwargs = map(channels, scale_ids, dpds) do channel, scale_id, (_, plotvals, _)
-                        matching_keys = filter(keys(merge(Dictionary(processedlayer.positional), processedlayer.primary, processedlayer.named))) do key
-                            get(mapped_channels, key, nothing) === channel &&
-                                get(processedlayer.scale_mapping, key, nothing) === scale_id
-                        end
+                        all_keys = keys(merge(MixedArguments(enumerate(processedlayer.positional)), processedlayer.primary, processedlayer.named))
+                        matching_keys = [key for key in all_keys if get(mapped_channels, key, nothing) === channel &&
+                            get(processedlayer.scale_mapping, key, nothing) === scale_id]
 
                         # for each mapping which used the scale, we extract the matching plot value
                         # for example the processed layer might have used the current `ColorChannel` scale
                         # on the `color` mapping keyword, so we store `{:color => red}`, `{:color => blue}`, etc,
                         # one for each value in the categorical scale
                         map(plotvals) do plotval
-                            MixedArguments(map(key -> plotval, matching_keys))
+                            MixedArguments(key => plotval for key in matching_keys)
                         end
                     end
 

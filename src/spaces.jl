@@ -27,7 +27,7 @@ function prepared(layer::Layer)
     any(v -> v isa Scaled, values(named)) && return elements_layer(layer)
     pixel_roles = [key => value for (key, value) in pairs(named) if value isa Pixels]
     isempty(pixel_roles) && return layer
-    kept = NamedArguments(Symbol[k for (k, v) in pairs(named) if !(v isa Pixels)], Any[v for v in named if !(v isa Pixels)])
+    kept = NamedArguments(k => v for (k, v) in pairs(named) if !(v isa Pixels))
     computations = [(key, pixel_source(p.channel)...) for (key, p) in pixel_roles]
     return Layer(layer.transformation ⨟ Visual(; _grafico_pixels = computations), layer.data, layer.positional, kept, layer.inherited)
 end
@@ -57,7 +57,7 @@ function with_pixels(entry::Entry)
             "pixels(:$channel) reads a position. It takes a role that is drawn, such as :color or :markersize." :
             "pixels(:$channel) reads the role $channel, which the `mapping` of the layer does not give")
         drawn = drawn_values(channel, named[channel], named)
-        set!(named, key, drawn isa AbstractVector ? map(f, drawn) : f(drawn))
+        named[key] = drawn isa AbstractVector ? map(f, drawn) : f(drawn)
     end
     return Entry(entry.plottype, entry.positional, named)
 end

@@ -700,7 +700,7 @@ function entry_samples(looks, values, processed, groups)
         attributes = MixedArguments()
         for key in [collect(keys(p.primary)); collect(keys(p.named))]
             channel = scale_of(p, mapping, key)
-            haskey(looks, channel) && insert!(attributes, key, looks[channel])
+            haskey(looks, channel) && (attributes[key] = looks[channel])
         end
         drew = any(groups) do (drawn_by, group)
             drawn_by == piece(p) && all(channel -> !haskey(group, channel) || drew_value(group[channel], values[channel]), keys(values))
@@ -718,7 +718,7 @@ function continuous_section(channel, scale, processed)
             mapping = channel_mapping(p)
             attributes = MixedArguments()
             for key in keys(p.named)
-                scale_of(p, mapping, key) == channel && insert!(attributes, key, look)
+                scale_of(p, mapping, key) == channel && (attributes[key] = look)
             end
             isempty(attributes) ? LegendElement[] : _legend_elements(p, attributes)
         end)
@@ -1136,14 +1136,14 @@ function inherit(header::Layer, line::Layer)
     own = isempty(line.positional)
     dropped_pos = Set(k for (k, v) in pairs(line.named) if v === nothing && k in (:x, :y, :z))
     positional, base_named = own ? _promote_dropped_positions(header.positional, header.named, dropped_pos) : (line.positional, header.named)
-    given = Dict(letter => length(line.positional) >= place || _gives(filter(!isnothing, line.named), letter) for (place, letter) in enumerate((:x, :y)))
+    given = Dict(letter => length(line.positional) >= place || _gives(filter(((_, v),) -> v !== nothing, line.named), letter) for (place, letter) in enumerate((:x, :y)))
     ## A place that a numbered argument of the line replaces stays empty.
     if own && any(!isnothing, map(numbered, collect(keys(line.named))))
         positional = Any[get(given, place == 1 ? :x : place == 2 ? :y : :z, false) ? nothing : value for (place, value) in enumerate(positional)]
     end
     fixed = Set(k for step in steps(line.transformation) if step isa Visual for k in keys(step.fixed))
     kept(key) = !(key in fixed) && !any(letter -> given[letter] && _gives((; key => nothing), letter), (:x, :y))
-    named = filter(!isnothing, merge(filterkeys(kept, base_named), line.named))
+    named = filter(((_, v),) -> v !== nothing, merge(filterkeys(kept, base_named), line.named))
     return Layer(header.transformation ⨟ line.transformation, header.data, positional, named, own && !isempty(positional))
 end
 
@@ -1212,7 +1212,7 @@ function _resolve(names, layer::Layer, items, axes, points, others=Pair{Symbol,A
     if !any(computes, found)
         is_list(y_value(layer)) && layer.data isa Columns || return on_axes(names, drawable(layer))
         table, y, named = one_y(layer.data.columns, y_value(layer), named)
-        stacked = Layer(layer.transformation, Columns(table), layer.positional, NamedArguments(first.(named), last.(named)), layer.inherited)
+        stacked = Layer(layer.transformation, Columns(table), layer.positional, NamedArguments(named), layer.inherited)
         return on_axes(names, drawable(with_y(stacked, y)))
     end
     layer = drawable(layer)
@@ -1253,7 +1253,7 @@ end
 x_value(layer::Layer) = get(() -> isempty(layer.positional) ? nothing : first(layer.positional), layer.named, :x)
 y_value(layer::Layer) = get(() -> length(layer.positional) >= 2 ? layer.positional[2] : nothing, layer.named, :y)
 function with_y(layer::Layer, value)::Layer
-    haskey(layer.named, :y) && return Accessors.@set layer.named = set!(copy(layer.named), :y, value)
+    haskey(layer.named, :y) && return Accessors.@set layer.named = setindex!(copy(layer.named), value, :y)
     return Accessors.@set layer.positional = Any[layer.positional[1], value, layer.positional[3:end]...]
 end
 is_list(value) = value isa AbstractVector
@@ -1266,19 +1266,19 @@ function told_apart(parts)
     first_part = last(first(parts))
     ys = [y_value(part) for (_, part) in parts]
     x = x_value(first_part)
-    (length(parts) > 1 || any(is_list, ys)) && any(is_ydims, first_part.named) || return parts
+    (length(parts) > 1 || any(is_list, ys)) && any(is_ydims, values(first_part.named)) || return parts
     legend_title(value) = value isa Pair && last(value) isa Union{AbstractString,Makie.RichText} ? last(value) : ""
     if !(first_part.data isa Columns)
         ## Values without a table have no titles: each axis goes by its name.
         length(parts) > 1 || return parts
-        return [names => (Accessors.@set part.named = map(value -> is_ydims(value) ? Bin(string(names[2])) => legend_title(value) : value, part.named)) for (names, part) in parts]
+        return [names => (Accessors.@set part.named = NamedArguments(k => is_ydims(value) ? Bin(string(names[2])) => legend_title(value) : value for (k, value) in pairs(part.named))) for (names, part) in parts]
     end
     x isa AbstractArray && return parts
     order = unique(title(value) for y in ys if y !== nothing for value in (is_list(y) ? y : [y]))
     return map(parts) do (names, part)
         y = y_value(part)
         y === nothing && return names => part
-        named = map(value -> is_ydims(value) ? binned(:ydims; by=order) => legend_title(value) : value, part.named)
+        named = NamedArguments(k => is_ydims(value) ? binned(:ydims; by=order) => legend_title(value) : value for (k, value) in pairs(part.named))
         part = Accessors.@set part.named = named
         names => with_y(part, is_list(y) ? y : [y])
     end
