@@ -756,3 +756,18 @@ end
         @test sort([point[1] for plot in drawn for point in plot[1][]]) ≈ centers
     end
 end
+
+@testset "Rain clouds and meshes have a legend" begin
+    rows = (site = repeat(["north", "south"], 10), count = 1.0:20.0, height = 20.0:-1:1, species = repeat(["oak", "birch"], inner = 10))
+    colors = mapping(color = binned(:species))
+    clouds = figure(data(rows) * mapping(binned(:species), :count) * colors * visual(RainClouds))
+    meshes = figure(data(rows) * mapping(:count, :height, :count) * colors * visual(MeshScatter))
+    for fig in (clouds, meshes)
+        legend = only(filter(block -> block isa Legend, fig.content))
+        @test [entry.label[] for entry in only(legend.entrygroups[])[2]] == ["birch", "oak"]
+    end
+    ## A click on an entry hides the parts of a cloud, which has no `visible` of its own.
+    legend = only(filter(block -> block isa Legend, clouds.content))
+    entry = first(only(legend.entrygroups[])[2])
+    @test !isempty(first(entry.elements).plots)
+end

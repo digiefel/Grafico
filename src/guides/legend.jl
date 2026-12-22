@@ -1,4 +1,4 @@
-using Makie: Makie, ABLines, Annotation, Arrows2D, Band, BarPlot, BoxPlot, Contour, CrossBar, Density, ECDFPlot, Errorbars, Heatmap, Hist, HLines, HSpan, Legend, LegendElement, LineElement, Lines, LineSegments, MarkerElement, Point2, Point2f, Poly, PolyElement, QQNorm, QQPlot, RainClouds, Rangebars, Scatter, ScatterLines, Stairs, Stem, Violin, VLines, VSpan, Wireframe, to_value
+using Makie: Makie, ABLines, Annotation, Arrows2D, Band, BarPlot, BoxPlot, Contour, CrossBar, Density, ECDFPlot, Errorbars, Heatmap, Hist, HLines, HSpan, Legend, LegendElement, LineElement, Lines, LineSegments, MarkerElement, MeshScatter, Point2, Point2f, Poly, PolyElement, QQNorm, QQPlot, RainClouds, Rangebars, Scatter, ScatterLines, Stairs, Stem, Violin, VLines, VSpan, Wireframe, to_value
 
 # The scales that the legend shows: those of a role that it can show, whose `legend` setting is on, and
 # that are no colours that a colorbar shows.
@@ -84,6 +84,11 @@ function legend_elements(T::Type{Scatter}, attributes, scale_args::MixedArgument
             markerstrokecolor = _get(T, scale_args, attributes, :strokecolor),
         ),
     ]
+end
+
+# A legend draws in two dimensions, so a disk stands for the meshes.
+function legend_elements(T::Type{MeshScatter}, attributes, scale_args::MixedArguments)
+    return [MarkerElement(color = _get(T, scale_args, attributes, :color), markerpoints = [Point2f(0.5, 0.5)], marker = :circle)]
 end
 
 function legend_elements(T::Type{<:Union{QQPlot, QQNorm}}, attributes, scale_args::MixedArguments)
