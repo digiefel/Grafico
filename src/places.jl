@@ -80,15 +80,27 @@ function with_axis_value(layer::Layer, key::Symbol, value)::Layer
 end
 
 # The axes with a number, such as `y2`, on which `layer` has values.
-numbered_axes(layer::Layer)::Vector{Symbol} = unique(Symbol[first(numbered(key)) for key in keys(layer.named)
-    if key isa Symbol && numbered(key) !== nothing && layer.named[key] !== nothing])
+function numbered_axes(layer::Layer)::Vector{Symbol}
+    found = Symbol[]
+    for (key, value) in pairs(layer.named)
+        on = numbered(key)
+        on === nothing || value === nothing || first(on) in found || push!(found, first(on))
+    end
+    return found
+end
 
 # The name of an argument on the axis `name`: `:lower` on `y2` is `:lower2`.
 on_axis(argument::Symbol, name::Symbol)::Symbol = axis_number(name) == 1 ? argument : Symbol(argument, axis_number(name))
 
 # The arguments of `layer` on the axis `name`, as `:lower2 => :lower` for `y2`.
-arguments_on(layer::Layer, name::Symbol)::Vector{Pair{Symbol,Symbol}} = [key => last(numbered(key)) for key in keys(layer.named)
-    if key isa Symbol && numbered(key) !== nothing && first(numbered(key)) === name && layer.named[key] !== nothing]
+function arguments_on(layer::Layer, name::Symbol)::Vector{Pair{Symbol,Symbol}}
+    found = Pair{Symbol,Symbol}[]
+    for (key, value) in pairs(layer.named)
+        on = numbered(key)
+        on === nothing || value === nothing || first(on) !== name || push!(found, key => last(on))
+    end
+    return found
+end
 
 # The function of a value such as `:wavelength => f => "title"`, or `identity`.
 function value_function(value)

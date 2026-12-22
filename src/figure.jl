@@ -515,8 +515,20 @@ function mapped_layers(drawn::AbstractAlgebraic)::Layers
 end
 
 # The values of each group that the layers in `drawn` draw, such as `:color => "oak"`.
-drawn_groups(drawn) = Dict{Symbol,Any}[Dict{Symbol,Any}(key => values[i] for (key, values) in pairs(primary))
-    for (_, primary) in drawn if !isempty(primary) for i in eachindex(first(values(primary)))]
+function drawn_groups(drawn)::Vector{Dict{Symbol,Any}}
+    found = Dict{Symbol,Any}[]
+    for (_, primary) in drawn
+        isempty(primary) && continue
+        for i in eachindex(first(values(primary)))
+            group = Dict{Symbol,Any}()
+            for (key, column) in pairs(primary)
+                group[key] = column[i]
+            end
+            push!(found, group)
+        end
+    end
+    return found
+end
 
 # The named roles each line can show: those of its plot types, and those that split it into subplots.
 function mappings(plot::Graphic)::Vector{Vector{Symbol}}
