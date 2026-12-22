@@ -558,7 +558,7 @@ inherited(plot::Graphic, line::InputLine) = line.result !== nothing || plot.head
 # The plot that `line`, which has settings of its own, draws in the block `plot`, with the header of the
 # block or the named result that it reads.
 function own_plot(plot::Graphic, line::InputLine)::Graphic
-    own = line.layer
+    own = line.layer::Graphic
     (own.theme === nothing && own.inspector === nothing && own.layout === nothing) || plot.header === nothing || throw(ArgumentError(
         "`Theme`, `Inspector` and `Layout` set the whole panel. In a block, write them on a line of their own."))
     line.result === nothing || return Accessors.setproperties(own; header=plot.header,
