@@ -1,9 +1,15 @@
 # Observable inputs remain ordinary Observables. Compilation is scoped to a
 # panel; display attributes are passed to Makie without recompiling analyses.
 
-# Whether `x` holds an Observable. The plot holds values of many types, such as the named tuples of its
-# settings; the walk compiles once for all of them.
-_hasobs(@nospecialize(x)) = !isempty(_sources(x))
+# Whether `x` holds an Observable. For tuples and named tuples, Julia knows the answer from their types, so
+# `mapping` and `data` return either a `Layer` or an `Observable`, which it can infer.
+_hasobs(x) = false
+_hasobs(::Makie.Observable) = true
+_hasobs(x::Tuple) = any(_hasobs, x)
+_hasobs(x::NamedTuple) = any(_hasobs, values(x))
+_hasobs(x::Pair) = _hasobs(first(x)) || _hasobs(last(x))
+_hasobs(x::InputLine) = _hasobs(x.layer)
+_hasobs(x::Graphic) = !isempty(_sources(x))
 
 _unobserve(x) = x
 _unobserve(x::Makie.Observable) = _unobserve(x[])

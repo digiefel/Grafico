@@ -74,17 +74,22 @@ end
 
 # The settings that the `Axes` of `plot` and of the plots in its lines give the panel and each of its axes,
 # such as `(; title = "Oslo", y2 = (; label = "Rain"))`. All these plots have to agree.
-function panel_settings(plot::Graphic)::NamedTuple
-    without_points(step) = (; (key => value for (key, value) in pairs(step) if key !== :points)...)
+function panel_settings(plot::Graphic)::NamedArguments
     types = unique(step.axis for step in plot.axes if haskey(step, :axis))
     length(types) <= 1 || throw(ArgumentError(
         "Two Axes settings choose the axis types $(join(types, " and ")); a plot has one."))
-    found = foldl((settings, step) -> _merge_theme_settings(settings, without_points(step)), plot.axes; init=(;))
+    ## A later `Axes` replaces a setting, and merges the settings of an axis, such as `y = (; label = "Rain")`.
+    found = NamedArguments()
+    for step in plot.axes, (key, value) in pairs(step)
+        key === :points && continue
+        old = get(found, key, nothing)
+        found[key] = old isa NamedTuple && value isa NamedTuple ? _merge_theme_settings(old, value) : value
+    end
     for line in plot.lines
         term(line) === nothing && continue
-        for (key, value) in pairs(panel_settings(term(line)))
+        for (key, value) in panel_settings(term(line))
             owner = is_axis_name(key) ? "the $key axis" : "the panel"
-            found = merge(found, (; key => agree(owner, key, get(found, key, nothing), value)))
+            found[key] = agree(owner, key, get(found, key, nothing), value)
         end
     end
     return found
@@ -102,13 +107,18 @@ function axis_settings(given, theme::Union{Nothing,PlotTheme})
     given = Dict{Symbol,Any}(pairs(given))
     return AxisSettings(given, Dict{Symbol,Any}(pairs(_theme_block(theme, :Axis))), SamePlaces[get(given, :places, ())...])
 end
-function (settings::AxisSettings)(name::Symbol)::NamedTuple
+function (settings::AxisSettings)(name::Symbol)::NamedArguments
     (; given, defaults, places) = settings
     function own(name::Symbol)
         letter = axis_letter(name)
-        from_theme = (; (key => defaults[Symbol(letter, part)] for (key, part) in (:scale => :scale, :position => :axisposition)
-            if haskey(defaults, Symbol(letter, part)))...)
-        return merge(from_theme, get(given, name, (;)))
+        found = NamedArguments()
+        for (key, part) in (:scale => :scale, :position => :axisposition)
+            haskey(defaults, Symbol(letter, part)) && (found[key] = defaults[Symbol(letter, part)])
+        end
+        for (key, value) in pairs(get(given, name, (;)))
+            found[key] = value
+        end
+        return found
     end
     group = findfirst(group -> name in group.names, places)
     return group === nothing ? own(name) : placed_settings(name, places[group], own)
@@ -123,10 +133,17 @@ struct RoleSettings <: Function
     axes::Function
 end
 role_settings(plot::Graphic, axes::Function) = RoleSettings(plot, axes)
-function (settings::RoleSettings)(role::Symbol)
-    is_axis_name(role) && return settings.axes(role)
+function (settings::RoleSettings)(role::Symbol)::NamedArguments
+    is_axis_name(role) && return settings.axes(role)::NamedArguments
     target(role) = get(_USER_SCALE_ROLES, role, role)
-    return foldl(merge, [(; pairs(_normalize_scale_value(name, value))...) for (name, value) in settings.plot.scales if target(name) === target(role)]; init=(;))
+    found = NamedArguments()
+    for (name, value) in settings.plot.scales
+        target(name) === target(role) || continue
+        for (key, setting) in pairs(_normalize_scale_value(name, value))
+            found[key] = setting
+        end
+    end
+    return found
 end
 
 # The settings of a block, `plot`, for its line `own`. A line that describes a scale of its own, such as
