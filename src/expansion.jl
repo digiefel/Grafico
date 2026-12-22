@@ -509,29 +509,28 @@ The plot drawn over `input`: its named lines run in order, then its lines read t
 `input`, or of the results of the named lines, and its legend texts and annotations take those
 results. A plot with data of its own, such as `data(df)`, has nothing to read and stays as it is.
 """
-function resolve(plot::Graphic, input, results=Dict{Symbol,Any}(); axes=nothing)
-    if axes === nothing
-        plot = with_places(plot)
-        axes = axis_settings(plot)
-        learn_places(plot, get(panel_settings(plot), :places, SamePlaces[]), input, axes)
-    end
-    axes = role_settings(plot, axes)
+function resolve(given::Graphic, input, results=Dict{Symbol,Any}(); axes=nothing)
+    ## The block that settles the places of the axes takes them from its lines; its terms take them from it.
+    plot = axes === nothing ? with_places(given)::Graphic : given
+    settings = axes === nothing ? axis_settings(plot) : axes
+    axes === nothing && learn_places(plot, get(panel_settings(plot), :places, SamePlaces[]), input, settings)
+    roles = role_settings(plot, settings)
     results = copy(results)
     for (name, line) in plot.steps
-        results[name] = resolve(inherited(plot, line), input, results, axes)
+        results[name] = resolve(inherited(plot, line), input, results, roles)
     end
     rows = IdDict{Any,Any}()
     texts = Pair{Symbol,Any}[role => (text isa LegendText ? resolve(text, input, results, rows) : text) for (role, text) in plot.texts]
     ## A line with settings of its own computes with them, and takes the others from the block. The
     ## settings of an axis are those of all lines, which share it.
     block = Accessors.@set plot.texts = texts
-    lines = [term(line) !== nothing && line.layers isa InputLine ?
-        PlotLine(resolve(under(block, own_plot(plot, line.layers)), input, results; axes), Symbol[], line.drawn) : line.layers isa InputLine ?
-        PlotLine(resolve(inherited(plot, line.layers), input, results, axes; header=plot.header), shared_roles(plot, line.layers), line.drawn,
+    lines = PlotLine[term(line) !== nothing && line.layers isa InputLine ?
+        PlotLine(resolve(under(block, own_plot(plot, line.layers)), input, results; axes=roles), Symbol[], line.drawn) : line.layers isa InputLine ?
+        PlotLine(resolve(inherited(plot, line.layers), input, results, roles; header=plot.header), shared_roles(plot, line.layers), line.drawn,
             line.layers.result) : line
         for line in plot.lines]
-    check_shapes([inherited(plot, line.layers).layer for line in plot.lines if line.layers isa InputLine && term(line) === nothing], axes)
-    return Accessors.setproperties(plot; lines, steps=Pair{Symbol,InputLine}[], texts)
+    check_shapes(Any[inherited(plot, line.layers).layer for line in plot.lines if line.layers isa InputLine && term(line) === nothing], roles)
+    return Accessors.setproperties(plot; lines, steps=Pair{Symbol,InputLine}[], texts)::Graphic
 end
 
 """

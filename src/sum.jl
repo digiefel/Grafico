@@ -116,11 +116,17 @@ end
 axis_settings(plot::Graphic) = axis_settings(panel_settings(plot), plot.theme)
 
 # The function that gives the settings of a role by its name: those of an axis, from `axes`, or those of
-# `Scales`, such as `(; scale = log10)` for `:color`.
-function role_settings(plot::Graphic, axes)
+# `Scales`, such as `(; scale = log10)` for `:color`. A plot inside a block takes the settings of the axes
+# from the block; the type stays the same at any depth, so the functions that take it compile once.
+struct RoleSettings <: Function
+    plot::Graphic
+    axes::Function
+end
+role_settings(plot::Graphic, axes::Function) = RoleSettings(plot, axes)
+function (settings::RoleSettings)(role::Symbol)
+    is_axis_name(role) && return settings.axes(role)
     target(role) = get(_USER_SCALE_ROLES, role, role)
-    return role -> is_axis_name(role) ? axes(role) :
-        foldl(merge, [(; pairs(_normalize_scale_value(name, value))...) for (name, value) in plot.scales if target(name) === target(role)]; init=(;))
+    return foldl(merge, [(; pairs(_normalize_scale_value(name, value))...) for (name, value) in settings.plot.scales if target(name) === target(role)]; init=(;))
 end
 
 # The settings of a block, `plot`, for its line `own`. A line that describes a scale of its own, such as
