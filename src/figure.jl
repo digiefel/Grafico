@@ -208,20 +208,28 @@ function panels_spec(plot::Graphic; axis=(;), legend=(;), colorbar=(;), facet=(;
     plots = plots_of(plot)
     (; layers, runs, axes, scales, texts) = combined(plots, facet_scales, panel, settings,
         plot.theme === nothing ? Makie.Attributes() : makie_theme(plot.theme), axis)
-    ae = compute_axes_grid(ProcessedLayers(first.(layers)), scales; axes, runs, facet=_kwdict(facet, :facet),
+    ae = compute_axes_grid(ProcessedLayers(ProcessedLayer[first(pair) for pair in layers]), scales; axes, runs, facet=_kwdict(facet, :facet),
         header_labels=_header_labels(plot.header))::Array{AxisSpecEntries,3}
 
     ## The plots of each Makie axis, and the place of the first one among those of all axes, which the
     ## legend uses to find the plots that an entry shows.
-    counts = [length(ase.processedlayers) for ase in ae]
-    offsets = reshape(cumsum([0; vec(counts)])[1:end-1], size(counts))
+    counts = Int[length(ase.processedlayers) for ase in ae]
+    offsets = similar(counts)
+    total = 0
+    for i in eachindex(counts)
+        offsets[i] = total
+        total += counts[i]
+    end
     plot_slots = Vector{Union{Nothing,Makie.Plot}}(nothing, sum(counts))
     insets = gathered(plot)
     ## An inset shows the plots on the first x and y axis of the first panel with data. If there are none,
     ## it shows the first plots of the panel.
     first_drawn = something(findfirst(ase -> !isempty(ase.entries), ae), first(CartesianIndices(ae)))
-    on_first_axes = [CartesianIndex(first_drawn[1], first_drawn[2], k) for k in eachindex(runs)
-        if runs[k] == first(runs) && !isempty(ae[first_drawn[1], first_drawn[2], k].entries)]
+    on_first_axes = CartesianIndex{3}[]
+    for k in eachindex(runs)
+        index = CartesianIndex(first_drawn[1], first_drawn[2], k)
+        runs[k] == first(runs) && !isempty(ae[index].entries) && push!(on_first_axes, index)
+    end
     inset_axes = isempty(insets) ? CartesianIndex{3}[] : isempty(on_first_axes) ? [first_drawn] : on_first_axes
     drawn_plots(index) = Makie.PlotSpec[_entry_spec(_resolve_entry_measures(entry, ae[index])) for entry in ae[index].entries]
     function build(index)
@@ -243,7 +251,13 @@ function panels_spec(plot::Graphic; axis=(;), legend=(;), colorbar=(;), facet=(;
     end
     placed = place_panels(ae, runs, settings, linked_names(get(panel, :link, ())), build; facet)
     cells = placed.cells
-    isempty(inset_axes) || _append_inset_axes!(cells, placed.cell(first(inset_axes)), reduce(vcat, map(drawn_plots, inset_axes)), insets)
+    if !isempty(inset_axes)
+        inset_plots = Makie.PlotSpec[]
+        for index in inset_axes
+            append!(inset_plots, drawn_plots(index))
+        end
+        _append_inset_axes!(cells, placed.cell(first(inset_axes)), inset_plots, insets)
+    end
 
     ## The place of the legend. Its row and column count panels, so they skip the rows and columns that
     ## hold only an axis.
@@ -292,7 +306,10 @@ function panels_spec(plot::Graphic; axis=(;), legend=(;), colorbar=(;), facet=(;
         end
     end
     rows_down, cols_right = shift
-    any(!=(0), shift) && (cells = [(p[1] .+ rows_down, p[2] .+ cols_right, p[3:end]...) => s for (p, s) in cells])
+    ## A row or column, or a range of them, moved by `by`.
+    moved(at::Integer, by::Int) = at + by
+    moved(at::AbstractUnitRange, by::Int) = (first(at) + by):(last(at) + by)
+    any(!=(0), shift) && (cells = [(moved(p[1], rows_down), moved(p[2], cols_right), p[3:end]...) => s for (p, s) in cells])
     grid = S.GridLayout(cells; placed.xaxislinks, placed.yaxislinks)::Makie.GridLayoutSpec
     grid = sized_layout(grid, placed, shift, plot.layout === nothing ? Dict{Symbol,Any}() : Dict{Symbol,Any}(pairs(plot.layout.settings)))
     if get(colorbar,:show,true)
