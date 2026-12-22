@@ -233,8 +233,10 @@ pregrouped(args...; kwargs...) = data(Pregrouped()) * mapping(args...; kwargs...
 # A table of data as columns. `code` is the code that gave the table in a `@plot` block, such as
 # `rows` for `data(rows)`, or `nothing`. `form` turns a group of the columns back into the kind of
 # table that was given, which `apply(f)` passes to `f`.
-struct Columns{T}
-    columns::T
+struct Columns
+    ## Without the type of the table, which holds the names of its columns, the functions that read the
+    ## columns compile once for any table.
+    columns::Any
     code::Any
     form::Any
 end
