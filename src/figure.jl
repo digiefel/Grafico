@@ -115,11 +115,25 @@ struct _LegendBindHook{F} <: Function
 end
 (h::_LegendBindHook)(leg) = h.apply(leg)
 function _LegendBindHook(spec::Makie.BlockSpec, sections, plot_slots)
-    values(attributes) = Dict(k => to_value(v) for (k, v) in attributes)
-    entries = [(title, [([(typeof(e), values(e.attributes)) for e in entry.elements], values(entry.attributes)) for entry in group])
-        for (title, group) in spec.kwargs[:entrygroups]]
-    return _LegendBindHook(leg -> _bind_legend_plots!(leg, sections, plot_slots),
-        (filter(p -> first(p) !== :entrygroups, spec.kwargs), entries), sections, plot_slots)
+    function values(attributes)
+        found = Dict{Symbol,Any}()
+        for (k, v) in attributes
+            found[k] = to_value(v)
+        end
+        return found
+    end
+    entries = Any[]
+    for (title, group) in spec.kwargs[:entrygroups]
+        of_group = Any[]
+        for entry in group
+            elements = Any[(typeof(e), values(e.attributes)) for e in entry.elements]
+            push!(of_group, (elements, values(entry.attributes)))
+        end
+        push!(entries, (title, of_group))
+    end
+    kwargs = copy(spec.kwargs)
+    delete!(kwargs, :entrygroups)
+    return _LegendBindHook(leg -> _bind_legend_plots!(leg, sections, plot_slots), (kwargs, entries), sections, plot_slots)
 end
 
 _resolve_slot(slots::AbstractVector, idx::Int) = 1 <= idx <= length(slots) ? slots[idx] : nothing
@@ -800,7 +814,12 @@ function categorical_section(section::Vector{ScaleKey}, scales::OrderedDict{Scal
         end
         push!(places, place)
     end
-    found = found[sortperm(places)]
+    ## Sorting by the last place first, then by each earlier one, keeps the order of equal places.
+    order = collect(1:length(found))
+    for k in length(section):-1:1
+        order = order[sortperm(Int[places[i][k] for i in order])]
+    end
+    found = found[order]
     samples, texts, indices = Vector{LegendElement}[], Any[], Vector{Int}[]
     for combination in found
         values, entry_looks = Dict{ScaleKey,Any}(), Dict{ScaleKey,Any}()
@@ -1310,16 +1329,38 @@ function inherit(header::Layer, line::Layer)
     line.data === nothing || return line
     fixes_all(line) && return line
     own = isempty(line.positional)
-    dropped_pos = Set(k for (k, v) in pairs(line.named) if v === nothing && k in (:x, :y, :z))
+    dropped_pos = Set{Symbol}()
+    set_named = NamedArguments()
+    for (k, v) in pairs(line.named)
+        v === nothing && k in (:x, :y, :z) && push!(dropped_pos, k)
+        v === nothing || (set_named[k] = v)
+    end
     positional, base_named = own ? _promote_dropped_positions(header.positional, header.named, dropped_pos) : (line.positional, header.named)
-    given = Dict(letter => length(line.positional) >= place || _gives(filter(((_, v),) -> v !== nothing, line.named), letter) for (place, letter) in enumerate((:x, :y)))
+    given = Dict{Symbol,Bool}()
+    for (place, letter) in enumerate((:x, :y))
+        given[letter] = length(line.positional) >= place || any(key -> _gives(key, letter), keys(set_named))
+    end
     ## A place that a numbered argument of the line replaces stays empty.
-    if own && any(!isnothing, map(numbered, collect(keys(line.named))))
+    if own && any(key -> numbered(key) !== nothing, keys(line.named))
         positional = Any[get(given, place == 1 ? :x : place == 2 ? :y : :z, false) ? nothing : value for (place, value) in enumerate(positional)]
     end
-    fixed = Set(k for step in steps(line.transformation) if step isa Visual for k in keys(step.fixed))
-    kept(key) = !(key in fixed) && !any(letter -> given[letter] && _gives((; key => nothing), letter), (:x, :y))
-    named = filter(((_, v),) -> v !== nothing, merge(filterkeys(kept, base_named), line.named))
+    fixed = Set{Symbol}()
+    for step in steps(line.transformation)
+        step isa Visual && union!(fixed, keys(step.fixed))
+    end
+    kept(key) = !(key in fixed) && !any(letter -> given[letter] && _gives(key, letter), (:x, :y))
+    ## The line's own values replace those of the header, and a value `nothing` removes the role.
+    merged = NamedArguments()
+    for (k, v) in pairs(base_named)
+        kept(k) && (merged[k] = v)
+    end
+    for (k, v) in pairs(line.named)
+        merged[k] = v
+    end
+    named = NamedArguments()
+    for (k, v) in merged
+        v === nothing || (named[k] = v)
+    end
     return Layer(header.transformation ⨟ line.transformation, header.data, positional, named, own && !isempty(positional))
 end
 

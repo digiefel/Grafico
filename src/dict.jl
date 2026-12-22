@@ -9,7 +9,13 @@ const MixedArguments = OrderedDict{KeyType, Any}
 # make a copy with distinct keys
 set(d::AbstractDict, ps::Pair...) = merge(d, OrderedDict(ps))
 
-filterkeys(f, d::AbstractDict) = filter(((k, _),) -> f(k), d)
+function filterkeys(f, d::AbstractDict)
+    found = empty(d)
+    for (k, v) in pairs(d)
+        f(k) && (found[k] = v)
+    end
+    return found
+end
 
 function separate_by_key_value(f, d::AbstractDict)
     d1, d2 = empty(d), empty(d)
