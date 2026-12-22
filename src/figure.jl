@@ -624,7 +624,7 @@ end
 
 # The groups that the pieces of a legend drew: the piece, and the value of each categorical scale that it
 # shows, by the scale.
-const DrawnGroups = Vector{Pair{Tuple{Type,NamedArguments},Dict{ScaleKey,Any}}}
+const DrawnGroups = Vector{Pair{Tuple{Type,Dict{Symbol,Any}},Dict{ScaleKey,Any}}}
 
 # The legend's sections: the categorical scales' sections, then one for each continuous scale, then one
 # for the pieces with their own label. A section without entries is left out. `all_groups` are the

@@ -2,19 +2,19 @@ using Makie: Makie, Axis, Axis3, PolarAxis, Figure, plot!
 import FileIO
 
 """
-    Entry(plottype::PlotType, positional::Arguments, named::NamedArguments)
+    Entry(plottype::PlotType, positional::Arguments, named::Dict{Symbol,Any})
 
 Define plottype as well as positional and named arguments for a single plot.
 """
 struct Entry
     plottype::PlotType
     positional::Arguments
-    named::NamedArguments
+    named::Dict{Symbol,Any}
 
     # an `Entry` holds plot-ready data, so the `Verbatim` wrappers that mark data
     # which no scale applies to during scale resolution are stripped here
     function Entry(plottype::PlotType, positional, named)
-        unwrapped = NamedArguments()
+        unwrapped = Dict{Symbol,Any}()
         for (k, v) in pairs(named)
             unwrapped[k] = unwrap_verbatim(v)
         end
@@ -27,14 +27,14 @@ end
 struct AxisSpec
     type::Union{Type{Axis}, Type{Axis3}, Type{PolarAxis}}
     position::Tuple{Int, Int}
-    attributes::NamedArguments
+    attributes::Dict{Symbol,Any}
 end
 
 # Makie's spec API finds the scene of each axis it creates, and knows it for Axis and Axis3 only.
 # TODO: move into Makie, next to `get_scene(::Axis3)` in makielayout/helpers.jl.
 Makie.get_scene(axis::PolarAxis) = axis.scene
 
-extract_type(; type = Axis, options...) = type, NamedArguments(options)
+extract_type(; type = Axis, options...) = type, Dict{Symbol,Any}(options)
 
 function AxisSpec(position, options)
     type, attributes = extract_type(; pairs(options)...)

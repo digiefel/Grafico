@@ -194,7 +194,7 @@ _entry_argument(value) = value
 
 function _entry_spec(entry)
     entry = Entry(entry.plottype, map(_entry_argument, entry.positional),
-                  NamedArguments(k => _entry_argument(v) for (k, v) in pairs(entry.named)))
+                  Dict{Symbol,Any}(k => _entry_argument(v) for (k, v) in pairs(entry.named)))
     if any(value -> value isa Makie.Observable,values(entry.named))
         Makie.PlotSpec(LiveEntry,entry)
     else

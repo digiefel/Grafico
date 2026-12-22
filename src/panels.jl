@@ -372,7 +372,7 @@ function place_panels(grid::Array{AxisSpecEntries,3}, runs::Vector{Tuple{Symbol,
     end
 
     ## One label for an axis that several rows or columns of panels show.
-    spans = @NamedTuple{name::Symbol, at::Symbol, edges::Vector{CartesianIndex{2}}, reference::NamedArguments}[]
+    spans = @NamedTuple{name::Symbol, at::Symbol, edges::Vector{CartesianIndex{2}}, reference::Dict{Symbol,Any}}[]
     for name in names
         is2d && shares_label[name] === :all || continue
         letter, at = axis_letter(name), side(name, settings)
@@ -540,9 +540,9 @@ end
 # The Makie axis that draws only the axis `name`, away from its panel. `panel` holds the attributes of the
 # Makie axis of the panel with the same scale.
 # TODO: with an `aspect`, the panel fills only part of its cell, but this axis has the size of the cell.
-function further_axis(name::Symbol, at::Symbol, settings, panel::NamedArguments, position)
+function further_axis(name::Symbol, at::Symbol, settings, panel::Dict{Symbol,Any}, position)
     letter, other, thickness, len = axis_letter(name) === :x ? (:x, :y, :height, :width) : (:y, :x, :width, :height)
-    found = NamedArguments()
+    found = Dict{Symbol,Any}()
     ## The Makie axis of the panel hides the label, numbers and ticks that this one shows.
     drawn_here = (:labelvisible, _TICKS...)
     for (key, value) in pairs(panel)
@@ -556,13 +556,13 @@ function further_axis(name::Symbol, at::Symbol, settings, panel::NamedArguments,
     foreach(spine -> (found[Symbol(spine, :spinevisible)] = spine === at), keys(_BEYOND))
     foreach(((key, value),) -> (found[key] = value), spine_attributes(name, at, settings))
     limits = to_value(get(panel, :limits, (nothing, nothing)))
-    merge!(found, NamedArguments(pairs((; limits=letter === :x ? (limits[1], nothing) : (nothing, limits[2]), backgroundcolor=:transparent, thickness => 0))))
+    merge!(found, Dict{Symbol,Any}(pairs((; limits=letter === :x ? (limits[1], nothing) : (nothing, limits[2]), backgroundcolor=:transparent, thickness => 0))))
     haskey(panel, len) && (found[len] = panel[len])
     return AxisSpec(Axis, position, found)
 end
 
 # The label of a facet, above its panel or on the right of its row, in the style of the titles.
-function facet_label(attributes::NamedArguments, text, at::Symbol; tellheight=true)
+function facet_label(attributes::Dict{Symbol,Any}, text, at::Symbol; tellheight=true)
     defaults = Makie.block_defaults(Axis, Dict(), nothing)
     style = (; (key => to_value(get(attributes, Symbol(:title, key), defaults[Symbol(:title, key)])) for key in (:color, :font, :size, :visible))...)
     padding = ntuple(i -> i == (at === :right ? 1 : 3) ? defaults[:titlegap] : 0.0f0, 4)

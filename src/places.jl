@@ -205,8 +205,8 @@ end
 
 # The settings that `scaled(name)` computes with: for an axis that follows another one, the function that
 # gives the place of a value, and the way back.
-function computing_settings(name::Symbol, axes)::NamedArguments
-    settings = axes(name)::NamedArguments
+function computing_settings(name::Symbol, axes)::Dict{Symbol,Any}
+    settings = axes(name)::Dict{Symbol,Any}
     haskey(settings, :places) && haskey((settings[:places]::SamePlaces).followers, name) || return settings
     found, scale = (settings[:places]::SamePlaces).followers[name], get(settings, :scale, identity)
     settings = copy(settings)
@@ -409,13 +409,13 @@ end
 
 # The settings of the axis `name` of `places`, given those that the user and the theme set, `own` of an axis
 # by its name.
-function placed_settings(name::Symbol, places::SamePlaces, own)::NamedArguments
-    settings = own(name)::NamedArguments
+function placed_settings(name::Symbol, places::SamePlaces, own)::Dict{Symbol,Any}
+    settings = own(name)::Dict{Symbol,Any}
     settings[:places] = places
     main = main_name(places)
     reversed = nothing
     for other in places.names
-        reversed = agree("the axes $(join(places.names, " and "))", :reversed, reversed, get(own(other)::NamedArguments, :reversed, nothing))
+        reversed = agree("the axes $(join(places.names, " and "))", :reversed, reversed, get(own(other)::Dict{Symbol,Any}, :reversed, nothing))
     end
     reversed === nothing || (settings[:reversed] = reversed)
     (name === main || !haskey(places.followers, name)) && return settings
@@ -431,7 +431,7 @@ function placed_settings(name::Symbol, places::SamePlaces, own)::NamedArguments
     end
     ## The values of the axis take the scale of the main axis.
     delete!(settings, :scale)
-    main_settings = own(main)::NamedArguments
+    main_settings = own(main)::Dict{Symbol,Any}
     haskey(main_settings, :scale) && (settings[:scale] = main_settings[:scale])
     return settings
 end

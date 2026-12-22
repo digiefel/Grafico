@@ -57,7 +57,7 @@ function (m::MarkVisual)(input::ProcessedLayer)
         delete!(primary, key)
     end
     return ProcessedLayer(input; plottype = MarkPlot, named, primary,
-        attributes = merge(input.attributes, NamedArguments(:mark => m.mark, :fields => m.constants)))
+        attributes = merge(input.attributes, Dict{Symbol,Any}(:mark => m.mark, :fields => m.constants)))
 end
 
 # The number of rows of each group of a layer.
