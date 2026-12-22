@@ -82,6 +82,7 @@ function panel_settings(plot::Graphic)::Dict{Symbol,Any}
     found = Dict{Symbol,Any}()
     for step in plot.axes, (key, value) in pairs(step)
         key === :points && continue
+        key === :link && (value = link_groups(value))
         old = get(found, key, nothing)
         found[key] = old isa NamedTuple && value isa NamedTuple ? _merge_theme_settings(old, value) : value
     end
@@ -285,7 +286,7 @@ function combined(plots::Vector{Graphic}, facet_scales, panel::AbstractDict, set
     all_drawn(plot) = (drawn = true; for line in plot.lines; drawn &= line.drawn; end; drawn)
     if all(all_drawn, plots)
         set = Symbol[name for name in keys(panel)]
-        for group in linked_names(get(panel, :link, ()))
+        for group in linked_names(get(panel, :link, LinkGroups())::LinkGroups)
             append!(set, group)
         end
         for name in set
@@ -356,10 +357,10 @@ function combined(plots::Vector{Graphic}, facet_scales, panel::AbstractDict, set
     end
 
     ## A layer with a position on z draws in 3D.
-    type = get(panel, :axis, :z in mapped ? Makie.Axis3 : Makie.Axis)::Type
+    type = get(panel, :axis, :z in mapped ? Makie.Axis3 : Makie.Axis)::AxisType
     type === Makie.Axis || length(runs) == 1 || throw(ArgumentError(
         "Only an `Axis` draws several x or y axes; $(nameof(type)) has one of each."))
-    link = linked_names(get(panel, :link, ()))
+    link = linked_names(get(panel, :link, LinkGroups())::LinkGroups)
     allowed = _axis_attributes(type)
     attributes = Dict{Symbol,Any}[]
     for pair in runs

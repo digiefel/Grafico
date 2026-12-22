@@ -66,9 +66,11 @@ end
 
 # The name of the first axis in the group that `link` gives `name`, such as `:y` for `:y2` after
 # `link = (:y, :y2)`. Without a group, it is the axis itself.
-function linked_to(name::Symbol, link)::Symbol
-    group = findfirst(group -> name in group, collect(_link_groups(link)))
-    return group === nothing ? name : first(collect(_link_groups(link))[group])
+function linked_to(name::Symbol, link::Vector{Vector{Symbol}})::Symbol
+    for group in link
+        name in group && return first(group)
+    end
+    return name
 end
 
 # The limits of an axis: its own, or those that another axis of its group in `link` sets.

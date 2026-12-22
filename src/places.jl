@@ -45,11 +45,11 @@ Base.show(io::IO, places::SamePlaces) = print(io, "(", join(scaled.(places.names
 function with_places(plot::Graphic)::Graphic
     given = panel_settings(plot)
     haskey(given, :places) && return plot
-    groups = filter(group -> any(name -> name isa Scaled, group), collect(_link_groups(get(given, :link, ()))))
+    groups = filter(group -> any(name -> name isa Scaled, group), get(given, :link, LinkGroups())::LinkGroups)
     isempty(groups) && return plot
     settings = axis_settings(given, plot.theme)
     places = map(groups) do group
-        names = sort(Symbol[name.channel for name in group]; by=axis_number)
+        names = sort(Symbol[(name::Scaled).channel for name in group]; by=axis_number)
         ## The scale of a theme applies to the main axis, and the others take it from there.
         has_scale(name) = haskey(name === first(names) ? settings(name) : get(given, name, (;)), :scale)
         SamePlaces(names, Dict{Symbol,Any}(name => _unobserve(settings(name)[:scale]) for name in names if has_scale(name)))
@@ -58,7 +58,7 @@ function with_places(plot::Graphic)::Graphic
 end
 
 # The names of the axes that Makie links in each group of `link`.
-linked_names(link)::Vector{Vector{Symbol}} = Vector{Symbol}[Symbol[name isa Scaled ? name.channel : name for name in group] for group in _link_groups(link)]
+linked_names(link::LinkGroups)::Vector{Vector{Symbol}} = Vector{Symbol}[Symbol[name isa Scaled ? name.channel::Symbol : name for name in group] for group in link]
 
 ## The values of a layer
 

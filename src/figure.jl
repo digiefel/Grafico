@@ -249,7 +249,7 @@ function panels_spec(plot::Graphic; axis=(;), legend=(;), colorbar=(;), facet=(;
         end))
         return block
     end
-    placed = place_panels(ae, runs, settings, linked_names(get(panel, :link, ())), build; facet)
+    placed = place_panels(ae, runs, settings, linked_names(get(panel, :link, LinkGroups())::LinkGroups), build; facet)
     cells = placed.cells
     if !isempty(inset_axes)
         inset_plots = Makie.PlotSpec[]
