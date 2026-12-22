@@ -181,20 +181,23 @@ function process_mappings(layer::Layer)
         push!(positional, values)
         store!(labels, i, label)
     end
-    ## The values of `col`, `group` and the other roles that are always categories keep their type, so that
+    ## The values of `col`, `dodge` and the other roles that are always categories keep their type, so that
     ## the year 2001 stays `2001`.
     for (k, v) in pairs(layer.named)
-        label, values = getlabeledarray(layer, v, hardcoded_mapping(k) === nothing)
+        label, values = getlabeledarray(layer, v, !always_categories(k))
         store!(named, k, values)
         store!(labels, k, label)
     end
 
-    # we know that the hardcoded mappings are categorical, so we can just always sort
-    # those into primary even if users pass something like integers, which is very common
-    primary, named = separate_by_key_value((k, v) -> hardcoded_mapping(k) !== nothing || iscategoricalcontainer(v), named)
+    # these roles are categorical, so we can just always sort them into primary
+    # even if users pass something like integers, which is very common
+    primary, named = separate_by_key_value((k, v) -> always_categories(k) || iscategoricalcontainer(v), named)
 
     return ProcessedLayer(; primary, positional, named, labels)
 end
+
+# Whether the role `key` only tells groups apart, so that its values are categories even if they are numbers.
+always_categories(key::Symbol) = hardcoded_mapping(key) !== nothing || key in (:dodge, :stack, :side)
 
 analysis_typename(f) = nameof(typeof(f))
 

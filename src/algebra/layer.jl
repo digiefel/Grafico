@@ -662,8 +662,10 @@ mergeable(::Type{<:Violin}, primary) = true
 mergeable(::Type{<:Union{BarPlot, CrossBar}}, primary) = true
 # merge waterfall plots
 mergeable(::Type{<:Waterfall}, primary) = true
-# merge dodged boxplots
-mergeable(::Type{<:BoxPlot}, primary) = haskey(primary, :dodge)
+# merge dodged boxplots and rain clouds, so that each knows how many groups share its place
+mergeable(::Type{<:Union{BoxPlot, Makie.RainClouds}}, primary) = haskey(primary, :dodge)
+# merge dodged or stacked histograms, whose groups share their bins
+mergeable(::Type{<:Makie.Hist}, primary) = haskey(primary, :dodge) || haskey(primary, :stack)
 # merge stem plots
 mergeable(::Type{<:Union{Stem}}, primary) = true
 
