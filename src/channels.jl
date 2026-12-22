@@ -122,7 +122,7 @@ const ATTRIBUTE_AESTHETICS = Pair{Symbol,Any}[
     :trunkwidth => :linewidth,
     :rotation => :rotation,
     :stack => :stack,
-    :side => :violinside,
+    :side => :side,
 ]
 
 function plot_attribute_channels(T::Type{<:Plot})
@@ -132,16 +132,16 @@ function plot_attribute_channels(T::Type{<:Plot})
     if T === BarPlot
         push!(pairs,
             :width => (:direction => Dict{Symbol, Symbol}([:y => :deltax, :x => :deltay])),
-            :dodge => (:direction => Dict{Symbol, Symbol}([:y => :dodgex, :x => :dodgey])),
+            :dodge => (:direction => Dict{Symbol, Symbol}([:y => :dodge_x, :x => :dodge_y])),
             :fillto => (:direction => Dict{Symbol, Symbol}([:y => :y, :x => :x])),
         )
     elseif :dodge in attrs
         if :orientation in attrs
-            push!(pairs, :dodge => (:orientation => Dict{Symbol, Symbol}([:horizontal => :dodgey, :vertical => :dodgex])))
+            push!(pairs, :dodge => (:orientation => Dict{Symbol, Symbol}([:horizontal => :dodge_y, :vertical => :dodge_x])))
         elseif :direction in attrs
-            push!(pairs, :dodge => (:direction => Dict{Symbol, Symbol}([:y => :dodgex, :x => :dodgey])))
+            push!(pairs, :dodge => (:direction => Dict{Symbol, Symbol}([:y => :dodge_x, :x => :dodge_y])))
         else
-            push!(pairs, :dodge => :dodgex)
+            push!(pairs, :dodge => :dodge_x)
         end
     end
     return pairs
@@ -203,15 +203,15 @@ positional_channels(::Type{Band}, ::Normal, ::Normal, ::Normal) = [
     3 => (:direction => Dict{Symbol, Symbol}([:x => :y, :y => :x])),
 ]
 
-positional_channels(::Type{ABLines}, ::Normal, ::Normal) = [1 => :abintercept, 2 => :abslope]
+positional_channels(::Type{ABLines}, ::Normal, ::Normal) = [1 => :intercept, 2 => :slope]
 positional_channels(::Type{Density}, ::Normal) = [1 => (:direction => Dict{Symbol, Symbol}([:x => :x, :y => :y]))]
 positional_channels(::Type{ECDFPlot}, ::Normal) = [1 => :x]
 positional_channels(::Type{Hist}, ::Normal) = [1 => (:direction => Dict{Symbol, Symbol}([:y => :x, :x => :y]))]
 
 positional_channels(::Type{Annotation}, ::Normal, ::Normal) = [1 => :x, 2 => :y]
 positional_channels(::Type{Annotation}, ::Normal, ::Normal, ::Normal, ::Normal) = [
-    1 => (:labelspace => Dict{Symbol, Symbol}([:data => :x, :relative_pixel => :annotationoffsetx])),
-    2 => (:labelspace => Dict{Symbol, Symbol}([:data => :y, :relative_pixel => :annotationoffsety])),
+    1 => (:labelspace => Dict{Symbol, Symbol}([:data => :x, :relative_pixel => :offsetx])),
+    2 => (:labelspace => Dict{Symbol, Symbol}([:data => :y, :relative_pixel => :offsety])),
     3 => :x,
     4 => :y,
 ]
