@@ -679,7 +679,7 @@ function compute_grid_positions(categoricalscales, primary = NamedArguments())::
         if haskey(primary, :wrap)
             [primary[:wrap]]
         else
-            plotvalues(wrapscale)
+            map(identity, plotvalues(wrapscale))
         end
     elseif !isnothing(rowscale) || !isnothing(colscale)
         rowrange = if isnothing(rowscale)
@@ -687,14 +687,14 @@ function compute_grid_positions(categoricalscales, primary = NamedArguments())::
         elseif haskey(primary, :row)
             [primary[:row]]
         else
-            plotvalues(rowscale)
+            map(identity, plotvalues(rowscale))
         end
         colrange = if isnothing(colscale)
             [1]
         elseif haskey(primary, :col)
             [primary[:col]]
         else
-            plotvalues(colscale)
+            map(identity, plotvalues(colscale))
         end
         [(i, j) for i in rowrange for j in colrange]
     else

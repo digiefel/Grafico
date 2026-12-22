@@ -482,14 +482,18 @@ function channel_props(kind::Val, type::Type{<:VisualChannel}, props_dict::Order
     throw(ArgumentError("Unknown scale$(length(invalid_keys) == 1 ? "" : "s") attribute $(join((repr(key) for key in invalid_keys), ", ", " and ")) for $(sym(kind)) scale with channel $type. $(isempty(fieldnames(T)) ? "$T does not accept any attributes." : "Available attributes for $T are $(join((repr(key) for key in fieldnames(T)), ", ", " and ")).")"))
 end
 
-# A scale holds a few values, so it keeps them without their types, and the functions that take a scale
-# compile once for any data and any palette.
+# A scale holds a few values, so it keeps them in a `Vector{Any}`, and the functions that take a scale
+# compile once for any data and any palette. The code that gives the values of the palette to Makie
+# narrows them first with `map(identity, values)`, so that Makie gets the type of its values, such as
+# a vector of colors.
 struct CategoricalScale
-    data::Any
-    plot::Any
+    data::Vector{Any}
+    plot::Union{Nothing, Vector{Any}}
     label::Union{AbstractString, Nothing}
     props::CategoricalScaleProps
     channel::Type{<:VisualChannel}
+    CategoricalScale(data, plot, label, props, channel) =
+        new(collect(Any, data), plot === nothing ? nothing : collect(Any, plot), label, props, channel)
 end
 
 function _pop!(d::AbstractDict, key, default)
@@ -893,7 +897,7 @@ function rescale(values, c::CategoricalScale; allow_continuous = true)
             error("Value $(values[i]) was not found in categorical scale with datavalues $(datavalues(c))")
         end
     end
-    return plotvalues(c)[idxs]
+    return map(identity, plotvalues(c)[idxs])
 end
 
 _isempty(s::AbstractString) = isempty(s)
@@ -962,8 +966,8 @@ end
 function ticks(scale::CategoricalScale)
     labels = datalabels(scale)
     plotvals = plotvalues(scale)
-    positions = if plotvals isa AbstractVector{<:Real}
-        plotvals
+    positions = if !isempty(plotvals) && all(value -> value isa Real, plotvals)
+        map(identity, plotvals)
     else
         axes(labels, 1)
     end
