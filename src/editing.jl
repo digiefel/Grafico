@@ -107,7 +107,7 @@ _own(plot::Graphic, line::Int) = plot.lines[line].layers.layer
 # A named line that is a single step, such as `f = apply(...)`, is the layer of that step.
 function _own(plot::Graphic, name::Symbol)
     layer = _named(plot, name).layer
-    return layer isa Union{Layer,Layers} ? layer : Layer(; transformation=layer)
+    return layer isa Union{Layer,Layers} ? layer : Layer(; steps=Any[layer])
 end
 _named(plot::Graphic, name::Symbol) = plot.steps[findfirst(step -> first(step) === name, plot.steps)][2]
 
@@ -130,7 +130,7 @@ end
 
 # The layer with its steps replaced by `f(steps)`, such as `[apply(:y => mean), visual(Lines)]`.
 _with_steps(f, layer::Layer) =
-    Layer(foldl(⨟, f(steps(layer.transformation)); init=identity), layer.data, layer.positional, layer.named)
+    Layer(collect(Any, f(layer.steps)), layer.data, layer.positional, layer.named)
 _with_steps(f, layers::Layers) = Layers([_with_steps(f, layer) for layer in layers.layers])
 
 # The steps with the last visual replaced by `f(visual)`, or with `f(visual())` added after them.
@@ -190,8 +190,8 @@ as its header.
 function add_line(plot::Graphic, layer)
     if plot.header === nothing && length(plot.lines) == 1 && only(plot.lines).layers.layer isa Layer
         own = only(plot.lines).layers.layer
-        plot = Accessors.setproperties(plot; header=Layer(identity, own.data, own.positional, own.named),
-            lines=[PlotLine(InputLine(Layer(; transformation=own.transformation), nothing), Symbol[], only(plot.lines).drawn)])
+        plot = Accessors.setproperties(plot; header=Layer(Any[], own.data, own.positional, own.named),
+            lines=[PlotLine(InputLine(Layer(; steps=own.steps), nothing), Symbol[], only(plot.lines).drawn)])
     end
     return Accessors.@set plot.lines = [plot.lines; PlotLine(InputLine(layer, nothing), Symbol[], true)]
 end
@@ -236,7 +236,7 @@ function set_mapping(plot::Graphic, line::Union{Nothing,Int,Symbol}, role::Symbo
             empty!(positional)
         end
         value === nothing ? (haskey(named, role) && delete!(named, role)) : (named[role] = value)
-        return Layer(layer.transformation, layer.data, positional, named)
+        return Layer(layer.steps, layer.data, positional, named)
     end
     return _with_own(changed, plot, line)
 end
@@ -249,7 +249,7 @@ The plot with the steps of `line` before its visual replaced by `analysis`, such
 name, `:f`.
 """
 function set_analysis(plot::Graphic, line::Union{Int,Symbol}, analysis)
-    added = analysis === nothing ? Any[] : analysis isa Layer ? steps(analysis.transformation) : Any[analysis]
+    added = analysis === nothing ? Any[] : analysis isa Layer ? analysis.steps : Any[analysis]
     return _with_own(layer -> _with_steps(found -> [added; filter(step -> step isa Visual, found)], layer), plot, line)
 end
 

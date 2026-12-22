@@ -1107,9 +1107,9 @@ function (step::MovedPoints)(p::ProcessedLayer)
     return ProcessedLayer(p; positional=[x, y, p.positional[3:end]...])
 end
 
-# The layers with `change` applied to their transformation, such as `t -> step ∘ t` after analyses.
+# The layers with `change` applied to their steps, such as `steps -> Any[steps; step]` after analyses.
 retransformed(::Union{Nothing,Bool}, _) = nothing
-retransformed(layer::Layer, change) = Layer(; transformation=change(layer.transformation), layer.data, layer.positional, layer.named)
+retransformed(layer::Layer, change) = Layer(; steps=change(layer.steps), layer.data, layer.positional, layer.named)
 retransformed(layers::Layers, change) = Layers([retransformed(layer, change) for layer in layers.layers])
 retransformed(lines::Vector{PlotLine}, change) =
     [PlotLine(retransformed(drawable(line.layers), change), line.shared, line.drawn, line.name) for line in lines]
@@ -1361,7 +1361,7 @@ function inherit(header::Layer, line::Layer)
         positional = Any[get(given, place == 1 ? :x : place == 2 ? :y : :z, false) ? nothing : value for (place, value) in enumerate(positional)]
     end
     fixed = Set{Symbol}()
-    for step in steps(line.transformation)
+    for step in line.steps
         step isa Visual && union!(fixed, keys(step.fixed))
     end
     kept(key) = !(key in fixed) && !any(letter -> given[letter] && _gives(key, letter), (:x, :y))
@@ -1377,19 +1377,19 @@ function inherit(header::Layer, line::Layer)
     for (k, v) in merged
         v === nothing || store!(named, k, v)
     end
-    return Layer(header.transformation ⨟ line.transformation, header.data, positional, named, own && !isempty(positional))
+    return Layer(Any[header.steps; line.steps], header.data, positional, named, own && !isempty(positional))
 end
 
 # Whether the visuals of `layer` fix all the arguments of a form of its plot type, so that it draws a
 # shape of its own.
 function fixes_all(layer::Layer)::Bool
     isempty(layer.positional) && isempty(layer.named) || return false
-    return _fixes_all(layer.transformation, layer)
+    return _fixes_all(only_step(layer), layer)
 end
 function _fixes_all(_, layer::Layer)
     plottype = drawn_plottype(layer)
     plottype === nothing && return false
-    visuals = Visual[step for step in steps(layer.transformation) if step isa Visual]
+    visuals = Visual[step for step in layer.steps if step isa Visual]
     places = sum(v -> length(v.arguments), visuals; init = 0)
     names = Set{Symbol}(k for v in visuals for k in keys(v.fixed))
     places + length(names) > 0 || return false
@@ -1398,14 +1398,11 @@ function _fixes_all(_, layer::Layer)
     return any(form -> length(form) == places + length(names) && issubset(names, form[places+1:end]), forms)
 end
 inherit(header::Layer, line::Layers) = Layers([inherit(header, layer) for layer in line.layers])
-inherit(header::Layer, line::Apply) = inherit(header, Layer(; transformation = line))
+inherit(header::Layer, line::Apply) = inherit(header, Layer(; steps = Any[line]))
 inherit(::Layer, line::Result) = drawable(line)
 
-# The steps of a layer's transformation, in the order they apply.
-function steps(transformation)::Vector{Any}
-    transformation isa ComposedFunction && return [steps(transformation.inner); steps(transformation.outer)]
-    return transformation === identity ? Any[] : Any[transformation]
-end
+# The step of a layer that has exactly one, such as the visual of `visual(Lines; ...)`, or `nothing`.
+only_step(layer::Layer) = length(layer.steps) == 1 ? only(layer.steps) : nothing
 
 # Default evaluation hook for an `Analysis`. Downstream packages may specialize this on item
 # selections to evaluate analyses as cached workspace computations.
@@ -1421,7 +1418,7 @@ resolve(::Union{Nothing,Bool}, _, _, _=nothing) = nothing
 function resolve(layer::Layer, items, axes, points=nothing)
     layer, items, points = formulas_first(layer, items, axes, points)
     shown = lined_up(layer, axes)
-    analyses = filter(step -> step isa Apply, steps(layer.transformation))
+    analyses = filter(step -> step isa Apply, layer.steps)
     parts = told_apart(per_axis(isempty(analyses) ? shown : layer))
     if length(parts) > 1 && !isempty(analyses)
         if any(is_list, y_value(part) for (_, part) in parts)
@@ -1442,12 +1439,12 @@ end
 # maps to its other axes, such as `:y2 => :rain`.
 function _resolve(names, layer::Layer, items, axes, points, others=Pair{Symbol,Any}[])
     named = collect(layer.named)
-    found = steps(layer.transformation)
+    found = layer.steps
     computes(step) = step isa Apply
     if !any(computes, found)
         is_list(y_value(layer)) && layer.data isa Columns || return on_axes(names, drawable(layer))
         table, y, named = one_y(layer.data.columns, y_value(layer), named)
-        stacked = Layer(layer.transformation, Columns(table), layer.positional, NamedArguments(named), layer.inherited)
+        stacked = Layer(layer.steps, Columns(table), layer.positional, NamedArguments(named), layer.inherited)
         return on_axes(names, drawable(with_y(stacked, y)))
     end
     layer = drawable(layer)
@@ -1468,7 +1465,7 @@ function _resolve(names, layer::Layer, items, axes, points, others=Pair{Symbol,A
     isempty(after) && return result
     ## A later apply, as in `apply(:answer => length => :count) * apply(:count => share)`, computes on
     ## the result of the earlier one.
-    rest = result * Layer(; transformation=foldl(⨟, after))
+    rest = result * Layer(; steps=after)
     return computes(first(after)) ? resolve(rest, items, axes) : lined_up(rest, axes)
 end
 
@@ -1522,7 +1519,7 @@ end
 # The layer after the formulas of a mapping with several x or y, such as `[:air, :air - :feels]` or
 # `y = :air, y2 = :rain / 10`, have computed their columns, which the axes then take like those of the table.
 function formulas_first(layer::Layer, items, axes, points)
-    found = steps(layer.transformation)
+    found = layer.steps
     !isempty(found) && first(found) isa Apply && first(found).rows && layer.data isa Columns || return layer, items, points
     ## The values on all axes with the letter `:x` or `:y`.
     function given(letter)
@@ -1537,8 +1534,7 @@ function formulas_first(layer::Layer, items, axes, points)
     others = computed(ys) ? xs : ys
     analysis = Analysis(first(found), Any[value for value in others[1:min(end, 1)]], roles, (x=axes(:x), y=axes(:y), z=axes(:z)), points, layer.data.form)
     result = points === nothing ? analysis(table_of(layer.data.columns)) : evaluate_analysis(analysis, layer.data.columns, items)
-    rest = foldl(⨟, found[2:end]; init=identity)
-    return Layer(rest, Columns(getfield(result, :table)), layer.positional, layer.named, layer.inherited), nothing, nothing
+    return Layer(found[2:end], Columns(getfield(result, :table)), layer.positional, layer.named, layer.inherited), nothing, nothing
 end
 
 # An `apply` over a layer's rows, with what it needs to compute again: the values the layer maps,
@@ -1603,7 +1599,7 @@ resolve(layers::Layers, items, axes, points=nothing) = foldl(+, (resolve(layer, 
 # the result, which its own arguments replace, as with the header of a plot.
 function over_result(result::Result, table, layer)
     places = getfield(result, :positional)
-    with_places(l) = isempty(l.positional) && !fixes_all(l) ? Layer(l.transformation, l.data, places, l.named, !isempty(places)) : l
+    with_places(l) = isempty(l.positional) && !fixes_all(l) ? Layer(l.steps, l.data, places, l.named, !isempty(places)) : l
     layer = layer isa Layers ? Layers(map(with_places, layer.layers)) : with_places(layer)
     ## A line with its own positions takes none of those that the result has on other axes, such as `y2`.
     roles(l) = filter(((role, _),) -> isempty(l.positional) || l.inherited || numbered(role) === nothing, getfield(result, :named))
