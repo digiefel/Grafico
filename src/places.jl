@@ -76,7 +76,7 @@ function with_axis_value(layer::Layer, key::Symbol, value)::Layer
         return Layer(layer.transformation, layer.data, positional, layer.named, true)
     end
     value === nothing && return Accessors.@set layer.named = filterkeys(!=(key), layer.named)
-    return Accessors.@set layer.named = set!(copy(layer.named), key, value)
+    return Accessors.@set layer.named = setindex!(copy(layer.named), value, key)
 end
 
 # The axes with a number, such as `y2`, on which `layer` has values.

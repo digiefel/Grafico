@@ -1,4 +1,3 @@
-using Dictionaries: Dictionary
 using Makie: Makie, BarPlot, BoxPlot, Plot, RainClouds, Violin, plot
 ## Grouping machinery
 
@@ -33,10 +32,10 @@ end
 
 # This file makes zero-dimensional arrays with `fill(x, ())`. CairoMakie loads a method `fill(::GraphicsContext)`,
 # and Julia would then discard the compiled code of each call `fill(x)` whose `x` it can not infer.
-shape(pl::ProcessedLayer) = Broadcast.combine_axes(pl.primary..., pl.positional..., pl.named...)
+shape(pl::ProcessedLayer) = Broadcast.combine_axes(values(pl.primary)..., pl.positional..., values(pl.named)...)
 
 function shape(l::Layer)
-    containers = (l.positional, l.named)
+    containers = (l.positional, values(l.named))
     wrap(x::AbstractArray) = x
     wrap(x) = fill(x, ())
     extract(x) = x
@@ -79,11 +78,11 @@ function group(processedlayer::ProcessedLayer)
     perm, rgs = permutation_ranges(grouping)
     axs = shape(processedlayer)
 
-    primary = map(vs -> subgroups(vs, perm, rgs, axs), processedlayer.primary)
+    primary = NamedArguments(k => subgroups(vs, perm, rgs, axs) for (k, vs) in pairs(processedlayer.primary))
     positional = map(vs -> subgroups(vs, perm, rgs, axs), processedlayer.positional)
-    named = map(vs -> subgroups(vs, perm, rgs, axs), processedlayer.named)
+    named = NamedArguments(k => subgroups(vs, perm, rgs, axs) for (k, vs) in pairs(processedlayer.named))
 
-    labels = map(shiftdims, processedlayer.labels)
+    labels = MixedArguments(k => shiftdims(v) for (k, v) in pairs(processedlayer.labels))
     return ProcessedLayer(processedlayer; primary, positional, named, labels)
 end
 
@@ -156,9 +155,10 @@ function process_mappings(layer::Layer)
     # the labels extracted here are directly related to their positional or named arguments
     # but some may later be remapped using `positional_mapping`
     labeled_positional = map(v -> getlabeledarray(layer, v), layer.positional)
-    labeled_named = map(v -> getlabeledarray(layer, v), layer.named)
-    positional, named = map(last, labeled_positional), map(last, labeled_named)
-    labels = merge(Dictionary(map(first, labeled_positional)), map(first, labeled_named))
+    labeled_named = NamedArguments(k => getlabeledarray(layer, v) for (k, v) in pairs(layer.named))
+    positional = map(last, labeled_positional)
+    named = NamedArguments(k => last(v) for (k, v) in pairs(labeled_named))
+    labels = merge(MixedArguments(enumerate(map(first, labeled_positional))), NamedArguments(k => first(v) for (k, v) in pairs(labeled_named)))
 
     # we know that the hardcoded mappings are categorical, so we can just always sort
     # those into primary even if users pass something like integers, which is very common
@@ -170,7 +170,7 @@ end
 analysis_typename(f::ComposedFunction) = analysis_typename(f.inner)
 analysis_typename(f) = nameof(typeof(f))
 
-function process(layer::Layer, axis_transforms = Dictionary{Type{<:VisualChannel}, Base.Callable}())
+function process(layer::Layer, axis_transforms = OrderedDict{Type{<:VisualChannel}, Base.Callable}())
     ready = prepared(place_arguments(layer))
     ready isa Layer && return process_prepared(ready, axis_transforms)
     return ProcessedLayers(reduce(vcat, [process_prepared(prepared(l), axis_transforms).layers for l in ready.layers]))
@@ -182,15 +182,15 @@ function process_prepared(layer::Layer, axis_transforms)
         # For pregrouped data, apply shiftdims to match the structure of grouped data
         # This adds a leading dimension to both data and labels
         # TODO: determine if this is all really needed or if shiftdims can be removed completely at some point
-        primary = map(shiftdims, processedlayer.primary)
+        primary = NamedArguments(k => shiftdims(v) for (k, v) in pairs(processedlayer.primary))
         positional = map(shiftdims, processedlayer.positional)
-        named = map(shiftdims, processedlayer.named)
-        labels = map(shiftdims, processedlayer.labels)
+        named = NamedArguments(k => shiftdims(v) for (k, v) in pairs(processedlayer.named))
+        labels = MixedArguments(k => shiftdims(v) for (k, v) in pairs(processedlayer.labels))
         ProcessedLayer(processedlayer; primary, positional, named, labels)
     else
         group(processedlayer)
     end
-    primary = map(vs -> map(getuniquevalue, vs), grouped_entry.primary)
+    primary = NamedArguments(k => map(getuniquevalue, vs) for (k, vs) in pairs(grouped_entry.primary))
     transformed = try
         layer.transformation(ProcessedLayer(grouped_entry; primary, axis_transforms))
     catch e
@@ -246,7 +246,7 @@ function binned_positions(p::ProcessedLayer)
     mapping = channel_mapping(p)
     role(key::Integer) = string(something(get(argument_names_of(p), key, nothing), "argument $key"))
     role(key::Symbol) = string(key)
-    for (key, values) in [collect(pairs(Dictionary(p.positional))); collect(pairs(p.named)); collect(pairs(p.primary))]
+    for (key, values) in [collect(pairs(p.positional)); collect(pairs(p.named)); collect(pairs(p.primary))]
         channel = get(mapping, key, nothing)
         channel isa Type || continue
         channel <: SPLITTING && continue
@@ -280,6 +280,6 @@ function oriented(plottype::Type{<:Union{BarPlot, Violin, BoxPlot, RainClouds}},
     setting = plottype <: BarPlot ? :direction => (upright ? :y : :x) : :orientation => (upright ? :vertical : :horizontal)
     attributes = set(p.attributes, setting)
     upright && return ProcessedLayer(p; attributes)
-    swap(d) = typeof(d)([k isa Integer && k <= 2 ? 3 - k : k for k in keys(d)], collect(values(d)))
+    swap(d) = typeof(d)((k isa Integer && k <= 2 ? 3 - k : k) => v for (k, v) in pairs(d))
     return ProcessedLayer(p; attributes, positional = p.positional[[2, 1]], labels = swap(p.labels), scale_mapping = swap(p.scale_mapping))
 end

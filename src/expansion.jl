@@ -327,7 +327,7 @@ function map_paths(f, layer::Layer)
     )
     mapped(value) = value
     return Layer(layer.transformation, layer.data, Any[mapped(v) for v in layer.positional],
-        NamedArguments(collect(keys(layer.named)), Any[mapped(v) for v in layer.named]), layer.inherited)
+        NamedArguments(k => mapped(v) for (k, v) in pairs(layer.named)), layer.inherited)
 end
 map_paths(f, layers::Layers) = Layers([map_paths(f, layer) for layer in layers.layers])
 

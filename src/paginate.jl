@@ -1,4 +1,3 @@
-using Dictionaries: Dictionary
 import Accessors
 
 # Dispatcher type for `draw` usage.
@@ -241,9 +240,9 @@ function merge_in_scale(m::MultiChannelScaleDict, key::Type{<:VisualChannel}, sc
     @assert haskey(m, key)
     for channel in keys(m)
         if channel === key
-            insert!(new_m, key, Dictionary{Union{Nothing, Symbol}, CategoricalScale}([only(keys(m[key]))], [scale]))
+            new_m[key] = OrderedDict{Union{Nothing, Symbol}, CategoricalScale}(only(keys(m[key])) => scale)
         else
-            insert!(new_m, channel, m[channel])
+            new_m[channel] = m[channel]
         end
     end
     return new_m

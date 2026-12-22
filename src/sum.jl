@@ -242,9 +242,9 @@ function combined(plots::Vector{Graphic}, facet_scales, panel::AbstractDict, set
         axis_of(channel) = channel in _X_CHANNELS ? p.axis_names[1] : channel in _Y_CHANNELS ? p.axis_names[2] : channel === ZChannel ? :z : nothing
         name(channel) = axis_of(channel) !== nothing ? axis_scale(axis_of(channel)) :
             haskey(found, scale_key(channel)) ? scale_name(lowercase(string(scale_key(channel))), findfirst(isequal(look(i, scale_key(channel))), found[scale_key(channel)])) : nothing
-        scale_names = Dictionary{KeyType,Symbol}()
+        scale_names = OrderedDict{KeyType,Symbol}()
         for (key, channel) in shown_channels(p)
-            name(channel) === nothing || insert!(scale_names, key, name(channel))
+            name(channel) === nothing || (scale_names[key] = name(channel))
             channel in (XChannel, YChannel, ZChannel) && push!(mapped, axis_of(channel))
         end
         push!(layers, ProcessedLayer(p; scale_mapping=scale_names, axes=numbers[length(layers)+1]) => primary)
@@ -262,27 +262,27 @@ function combined(plots::Vector{Graphic}, facet_scales, panel::AbstractDict, set
     allowed = _axis_attributes(type)
     attributes = map(runs) do pair
         found = NamedArguments()
-        give!(settings) = foreach(((key, value),) -> set!(found, key, value), pairs(settings))
+        give!(settings) = foreach(((key, value),) -> found[key] = value, pairs(settings))
         theme === nothing || give!(get(makie_theme(theme), nameof(type), Makie.Attributes()))
         give!((; (key => value for (key, value) in pairs(panel) if !(key in (:axis, :link, :places) || is_axis_name(key)))...))
         letters = type === Makie.Axis3 ? (pair..., :z) : pair
         for name in letters
             give!(axis_attributes(name, settings(name)))
             ## An axis whose values no layer maps, such as the y axis of `VLines`, has no scale to take these.
-            name in mapped || foreach(key -> haskey(settings(name), key) && set!(found, Symbol(axis_letter(name), key), settings(name)[key]), (:label, :ticks, :tickformat))
+            name in mapped || foreach(key -> haskey(settings(name), key) && (found[Symbol(axis_letter(name), key)] = settings(name)[key]), (:label, :ticks, :tickformat))
         end
         limits = Any[_axis_limit(limits_of(name, [names; :z], settings, link)) for name in letters]
         if type === Makie.PolarAxis
-            foreach((key, value) -> value === nothing || set!(found, key, value), (:thetalimits, :rlimits), limits)
+            foreach((key, value) -> value === nothing || (found[key] = value), (:thetalimits, :rlimits), limits)
         elseif !all(isnothing, limits)
-            set!(found, :limits, Tuple(limits))
+            found[:limits] = Tuple(limits)
         end
         if type !== Makie.Axis
             found = filterkeys(key -> key in allowed || type === Makie.PolarAxis && _is_axis_setting(Makie.Axis, Symbol(String(key)[2:end])), found)
-            insert!(found, :type, type)
+            found[:type] = type
         end
         give!(axis)
         return found
     end
-    return (; layers, runs, axes=attributes, scales=Scales(Dictionary(collect(keys(scales)), collect(values(scales)))), texts)
+    return (; layers, runs, axes=attributes, scales=Scales(OrderedDict{Symbol, NamedArguments}(scales)), texts)
 end
