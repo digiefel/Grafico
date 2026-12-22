@@ -541,7 +541,7 @@ end
 category_value(v) = v
 category_value(p::Pair) = p[1]
 category_label(v) = string(v)
-category_label(p::Pair) = p[2]
+category_label(p::Pair) = to_datalabel(p[2])
 
 # Final processing step of a categorical scale
 function fitscale(c::CategoricalScale)
@@ -578,34 +578,27 @@ function datavalues(c::CategoricalScale)::Vector{Any}
 end
 plotvalues(c::CategoricalScale) = c.plot
 
-to_datalabel(x::AbstractString) = x
-to_datalabel(x::Makie.RichText) = x
-to_datalabel(x) = string(x)
-to_datalabel(s::Sorted) = to_datalabel(s.value)
+# The text of a label, such as a legend entry, a facet title or the title of a scale: a `String`, Makie's
+# `RichText`, or a `LaTeXString`. With a union of three concrete types, Julia compiles a static call for
+# each when a function takes a label.
+const LabelText = Union{String, Makie.RichText, Makie.LaTeXString}
 
-function datalabels(c::CategoricalScale)
-    # If we have dimensional labels for DimsIndex values, use them
-    if c.settings[:dim_labels] !== nothing
-        dv = datavalues(c)
-        return map(dv) do v
-            if v isa DimsIndex && haskey(c.settings[:dim_labels], v)
-                # Look up the label for this DimsIndex in the dim_labels dict
-                label = c.settings[:dim_labels][v]
-                return to_datalabel(label)
-            else
-                # Fallback to default string representation
-                return to_datalabel(v)
-            end
-        end
-    end
+to_datalabel(x::Makie.LaTeXString)::LabelText = x
+to_datalabel(x::AbstractString)::LabelText = String(x)
+to_datalabel(x::Makie.RichText)::LabelText = x
+to_datalabel(x)::LabelText = string(x)
+to_datalabel(s::Sorted)::LabelText = to_datalabel(s.value)
 
-    return if c.settings[:categories] === nothing
-        to_datalabel.(datavalues(c))
-    elseif c.settings[:categories] isa Function
-        map(category_label, c.settings[:categories](c.data))
-    else
-        map(category_label, c.settings[:categories])
+# The label of each category of `c`: the label that `dims()` gives a column, the one that `categories`
+# gives, or the category itself as text.
+function datalabels(c::CategoricalScale)::Vector{LabelText}
+    dim_labels = c.settings[:dim_labels]
+    if dim_labels !== nothing
+        return LabelText[v isa DimsIndex && haskey(dim_labels, v) ? to_datalabel(dim_labels[v]) : to_datalabel(v) for v in datavalues(c)]
     end
+    categories = c.settings[:categories]
+    categories === nothing && return LabelText[to_datalabel(v) for v in datavalues(c)]
+    return LabelText[category_label(v) for v in (categories isa Function ? categories(c.data) : categories)]
 end
 
 ## Continuous Scales
@@ -622,7 +615,7 @@ end
 ContinuousScale(channeltype::Symbol, extrema, label, given; force = false) =
     ContinuousScale(extrema, label, force, scale_settings(false, channeltype, given))
 
-getlabel(c::Union{ContinuousScale, CategoricalScale}) = something(c.settings[:label], c.label, "")
+getlabel(c::Union{ContinuousScale, CategoricalScale})::LabelText = to_datalabel(something(c.settings[:label], c.label, ""))
 
 # recentering hack to avoid Float32 conversion errors on recent dates
 # TODO: remove once Makie supports dates

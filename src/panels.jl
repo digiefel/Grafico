@@ -19,7 +19,7 @@
 #             └─────┴─────────┴─────┴────────┘
 
 side(name::Symbol, settings)::Symbol = get(settings(name), :position, axis_letter(name) === :x ? :bottom : :left)
-offset(name::Symbol, settings)::Union{Nothing,Real} = get(settings(name), :offset, nothing)
+offset(name::Symbol, settings)::Union{Nothing,Float64} = (given = get(settings(name), :offset, nothing); given === nothing ? nothing : Float64(given))
 
 # The names of `axes`, a list of pairs such as `(:x, :y2)`, for the letter `:x` or `:y`, by number.
 function axis_names(axes, letter::Symbol)::Vector{Symbol}
@@ -354,17 +354,18 @@ function place_panels(grid::Array{AxisSpecEntries,3}, runs::Vector{Tuple{Symbol,
             end
         end
         if wraps !== nothing && wraps.settings[:legend]
-            for (index, text) in zip(plotvalues(wraps), datalabels(wraps))
-                above_panel(CartesianIndex(index), text)
+            for (index, text) in zip(plotvalues(wraps)::Vector{Any}, datalabels(wraps))
+                above_panel(CartesianIndex(index::Tuple{Int,Int}), text)
             end
         end
         if cols !== nothing && cols.settings[:legend]
-            for (index, text) in zip(plotvalues(cols), datalabels(cols))
-                above_panel(CartesianIndex(1, index), text)
+            for (index, text) in zip(plotvalues(cols)::Vector{Any}, datalabels(cols))
+                above_panel(CartesianIndex(1, index::Int), text)
             end
         end
         if rows !== nothing && rows.settings[:legend]
-            for (index, text) in zip(plotvalues(rows), datalabels(rows))
+            for (index, text) in zip(plotvalues(rows)::Vector{Any}, datalabels(rows))
+                index = index::Int
                 position = beside ? (panel_rows[index], total[2]) : (cell(CartesianIndex(index, ncols))..., Right())
                 push!(cells, position => facet_label(attributes(CartesianIndex(index, ncols), 1), text, :right; tellheight=!beside))
             end
