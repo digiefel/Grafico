@@ -46,6 +46,7 @@ write_page(
         "for every option and keyword argument, see the API reference." =>
             "for every option and keyword argument, see the [API reference](reference/index.md).",
         "(examples/states.jl)" => "(https://github.com/digiefel/Grafico/blob/main/examples/states.jl)",
+        "(LICENSE)" => "(https://github.com/digiefel/Grafico/blob/main/LICENSE)",
         "(LICENSE.AlgebraOfGraphics)" => "(https://github.com/digiefel/Grafico/blob/main/LICENSE.AlgebraOfGraphics)",
     ],
 )

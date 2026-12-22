@@ -794,3 +794,8 @@ Shapes, layout combinators, and marks follow the diagram algebra of
 left-multiplied transforms (`T`, `U`, `R`), `+` layering, `boundingbox`, `above`/`beside`,
 struct-based marks, and whole-chart placement.
 
+## License
+
+Grafico is released under the [MIT license](LICENSE). The code from AlgebraOfGraphics keeps its own
+copyright notice, in [LICENSE.AlgebraOfGraphics](LICENSE.AlgebraOfGraphics).
+
