@@ -23,7 +23,7 @@ public plan, seek!, duration
 export Layer, Layers, ProcessedLayer, ProcessedLayers, zerolayer
 export Entry, AxisEntries, FigureGrid
 export renamer, binned, verbatim, presorted, cols
-export visual, subvisual, transformation, data, geodata, dims, mapping
+export visual, subvisual, transformation, data, dims, mapping
 export draw, facet!, colorbar!, legend!, paginate
 export pregrouped, direct, from_continuous, wrapped, clipped, FacetSize, show_channels
 
