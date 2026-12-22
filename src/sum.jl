@@ -90,23 +90,28 @@ function panel_settings(plot::Graphic)::NamedTuple
     return found
 end
 
-# The function that gives the settings of an axis by its name, such as `:y2`: those of `given` and, if they
-# have no `scale` or `position`, those of the theme, as in `Theme(Axis = (; yscale = log10))`.
+# The settings of each axis by its name: `settings(:y2)` gives those of `given` and, if they have no `scale`
+# or `position`, those of the theme, as in `Theme(Axis = (; yscale = log10))`. An axis that shares the places
+# of another one, in `places`, takes some settings from that one.
+struct AxisSettings <: Function
+    given::Dict{Symbol,Any}
+    defaults::Dict{Symbol,Any}
+    places::Vector{SamePlaces}
+end
 function axis_settings(given, theme::Union{Nothing,PlotTheme})
-    ## Dictionaries have one type for any settings, so the functions that take this one compile once.
-    given, defaults = Dict{Symbol,Any}(pairs(given)), Dict{Symbol,Any}(pairs(_theme_block(theme, :Axis)))
+    given = Dict{Symbol,Any}(pairs(given))
+    return AxisSettings(given, Dict{Symbol,Any}(pairs(_theme_block(theme, :Axis))), SamePlaces[get(given, :places, ())...])
+end
+function (settings::AxisSettings)(name::Symbol)::NamedTuple
+    (; given, defaults, places) = settings
     function own(name::Symbol)
         letter = axis_letter(name)
         from_theme = (; (key => defaults[Symbol(letter, part)] for (key, part) in (:scale => :scale, :position => :axisposition)
             if haskey(defaults, Symbol(letter, part)))...)
         return merge(from_theme, get(given, name, (;)))
     end
-    groups = get(given, :places, SamePlaces[])
-    isempty(groups) && return own
-    return function (name::Symbol)
-        group = findfirst(places -> name in places.names, groups)
-        return group === nothing ? own(name) : placed_settings(name, groups[group], own)
-    end
+    group = findfirst(group -> name in group.names, places)
+    return group === nothing ? own(name) : placed_settings(name, places[group], own)
 end
 axis_settings(plot::Graphic) = axis_settings(panel_settings(plot), plot.theme)
 
@@ -175,7 +180,9 @@ of each axis, the theme, and the attributes `axis` that override them all:
 - `scales`: the settings of each scale.
 - `texts`: the text of each legend entry, by role or name of scale.
 """
-function combined(plots::Vector{Graphic}, facet_scales, panel::AbstractDict, settings, theme, axis)
+function combined(plots::Vector{Graphic}, facet_scales, panel::AbstractDict, settings, theme, axis)::@NamedTuple{
+        layers::Vector{Pair{ProcessedLayer,Any}}, runs::Vector{Tuple{Symbol,Symbol}}, axes::Vector{NamedArguments}, scales::Scales,
+        texts::Vector{Pair{Symbol,Function}}}
     prepared = map(plots) do plot
         ## The functions of the points in the `Axes` of the plot apply after the analyses.
         functions = Any[step.points for step in plot.axes if haskey(step, :points)]

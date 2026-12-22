@@ -8,31 +8,33 @@ using Makie: Makie, ABLines, Annotation, Arrows2D, Band, BarPlot, BoxPlot, Conto
 """
     signatures(plottype)
 
-The arguments that `plottype` takes, by name, in the order Makie takes them: one tuple of names for
+The arguments that `plottype` takes, by name, in the order Makie takes them: one vector of names for
 each form of the plot type. `Scatter` takes `y`, `x` and `y`, or `x`, `y` and `z`, as `scatter(ys)`,
 `scatter(xs, ys)` and `scatter(xs, ys, zs)` do. A plot type without names, `nothing`, takes its
 arguments by place only.
 """
 signatures(::Type{<:Plot}) = nothing
-const POINT_SIGNATURES = ((:y,), (:x, :y), (:x, :y, :z))
+# Julia can not tell which method of `signatures` a plot type reaches, so the code that calls it asserts this type.
+const Forms = Union{Nothing, Vector{Vector{Symbol}}}
+const POINT_SIGNATURES = [[:y], [:x, :y], [:x, :y, :z]]
 const PointPlot = Union{Scatter, Lines, ScatterLines, Stairs, Stem, Makie.Text, LineSegments, MeshScatter}
 signatures(::Type{<:PointPlot}) = POINT_SIGNATURES
-signatures(::Type{<:Union{Violin, BoxPlot, RainClouds, Hexbin}}) = ((:x, :y),)
-signatures(::Type{<:BarPlot}) = ((:x, :y),)
-signatures(::Type{<:Union{Hist, Density}}) = ((:x,), (:y,))
-signatures(::Type{<:ECDFPlot}) = ((:x,),)
-signatures(::Type{<:Band}) = ((:x, :lower, :upper),)
-signatures(::Type{<:Errorbars}) = ((:x, :y, :error), (:x, :y, :low, :high))
-signatures(::Type{<:Rangebars}) = ((:x, :low, :high),)
-signatures(::Type{<:CrossBar}) = ((:x, :y, :low, :high),)
-signatures(::Type{<:Arrows2D}) = ((:x, :y, :u, :v),)
-signatures(::Type{<:Union{Heatmap, Contour, Contourf}}) = ((:x, :y, :values),)
-signatures(::Type{<:Union{Surface, Wireframe}}) = ((:x, :y, :z),)
-signatures(::Type{<:Union{HSpan, VSpan}}) = ((:low, :high),)
-signatures(::Type{<:HLines}) = ((:y,),)
-signatures(::Type{<:VLines}) = ((:x,),)
-signatures(::Type{<:ABLines}) = ((:intercept, :slope),)
-signatures(::Type{<:Poly}) = ((:shape,), (:x, :y))
+signatures(::Type{<:Union{Violin, BoxPlot, RainClouds, Hexbin}}) = [[:x, :y]]
+signatures(::Type{<:BarPlot}) = [[:x, :y]]
+signatures(::Type{<:Union{Hist, Density}}) = [[:x], [:y]]
+signatures(::Type{<:ECDFPlot}) = [[:x]]
+signatures(::Type{<:Band}) = [[:x, :lower, :upper]]
+signatures(::Type{<:Errorbars}) = [[:x, :y, :error], [:x, :y, :low, :high]]
+signatures(::Type{<:Rangebars}) = [[:x, :low, :high]]
+signatures(::Type{<:CrossBar}) = [[:x, :y, :low, :high]]
+signatures(::Type{<:Arrows2D}) = [[:x, :y, :u, :v]]
+signatures(::Type{<:Union{Heatmap, Contour, Contourf}}) = [[:x, :y, :values]]
+signatures(::Type{<:Union{Surface, Wireframe}}) = [[:x, :y, :z]]
+signatures(::Type{<:Union{HSpan, VSpan}}) = [[:low, :high]]
+signatures(::Type{<:HLines}) = [[:y]]
+signatures(::Type{<:VLines}) = [[:x]]
+signatures(::Type{<:ABLines}) = [[:intercept, :slope]]
+signatures(::Type{<:Poly}) = [[:shape], [:x, :y]]
 
 """
     argument_names(plottype)
@@ -40,14 +42,14 @@ signatures(::Type{<:Poly}) = ((:shape,), (:x, :y))
 The names of all the arguments of `plottype`, in any of its forms; empty for a plot type that takes
 its arguments by place only.
 """
-argument_names(plottype::Type{<:Plot}) = _names(signatures(plottype))
-_names(::Nothing) = ()
-_names(forms) = Tuple(unique(Iterators.flatten(forms)))
+argument_names(plottype::Type{<:Plot}) = _names(signatures(plottype)::Forms)
+_names(::Nothing) = Symbol[]
+_names(forms::Vector{Vector{Symbol}}) = unique(Iterators.flatten(forms))
 
 # Attributes that a form implies: values of y alone draw a histogram against the vertical axis.
 form_attributes(::Type{<:Plot}, form) = (;)
-form_attributes(::Type{<:Hist}, form) = form == (:y,) ? (; direction = :x) : (;)
-form_attributes(::Type{<:Density}, form) = form == (:y,) ? (; direction = :y) : (;)
+form_attributes(::Type{<:Hist}, form) = form == [:y] ? (; direction = :x) : (;)
+form_attributes(::Type{<:Density}, form) = form == [:y] ? (; direction = :y) : (;)
 
 function mandatory_attributes(T::Type{<:Plot})
     attrs = Makie.attribute_names(T)
@@ -237,7 +239,7 @@ function show_channels(io::IO, T::Type{<:Makie.Plot})
     println(io, "Channels of `$(Makie.plotsym(T))` (attributes from `Makie.attribute_names($T)`):")
     describe(value::Pair) = string("depends on ", value[1], ": ", join(("$k → $(channelname(v))" for (k, v) in pairs(value[2])), ", "))
     describe(value) = channelname(value)
-    forms = something(signatures(T), ())
+    forms = something(signatures(T)::Forms, Vector{Symbol}[])
     isempty(forms) && println(io, "\nTakes its arguments by place, through no scale.")
     for form in forms
         dict = channel_mapping(T, ntuple(_ -> Continuous(), length(form))...)

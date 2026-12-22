@@ -166,7 +166,7 @@ end
 
 # The plot type that a layer draws: that of its last visual that names one, or `nothing`.
 function drawn_plottype(layer::Layer)
-    plottype = nothing
+    plottype::Union{Nothing, PlotType} = nothing
     for step in steps(layer.transformation)
         step isa Visual && step.plottype !== Plot{plot} && (plottype = step.plottype)
     end
@@ -191,11 +191,11 @@ function place_arguments(layer::Layer)
     origin === nothing || return origin
     ## An `apply` computes on the positions of the rows, x, y and z; the visual after it draws the
     ## result, whose arguments are placed when it is drawn.
-    computes = any(step -> step isa Apply, steps(layer.transformation))
-    computes && return _positions_placed(layer)
+    found = steps(layer.transformation)
+    any(step -> step isa Apply, found) && return _positions_placed(layer)
     plottype = drawn_plottype(layer)
-    forms = plottype === nothing ? POINT_SIGNATURES : signatures(plottype)
-    visuals = computes ? Visual[] : filter(step -> step isa Visual, steps(layer.transformation))
+    forms = plottype === nothing ? POINT_SIGNATURES : signatures(plottype)::Forms
+    visuals = Visual[step for step in found if step isa Visual]
     fixed = foldl(merge, (v.fixed for v in visuals); init = NamedArguments())
     fixed_places = reduce(vcat, (v.arguments for v in visuals); init = Any[])
     if forms === nothing
