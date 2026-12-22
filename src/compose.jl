@@ -109,6 +109,9 @@ is_axis_name(key::Symbol) = occursin(r"^([xy]([2-9]|[1-9]\d+)?|z)$", String(key)
 axis_letter(name::Symbol) = Symbol(first(String(name)))
 axis_number(name::Symbol) = length(String(name)) == 1 ? 1 : parse(Int, String(name)[2:end])
 
+# The axis types that `Axes` takes.
+const AxisType = Union{Type{Makie.Axis},Type{Makie.Axis3},Type{Makie.PolarAxis}}
+
 function _axis_attributes(axis::Type{<:Makie.Block})
     axis in (Makie.Axis, Makie.Axis3, Makie.PolarAxis) || invoke(_axis_attributes, Tuple{Type}, axis)
     return keys(Makie.default_attribute_values(axis, nothing))
@@ -193,6 +196,11 @@ end
 
 # The groups of `link = (:y, :y2)` or `link = [(:y, :y2), (:y3, :y4)]`.
 _link_groups(link) = link isa AbstractVector && !(eltype(link) <: Union{Symbol,Scaled}) ? link : isempty(link) ? () : (link,)
+
+# The groups of axes that `link` gives, as `panel_settings` keeps them: each name is a `Symbol`, or a `Scaled`
+# for an axis that shares its places with the others of the group.
+const LinkGroups = Vector{Vector{Union{Symbol,Scaled}}}
+link_groups(link)::LinkGroups = LinkGroups([Union{Symbol,Scaled}[name for name in group] for group in _link_groups(link)])
 
 # A Makie theme multiplies a plot, as `plot * Theme(fontsize = 18)`, and sets its appearance and
 # default Legend / Colorbar settings. Multiple `Theme`s merge recursively.
