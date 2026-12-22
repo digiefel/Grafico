@@ -134,6 +134,11 @@ end
 _resolve_slot(slots::AbstractVector, idx::Int) = 1 <= idx <= length(slots) ? slots[idx] : nothing
 _resolve_slot(slot_groups::AbstractVector, (g, idx)::Tuple{Int,Int}) = _resolve_slot(slot_groups[g], idx)
 
+# The plots that a click on an entry of the legend hides and shows: `pl`, or the plots inside it when its
+# plot type, such as `RainClouds`, has no `visible` of its own.
+_toggled(pl::Makie.AbstractPlot) = haskey(pl.attributes, :visible) ? Makie.AbstractPlot[pl] :
+    reduce(vcat, map(_toggled, pl.plots); init = Makie.AbstractPlot[])
+
 function _bind_legend_plots!(leg::Makie.Legend, sections, plot_slots::AbstractVector)
     groups = leg.entrygroups[]
     length(groups) == length(sections) || return nothing
@@ -146,7 +151,10 @@ function _bind_legend_plots!(leg::Makie.Legend, sections, plot_slots::AbstractVe
             matched = Makie.AbstractPlot[]
             for ref in sec.indices[eidx]
                 pl = _resolve_slot(plot_slots, ref)
-                pl !== nothing && !any(x -> x === pl, matched) && push!(matched, pl)
+                pl === nothing && continue
+                for part in _toggled(pl)
+                    any(x -> x === part, matched) || push!(matched, part)
+                end
             end
             # Put matched plots only on the first element so Makie's toggle flips each plot once.
             all(i -> i == 1 ? entry.elements[1].plots == matched : isempty(entry.elements[i].plots), eachindex(entry.elements)) && continue
