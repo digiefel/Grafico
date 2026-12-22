@@ -771,3 +771,12 @@ end
     entry = first(only(legend.entrygroups[])[2])
     @test !isempty(first(entry.elements).plots)
 end
+
+@testset "An inset zooms on dates" begin
+    rows = (day = Date(2024, 1, 1):Day(1):Date(2024, 1, 20), count = 1.0:20.0)
+    limits = (Date(2024, 1, 2), Date(2024, 1, 6))
+    fig = figure(data(rows) * mapping(:day, :count) * visual(Lines) * inset(xlimits = limits, ylimits = (0, 8)))
+    panel, zoomed = filter(block -> block isa Axis, fig.content)
+    @test widths(zoomed.finallimits[])[1] < widths(panel.finallimits[])[1] / 3
+    @test widths(zoomed.finallimits[])[2] ≈ 8
+end
