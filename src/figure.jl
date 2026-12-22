@@ -41,13 +41,7 @@ function _append_inset_axes!(cells::Vector, pos::Tuple{Int,Int},
         hx = w < 0.999 ? clamp(b[1] / (1.0 - w), 0.0, 1.0) : 0.5
         hy = h < 0.999 ? clamp(b[3] / (1.0 - h), 0.0, 1.0) : 0.5
         extra = Pair{Symbol,Any}[]
-        if ins.xlimits !== nothing && ins.ylimits !== nothing
-            push!(extra, :limits => (ins.xlimits, ins.ylimits))
-        elseif ins.xlimits !== nothing
-            push!(extra, :limits => (ins.xlimits, nothing))
-        elseif ins.ylimits !== nothing
-            push!(extra, :limits => (nothing, ins.ylimits))
-        end
+        ins.xlimits === nothing && ins.ylimits === nothing || push!(extra, Pair{Symbol,Any}(:limits, (ins.xlimits, ins.ylimits)))
         for k in (:title, :xlabel, :ylabel)
             haskey(ins.kwargs, k) && push!(extra, Pair{Symbol,Any}(k, ins.kwargs[k]))
         end
@@ -302,7 +296,7 @@ function panels_spec(plot::Graphic; axis=(;), legend=(;), colorbar=(;), facet=(;
             end
             leg_spec = _legend_block_spec(sections, legend; mode, default_orient)
             leg_spec.then(_LegendBindHook(leg_spec, sections, plot_slots))
-            push!(cells, area => leg_spec)
+            push!(cells, Pair{Any,Any}(area, leg_spec))
         end
     end
     rows_down, cols_right = shift
@@ -957,7 +951,15 @@ function _strip_grafico_theme_keys(settings::NamedTuple)
     return (; out...)
 end
 
-_legend_elem_sig(e) = (typeof(e), Dict(k => _unobserve(v) for (k, v) in e.attributes))
+_legend_elem_sig(e::LegendElement)::Tuple{DataType,Dict{Symbol,Any}} = (typeof(e), Dict{Symbol,Any}(k => _unobserve(v) for (k, v) in getfield(e, :attributes)::Makie.Attributes))
+
+# An entry of a legend that several plots share: its samples, the look of each, so that a look shows once, and
+# the plot of each plot that it toggles, by the place of the plot's legend and of the plot in it.
+struct MergedEntry
+    samples::Vector{LegendElement}
+    looks::Set{Tuple{DataType,Dict{Symbol,Any}}}
+    refs::Vector{Tuple{Int,Int}}
+end
 
 function _strip_grid_blocks(grid::Makie.GridLayoutSpec, target::Symbol, collected::Vector{Makie.BlockSpec}, copies)::Makie.GridLayoutSpec
     cells, removed = GridCell[], false
@@ -966,9 +968,9 @@ function _strip_grid_blocks(grid::Makie.GridLayoutSpec, target::Symbol, collecte
             push!(collected, child)
             removed = true
         elseif child isa Makie.GridLayoutSpec
-            push!(cells, pos => _strip_grid_blocks(child, target, collected, copies))
+            push!(cells, GridCell(pos, _strip_grid_blocks(child, target, collected, copies)))
         else
-            push!(cells, pos => _copy_layout(child, copies))
+            push!(cells, GridCell(pos, _copy_layout(child, copies)))
         end
     end
     xaxislinks = Vector{Makie.BlockSpec}[Makie.BlockSpec[copies[ax] for ax in group if haskey(copies, ax)] for group in grid.xaxislinks]
@@ -984,36 +986,37 @@ function _strip_grid_blocks(grid::Makie.GridLayoutSpec, target::Symbol, collecte
     ## Without the blocks, the cells start at the first row and column.
     if removed
         dr, dc = first(rows) - 1 + grid.offsets[1], first(cols) - 1 + grid.offsets[2]
-        (dr > 0 || dc > 0) && (cells = GridCell[(pos[1] .- dr, pos[2] .- dc, pos[3]) => child for (pos, child) in cells])
+        (dr > 0 || dc > 0) && (cells = GridCell[GridCell((pos[1] .- dr, pos[2] .- dc, pos[3]), child) for (pos, child) in cells])
     end
     return S.GridLayout(cells; colsizes=grid.colsizes[cols], rowsizes=grid.rowsizes[rows], colgaps=grid.colgaps[cols[1:end-1]],
         rowgaps=grid.rowgaps[rows[1:end-1]], grid.alignmode, grid.tellheight, grid.tellwidth, grid.halign, grid.valign, xaxislinks, yaxislinks)
 end
 
-function _merge_legend_specs(legends::Vector{Makie.BlockSpec}, leg_settings::NamedTuple;
+function _merge_legend_specs(legends::Vector{Makie.BlockSpec}, leg_settings::NamedArguments;
         mode::Symbol=:none, default_orient::Symbol=:none)
     slot_groups, section_order = Any[], Any[]
-    section_entries = Dict{Any, Tuple{Vector{String}, Dict{String, Any}}}()
+    section_entries = Dict{Any, Tuple{Vector{Any}, Dict{Any, MergedEntry}}}()
     for block in legends, hook in block.then_funcs
         hook isa _LegendBindHook || continue
         push!(slot_groups, hook.plot_slots)
         gidx = length(slot_groups)
-        for sec in hook.sections
+        ## The sections of a plot's legend, or of a grid's legend that was merged already.
+        for sec in hook.sections::Union{Vector{LegendSection{Int}},Vector{LegendSection{Tuple{Int,Int}}}}
             order, entries = get!(section_entries, sec.title) do
                 push!(section_order, sec.title)
-                (String[], Dict{String, Any}())
+                (Any[], Dict{Any, MergedEntry}())
             end
             for (i, txt) in enumerate(sec.texts)
                 samples = sec.samples[i]
                 refs = Tuple{Int,Int}[(gidx, pidx) for pidx in sec.indices[i]]
                 if !haskey(entries, txt)
                     push!(order, txt)
-                    entries[txt] = (; samples = collect(LegendElement, samples), sigs = Set(_legend_elem_sig.(samples)), refs)
+                    entries[txt] = MergedEntry(copy(samples), Set{Tuple{DataType,Dict{Symbol,Any}}}(_legend_elem_sig(e) for e in samples), refs)
                 else
                     existing = entries[txt]
                     for e in samples
                         sig = _legend_elem_sig(e)
-                        sig in existing.sigs || (push!(existing.sigs, sig); push!(existing.samples, e))
+                        sig in existing.looks || (push!(existing.looks, sig); push!(existing.samples, e))
                     end
                     append!(existing.refs, refs)
                 end
@@ -1023,7 +1026,7 @@ function _merge_legend_specs(legends::Vector{Makie.BlockSpec}, leg_settings::Nam
     isempty(section_order) && return nothing
     merged_sections = map(section_order) do t
         order, entries = section_entries[t]
-        LegendSection(Vector{LegendElement}[entries[txt].samples for txt in order], Any[order...], t,
+        LegendSection(Vector{LegendElement}[entries[txt].samples for txt in order], copy(order), t,
             Vector{Tuple{Int,Int}}[entries[txt].refs for txt in order])
     end
     leg_spec = _legend_block_spec(merged_sections, leg_settings; mode, default_orient)
@@ -1034,7 +1037,7 @@ end
 # The grid of several plots with one legend for all of them if `shared`, which the settings `leg` style and place.
 # A legend in a cell, or inside the first plot, is part of the grid. A legend on a side of the grid is given apart, so
 # that it can stand beside the grid: the sizes of the columns and rows of a grid are those of its plots.
-function _apply_grid_guides(grid::Makie.GridLayoutSpec, theme::Union{Nothing,PlotTheme}, leg::NamedTuple, shared::Bool)
+function _apply_grid_guides(grid::Makie.GridLayoutSpec, theme::Union{Nothing,PlotTheme}, leg::NamedArguments, shared::Bool)
     cb = _theme_colorbar_settings(theme)
     get(cb, :show, true) === false && (grid = _strip_grid_blocks(grid, :Colorbar, Makie.BlockSpec[], IdDict{Any,Any}()))
     get(leg, :show, true) === false && return _strip_grid_blocks(grid, :Legend, Makie.BlockSpec[], IdDict{Any,Any}()), nothing
@@ -1051,7 +1054,7 @@ function _apply_grid_guides(grid::Makie.GridLayoutSpec, theme::Union{Nothing,Plo
     inner = Makie.GridLayoutBase.Inner()
     pos = get(leg, :position, :right)
     if pos isa Tuple{Any,Any}
-        rr, cc = _grid_range(pos[1], max_r), _grid_range(pos[2], max_c)
+        rr, cc = _grid_range(pos[1], max_r)::UnitRange{Int}, _grid_range(pos[2], max_c)::UnitRange{Int}
         overlaps_block = any(cells) do (p, _)
             p[3] isa Makie.GridLayoutBase.Inner && _ranges_overlap(p[1], rr) && _ranges_overlap(p[2], cc)
         end
@@ -1078,8 +1081,11 @@ function _apply_grid_guides(grid::Makie.GridLayoutSpec, theme::Union{Nothing,Plo
 end
 
 # The settings of the legend: those of `Theme(Legend = ...)`, and its place from `Layout(legendposition = ...)`.
-legend_settings(theme, layout::NamedArguments) = haskey(layout, :legendposition) ?
-    merge(_theme_legend_settings(theme), (; position = _unobserve(layout[:legendposition]))) : _theme_legend_settings(theme)
+function legend_settings(theme, layout::NamedArguments)::NamedArguments
+    found = NamedArguments(pairs(_theme_legend_settings(theme)))
+    haskey(layout, :legendposition) && (found[:position] = _unobserve(layout[:legendposition]))
+    return found
+end
 
 # `grid` with `legend` on its side `position`, such as `:bottom`.
 function beside_grid(grid::Makie.GridLayoutSpec, legend::Makie.BlockSpec, position)
