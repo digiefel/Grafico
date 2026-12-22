@@ -91,11 +91,11 @@ function group(p::ProcessedLayer; pregrouped::Bool = false)::ProcessedLayer
     end
     primary, named, labels = NamedArguments(), NamedArguments(), MixedArguments()
     for (k, vs) in pairs(p.primary)
-        primary[k] = pieces(vs)
+        store!(primary, k, pieces(vs))
     end
     positional = Any[pieces(vs) for vs in p.positional]
     for (k, vs) in pairs(p.named)
-        named[k] = pieces(vs)
+        store!(named, k, pieces(vs))
     end
     ## A label belongs to a cell, so each group of the cell takes it.
     for (k, v) in pairs(p.labels)
@@ -103,7 +103,7 @@ function group(p::ProcessedLayer; pregrouped::Bool = false)::ProcessedLayer
         for c in cells, _ in rgs
             push!(found, getnewindex(v, c))
         end
-        labels[k] = map(identity, found)
+        store!(labels, k, map(identity, found))
     end
     return ProcessedLayer(p; primary, positional, named, labels)
 end
@@ -180,14 +180,14 @@ function process_mappings(layer::Layer)
     for (i, v) in enumerate(layer.positional)
         label, values = getlabeledarray(layer, v)
         push!(positional, values)
-        labels[i] = label
+        store!(labels, i, label)
     end
     ## The values of `col`, `group` and the other roles that are always categories keep their type, so that
     ## the year 2001 stays `2001`.
     for (k, v) in pairs(layer.named)
         label, values = getlabeledarray(layer, v, hardcoded_mapping(k) === nothing)
-        named[k] = values
-        labels[k] = label
+        store!(named, k, values)
+        store!(labels, k, label)
     end
 
     # we know that the hardcoded mappings are categorical, so we can just always sort
@@ -211,7 +211,7 @@ function process_prepared(layer::Layer, axis_transforms)
     grouped_entry = group(processedlayer; pregrouped = layer.data === Pregrouped())
     primary = NamedArguments()
     for (k, vs) in pairs(grouped_entry.primary)
-        primary[k] = map(getuniquevalue, vs)
+        store!(primary, k, map(getuniquevalue, vs))
     end
     transformed = try
         layer.transformation(ProcessedLayer(grouped_entry; primary, axis_transforms))

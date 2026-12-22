@@ -110,7 +110,7 @@ function compute_entries_continuousscales(pls_grid, categoricalscales, scale_pro
         positional = Any[contextfree_rescale(value) for value in pl.positional]
         named = NamedArguments()
         for (k, v) in pairs(pl.named)
-            named[k] = contextfree_rescale(v)
+            store!(named, k, contextfree_rescale(v))
         end
         mapped_channels = channel_mapping(pl)
 
@@ -759,14 +759,14 @@ function reroute_generic_dodge(p::ProcessedLayer)
             error("Layer with plot type `$(Makie.plotsym(p.plottype))` received both `$key` and `dodge` mappings, which both target the $channel channel. Use only one.")
         end
 
-        primary[:dodge] = primary[key]
+        store!(primary, :dodge, primary[key])
         delete!(primary, key)
         if haskey(scale_mapping, key)
             scale_mapping[:dodge] = scale_mapping[key]
             delete!(scale_mapping, key)
         end
         if haskey(labels, key)
-            labels[:dodge] = labels[key]
+            store!(labels, :dodge, labels[key])
             delete!(labels, key)
         end
     end

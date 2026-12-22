@@ -892,7 +892,7 @@ function entry_samples(looks::Dict{ScaleKey,Any}, values::Dict{ScaleKey,Any}, pr
         attributes = MixedArguments()
         for key in Iterators.flatten((keys(p.primary), keys(p.named)))
             channel = scale_of(p, mapping, key)
-            haskey(looks, channel) && (attributes[key] = looks[channel])
+            haskey(looks, channel) && store!(attributes, key, looks[channel])
         end
         isempty(attributes) && continue
         drew = false
@@ -1349,7 +1349,7 @@ function inherit(header::Layer, line::Layer)
     set_named = NamedArguments()
     for (k, v) in pairs(line.named)
         v === nothing && k in (:x, :y, :z) && push!(dropped_pos, k)
-        v === nothing || (set_named[k] = v)
+        v === nothing || store!(set_named, k, v)
     end
     positional, base_named = own ? _promote_dropped_positions(header.positional, header.named, dropped_pos) : (line.positional, header.named)
     given = Dict{Symbol,Bool}()
@@ -1368,14 +1368,14 @@ function inherit(header::Layer, line::Layer)
     ## The line's own values replace those of the header, and a value `nothing` removes the role.
     merged = NamedArguments()
     for (k, v) in pairs(base_named)
-        kept(k) && (merged[k] = v)
+        kept(k) && store!(merged, k, v)
     end
     for (k, v) in pairs(line.named)
-        merged[k] = v
+        store!(merged, k, v)
     end
     named = NamedArguments()
     for (k, v) in merged
-        v === nothing || (named[k] = v)
+        v === nothing || store!(named, k, v)
     end
     return Layer(header.transformation ⨟ line.transformation, header.data, positional, named, own && !isempty(positional))
 end
