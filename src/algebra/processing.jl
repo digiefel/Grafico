@@ -5,8 +5,11 @@ using Makie: Makie, BarPlot, BoxPlot, Plot, RainClouds, Violin, plot
 # numbers, take codes in the order they first appear; other values, such as strings, in sorted order.
 function group_codes(column::AbstractVector)::Vector{Int}
     found = isbitstype(eltype(column)) ? unique(column) : sort!(unique(column))
-    code = Dict(value => i for (i, value) in enumerate(found))
-    return [code[value] for value in column]
+    code = Dict{eltype(found),Int}()
+    for (i, value) in enumerate(found)
+        code[value] = i
+    end
+    return Int[code[value] for value in column]
 end
 
 # The rows of the groups that `columns` make, in the order of their codes, and the range of each group
