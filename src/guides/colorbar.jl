@@ -1,7 +1,7 @@
 using Makie: Makie, Colorbar, RGBAf, cgrad
 
 function should_use_colorbar(colorscale::CategoricalScale)::Bool
-    colorbar = colorscale.props.channelprops.colorbar::Union{Makie.Automatic, Bool}
+    colorbar = colorscale.settings[:colorbar]::Union{Makie.Automatic, Bool}
     return colorbar === Makie.automatic ? is_binned(colorscale) : colorbar
 end
 
@@ -33,13 +33,13 @@ function continuous_colorbar(colorscale::ContinuousScale)
 
     limits = collect(limits)
 
-    colormap = @something colorscale.props.channelprops.colormap default_colormap()
+    colormap = @something colorscale.settings[:colormap] default_colormap()
     colormap_colors = Makie.to_colormap(colormap)
 
-    lowclip = is_lowclipped ? @something(colorscale.props.channelprops.lowclip, colormap_colors[1]) : Makie.automatic
-    highclip = is_highclipped ? @something(colorscale.props.channelprops.highclip, colormap_colors[end]) : Makie.automatic
+    lowclip = is_lowclipped ? @something(colorscale.settings[:lowclip], colormap_colors[1]) : Makie.automatic
+    highclip = is_highclipped ? @something(colorscale.settings[:highclip], colormap_colors[end]) : Makie.automatic
 
-    scale = something(colorscale.props.channelprops.scale, identity)
+    scale = something(colorscale.settings[:scale], identity)
 
     return (;
         label,

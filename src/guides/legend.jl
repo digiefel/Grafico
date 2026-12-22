@@ -3,7 +3,7 @@ using Makie: Makie, ABLines, Annotation, Arrows2D, Band, BarPlot, BoxPlot, Conto
 function legendable_scales(kind::Val, scales)
     in_principle_legendable = filterkeys(channel -> scale_is_legendable(kind, channel), scales)
     disabled_legends_filtered = OrderedDict{Symbol, valtype(scales)}(
-        channel => filter(((_, scale),) -> scale.props.legend && !(channel === :color && should_use_colorbar(scale)), dict)
+        channel => filter(((_, scale),) -> scale.settings[:legend]::Bool && !(channel === :color && should_use_colorbar(scale)), dict)
         for (channel, dict) in pairs(in_principle_legendable)
     )
     remaining = filter(((_, dict),) -> !isempty(dict), disabled_legends_filtered)
@@ -19,15 +19,15 @@ datavalues_plotvalues_datalabels(channel, scale::CategoricalScale) = datavalues(
 # The values that the legend shows of a continuous scale of sizes, the size of each, and their texts: those
 # of the ticks of the scale.
 function datavalues_plotvalues_datalabels(role::Symbol, scale::ContinuousScale)
-    props = scale.props.channelprops::Union{SizeContinuousProps,LineWidthContinuousProps}
+    sizerange = scale.settings[:sizerange]::Tuple{Float64,Float64}
     s_extrema = collect(nonsingular_limits(scale.extrema))
-    tickvalues, ticklabels = Makie.get_ticks(props.ticks, identity, props.tickformat, s_extrema...)
+    tickvalues, ticklabels = Makie.get_ticks(scale.settings[:ticks], identity, scale.settings[:tickformat], s_extrema...)
     t_extrema = extrema(tickvalues)
     if t_extrema[1] < s_extrema[1] || t_extrema[2] > s_extrema[2]
         error("Range of tick values for the $role scale $(t_extrema) exceeds data range $(s_extrema)")
     end
-    sizes = role === :markersize ? values_to_markersizes(tickvalues, props.sizerange, s_extrema) :
-        values_to_linewidth(tickvalues, props.sizerange, s_extrema)
+    sizes = role === :markersize ? values_to_markersizes(tickvalues, sizerange, s_extrema) :
+        values_to_linewidth(tickvalues, sizerange, s_extrema)
     return tickvalues, sizes, ticklabels
 end
 

@@ -339,7 +339,7 @@ function place_panels(grid::Array{AxisSpecEntries,3}, runs::Vector{Tuple{Symbol,
 
     ## With an axis on the right, the labels of the rows take a column of their own.
     on_side(at) = (found = false; for name in names; found |= side(name, settings) === at; end; found)
-    beside = rows !== nothing && rows.props.legend && on_side(:right)
+    beside = rows !== nothing && rows.settings[:legend] && on_side(:right)
     total = (last(panel_rows) + last(below), last(panel_cols) + last(after) + beside)
     beside && (gaps[(2, total[2] - 1)] = Fixed(0))
     cells = Pair{Any,Any}[]
@@ -353,17 +353,17 @@ function place_panels(grid::Array{AxisSpecEntries,3}, runs::Vector{Tuple{Symbol,
                 push!(cells, (cell(panel)..., Top()) => facet_label(attributes(panel, 1), text, :top))
             end
         end
-        if wraps !== nothing && wraps.props.legend
+        if wraps !== nothing && wraps.settings[:legend]
             for (index, text) in zip(plotvalues(wraps), datalabels(wraps))
                 above_panel(CartesianIndex(index), text)
             end
         end
-        if cols !== nothing && cols.props.legend
+        if cols !== nothing && cols.settings[:legend]
             for (index, text) in zip(plotvalues(cols), datalabels(cols))
                 above_panel(CartesianIndex(1, index), text)
             end
         end
-        if rows !== nothing && rows.props.legend
+        if rows !== nothing && rows.settings[:legend]
             for (index, text) in zip(plotvalues(rows), datalabels(rows))
                 position = beside ? (panel_rows[index], total[2]) : (cell(CartesianIndex(index, ncols))..., Right())
                 push!(cells, position => facet_label(attributes(CartesianIndex(index, ncols), 1), text, :right; tellheight=!beside))
