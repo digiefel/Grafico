@@ -79,33 +79,25 @@ function _legend_block_spec(sections, legend;
     position = get(legend, :position, :right)
     resolved_mode = mode !== nothing ? mode : (position === :inside ? :inside : :outside)
     shown = get(legend, :titlevisible, true)
-    titles = [shown && !isempty(something(s.title, "")) ? s.title : nothing for s in sections]
+    titles = Any[shown && !isempty(something(s.title, "")) ? s.title : nothing for s in sections]
+    ## The settings of the legend's place, which those of `legend` replace.
+    settings = Dict{Symbol,Any}()
     if resolved_mode === :inside
-        kwargs = (k => v for (k, v) in pairs(legend)
-            if k ∉ (:show, :position, :merge, :orientation, :halign, :valign, :backgroundcolor, :tellwidth, :tellheight))
-        return S.Legend([s.samples for s in sections], [s.texts for s in sections], titles;
-            orientation=get(legend, :orientation, something(default_orient, :vertical)),
-            tellwidth=get(legend, :tellwidth, false),
-            tellheight=get(legend, :tellheight, false),
-            halign=get(legend, :halign, 0.95),
-            valign=get(legend, :valign, 0.95),
-            backgroundcolor=get(legend, :backgroundcolor, (:white, 0.92)),
-            kwargs...)
+        settings[:orientation] = something(default_orient, :vertical)
+        settings[:tellwidth], settings[:tellheight] = false, false
+        settings[:halign], settings[:valign] = 0.95, 0.95
+        settings[:backgroundcolor] = (:white, 0.92)
     elseif resolved_mode === :empty_cell
-        kwargs = (k => v for (k, v) in pairs(legend)
-            if k ∉ (:show, :position, :merge, :orientation, :halign, :valign, :tellwidth, :tellheight))
-        return S.Legend([s.samples for s in sections], [s.texts for s in sections], titles;
-            orientation=get(legend, :orientation, something(default_orient, :vertical)),
-            tellwidth=get(legend, :tellwidth, false),
-            tellheight=get(legend, :tellheight, false),
-            halign=get(legend, :halign, :center),
-            valign=get(legend, :valign, :center),
-            kwargs...)
+        settings[:orientation] = something(default_orient, :vertical)
+        settings[:tellwidth], settings[:tellheight] = false, false
+        settings[:halign], settings[:valign] = :center, :center
+    else
+        settings[:orientation] = something(default_orient, position isa Symbol ? default_orientation(position) : :vertical)
     end
-    orient = something(default_orient, position isa Symbol ? default_orientation(position) : :vertical)
-    kwargs = (k => v for (k, v) in pairs(legend) if k ∉ (:show, :position, :merge, :orientation))
-    return S.Legend([s.samples for s in sections], [s.texts for s in sections], titles;
-        orientation=get(legend, :orientation, orient), kwargs...)
+    for (key, value) in pairs(legend)
+        key in (:show, :position, :merge) || (settings[key] = value)
+    end
+    return S.Legend(Vector{Vector{LegendElement}}[s.samples for s in sections], Vector{Any}[s.texts for s in sections], titles; settings...)
 end
 
 # The line of the plot that drew each Makie plot of a figure, such as `:f` or `Symbol("line 1")`, as a
@@ -139,7 +131,7 @@ function _bind_legend_plots!(leg::Makie.Legend, sections, plot_slots::AbstractVe
     bound = false
     for (sidx, (_, entries)) in enumerate(groups)
         sec = sections[sidx]
-        hasproperty(sec, :indices) && length(entries) == length(sec.indices) || continue
+        length(entries) == length(sec.indices) || continue
         for (eidx, entry) in enumerate(entries)
             isempty(entry.elements) && continue
             matched = Makie.AbstractPlot[]
@@ -580,48 +572,77 @@ scale_of(p::ProcessedLayer, mapping, key) = ScaleKey(get(mapping, key, nothing),
 # one set of attributes.
 piece(p::ProcessedLayer) = (p.plottype, p.attributes)
 
-# The legend's sections, each as `(; samples, texts, title)`: the categorical scales' sections, then
-# one for each continuous scale, then one for the pieces with their own label. A section without
-# entries is left out. `all_groups` are the values of every group's roles, as `figure` takes them.
+# A section of the legend: the samples and the text of each entry, and the title. `indices` holds, for
+# each entry, the plots that the entry toggles: their places among the drawn groups, or for a legend that
+# merges the legends of several plots, the plot and the place in it.
+struct LegendSection{I}
+    samples::Vector{Vector{LegendElement}}
+    texts::Vector{Any}
+    title::Union{Nothing,String}
+    indices::Vector{Vector{I}}
+end
+
+# The groups that the pieces of a legend drew: the piece, and the value of each categorical scale that it
+# shows, by the scale.
+const DrawnGroups = Vector{Pair{Tuple{Type,NamedArguments},Dict{ScaleKey,Any}}}
+
+# The legend's sections: the categorical scales' sections, then one for each continuous scale, then one
+# for the pieces with their own label. A section without entries is left out. `all_groups` are the
+# values of every group's roles, as `figure` takes them.
 function legend_sections(grid::Array{AxisSpecEntries,3}, texts::Vector{Pair{Symbol,Function}}, merge, all_groups::Vector{Dict{Symbol,Any}})
-    scales(kind) = unique(first, Pair{ScaleKey,Any}[ScaleKey(channel, name) => scale for entry in grid
-        for (channel, d) in pairs(legendable_scales(Val(kind),
-            kind === :categorical ? entry.categoricalscales : entry.continuousscales))
-        for (name, scale) in pairs(d)])
-    categorical, continuous = Dict(scales(:categorical)), scales(:continuous)
-    order = first.(scales(:categorical))
-    processed = mapreduce(entry -> entry.processedlayers, vcat, grid)
-    groups = map(processed) do p
+    ## The scales that the legend shows, each once, in the order of the panels.
+    categorical, continuous = OrderedDict{ScaleKey,Any}(), OrderedDict{ScaleKey,Any}()
+    for entry in grid
+        for (channel, d) in pairs(legendable_scales(Val(:categorical), entry.categoricalscales)), (name, scale) in pairs(d)
+            get!(categorical, ScaleKey(channel, name), scale)
+        end
+        for (channel, d) in pairs(legendable_scales(Val(:continuous), entry.continuousscales)), (name, scale) in pairs(d)
+            get!(continuous, ScaleKey(channel, name), scale)
+        end
+    end
+    order = collect(keys(categorical))
+    processed = ProcessedLayer[p for entry in grid for p in entry.processedlayers]
+    groups = DrawnGroups()
+    for p in processed
         mapping = channel_mapping(p)
-        values = Dict{ScaleKey,Any}(scale_of(p, mapping, key) => value for (key, value) in pairs(p.primary)
-            if haskey(categorical, scale_of(p, mapping, key)))
-        same = filter(g -> all(((key, value),) -> isequal(get(g, key, nothing), value), pairs(p.primary)), all_groups)
+        values = Dict{ScaleKey,Any}()
+        for (key, value) in pairs(p.primary)
+            scale = scale_of(p, mapping, key)
+            haskey(categorical, scale) && (values[scale] = value)
+        end
+        same = Dict{Symbol,Any}[g for g in all_groups if all(((key, value),) -> isequal(get(g, key, nothing), value), pairs(p.primary))]
         for channel in order
             (haskey(values, channel) || haskey(mapping, role(channel))) && continue
-            found = unique(g[role(channel)] for g in same if haskey(g, role(channel)))
+            found = unique(Any[g[role(channel)] for g in same if haskey(g, role(channel))])
             length(found) == 1 && (values[channel] = only(found))
         end
-        piece(p) => values
+        push!(groups, piece(p) => values)
     end
     for (r, _) in texts
         r in label_key.(order) || error("The legend text is given for $r, which no categorical role of the plot maps")
     end
-    names = Dict(channel => Dict{Any,String}(zip(datavalues(scale), string.(datalabels(scale))))
-        for (channel, scale) in categorical)
-    sections = map(section_roles(order, groups, merge)) do section
-        given = [text for (r, text) in texts if r in label_key.(section)]
+    names = Dict{ScaleKey,Dict{Any,String}}()
+    for (channel, scale) in categorical
+        names[channel] = Dict{Any,String}(zip(datavalues(scale), string.(datalabels(scale))))
+    end
+    sections = LegendSection{Int}[]
+    for section in section_roles(order, groups, merge)
+        given = Function[text for (r, text) in texts if r in label_key.(section)]
         length(given) <= 1 || error("The legend texts of $(join(role.(section), " and ")) name one section; give one")
-        categorical_section(section, categorical, groups, processed, names, isempty(given) ? nothing : only(given))
+        push!(sections, categorical_section(section, categorical, groups, processed, names, isempty(given) ? nothing : only(given)))
     end
-    append!(sections, [continuous_section(channel, scale, processed) for (channel, scale) in continuous])
-    labelled = unique(piece, filter(p -> haskey(p.attributes, :label), processed))
-    labels = unique(p.attributes[:label] for p in labelled)
+    for (channel, scale) in continuous
+        push!(sections, continuous_section(channel, scale, processed))
+    end
+    labelled = unique(piece, ProcessedLayer[p for p in processed if haskey(p.attributes, :label)])
+    labels = unique(Any[p.attributes[:label] for p in labelled])
     if !isempty(labels)
-        label_indices = [[i for (i, p) in enumerate(processed) if get(p.attributes, :label, nothing) == label] for label in labels]
-        push!(sections, (; samples=[reduce(vcat, [_legend_elements(p, MixedArguments())
-            for p in labelled if p.attributes[:label] == label]) for label in labels], texts=labels, title=nothing, indices=label_indices))
+        samples = Vector{LegendElement}[reduce(vcat, Vector{LegendElement}[_legend_elements(p, MixedArguments())
+            for p in labelled if p.attributes[:label] == label]; init=LegendElement[]) for label in labels]
+        indices = Vector{Int}[Int[i for (i, p) in enumerate(processed) if get(p.attributes, :label, nothing) == label] for label in labels]
+        push!(sections, LegendSection(samples, labels, nothing, indices))
     end
-    return filter(s -> !isempty(s.texts), sections)
+    return filter!(s -> !isempty(s.texts), sections)
 end
 
 # The values of each drawn group in `section`, a vector of channels: one tuple for each distinct
@@ -668,27 +689,29 @@ end
 # The section of categorical channels: one entry for each combination of their values that is
 # drawn, in the order of the scales. Its text is `text(entry)`, or the values' names, each name once.
 # Its title joins the titles of the scales, each once, without the empty ones.
-function categorical_section(section, scales, groups, processed, names, text)
-    looks = [Dict(zip(datavalues(scales[channel]), plotvalues(scales[channel]))) for channel in section]
-    position(k, value) = something(findfirst(==(value), datavalues(scales[section[k]])), typemax(Int))
-    found = sort(combinations(section, groups); by=c -> [position(k, v) for (k, v) in enumerate(c)])
-    samples = map(found) do combination
-        entry_samples(Dict(channel => looks[k][combination[k]] for (k, channel) in enumerate(section)),
-            Dict(zip(section, combination)), processed, groups)
+function categorical_section(section::Vector{ScaleKey}, scales::OrderedDict{ScaleKey,Any}, groups::DrawnGroups,
+        processed::Vector{ProcessedLayer}, names::Dict{ScaleKey,Dict{Any,String}}, text)::LegendSection{Int}
+    looks = Dict{Any,Any}[Dict{Any,Any}(zip(datavalues(scales[channel]), plotvalues(scales[channel]))) for channel in section]
+    known = AbstractVector[datavalues(scales[channel]) for channel in section]
+    position(k, value) = something(findfirst(==(value), known[k]), typemax(Int))
+    found = sort(combinations(section, groups); by=c -> Int[position(k, v) for (k, v) in enumerate(c)])
+    samples, texts, indices = Vector{LegendElement}[], Any[], Vector{Int}[]
+    for combination in found
+        values = Dict{ScaleKey,Any}(zip(section, combination))
+        entry_looks = Dict{ScaleKey,Any}(channel => looks[k][combination[k]] for (k, channel) in enumerate(section))
+        push!(samples, entry_samples(entry_looks, values, processed, groups))
+        if text === nothing
+            push!(texts, join(unique(String[names[channel][v] for (channel, v) in zip(section, combination)]), ", "))
+        else
+            entry = LegendEntry(Dict{Symbol,Any}(role(channel) => v for (channel, v) in zip(section, combination)),
+                Dict{Symbol,Dict{Any,String}}(role(channel) => names[channel] for channel in [collect(keys(names)); section]))
+            push!(texts, Base.invokelatest(text, entry))
+        end
+        push!(indices, Int[i for (i, (_, drawn)) in enumerate(groups)
+            if all(channel -> haskey(drawn, channel) && drew_value(drawn[channel], values[channel]), section)])
     end
-    texts = map(found) do combination
-        entry = LegendEntry(Dict(role(channel) => v for (channel, v) in zip(section, combination)),
-            Dict(role(channel) => names[channel] for channel in [collect(keys(names)); section]))
-        text === nothing ? join(unique(names[channel][v] for (channel, v) in zip(section, combination)), ", ") :
-            Base.invokelatest(text, entry)
-    end
-    indices = map(found) do combination
-        target = Dict(zip(section, combination))
-        [i for (i, (_, vals)) in enumerate(groups)
-            if all(channel -> haskey(vals, channel) && drew_value(vals[channel], target[channel]), keys(target))]
-    end
-    title = join(filter(!isempty, unique(string(getlabel(scales[channel])) for channel in section)), ", ")
-    return (; samples, texts, title, indices)
+    title = join(filter(!isempty, unique(String[string(getlabel(scales[channel])) for channel in section])), ", ")
+    return LegendSection(samples, texts, title, indices)
 end
 
 # The samples of one entry: one from each piece that drew a group with the entry's `values`, drawn
@@ -711,19 +734,23 @@ function entry_samples(looks, values, processed, groups)
 end
 
 # The section of a continuous scale, such as marker sizes: an entry for each of its ticks.
-function continuous_section(channel, scale, processed)
+function continuous_section(channel::ScaleKey, scale, processed::Vector{ProcessedLayer})::LegendSection{Int}
     _, looks, labels = datavalues_plotvalues_datalabels(channel.channel, scale)
-    samples = map(looks) do look
-        reduce(vcat, map(unique(piece, processed)) do p
+    pieces = unique(piece, processed)
+    samples = Vector{LegendElement}[]
+    for look in looks
+        found = LegendElement[]
+        for p in pieces
             mapping = channel_mapping(p)
             attributes = MixedArguments()
             for key in keys(p.named)
                 scale_of(p, mapping, key) == channel && (attributes[key] = look)
             end
-            isempty(attributes) ? LegendElement[] : _legend_elements(p, attributes)
-        end)
+            isempty(attributes) || append!(found, _legend_elements(p, attributes))
+        end
+        push!(samples, found)
     end
-    return (; samples, texts=string.(labels), title=string(getlabel(scale)), indices=[Int[] for _ in labels])
+    return LegendSection(samples, Any[string(label) for label in labels], string(getlabel(scale)), Vector{Int}[Int[] for _ in labels])
 end
 
 # Grafico-specific keys inside `Theme(Legend = ...)` and `Theme(Colorbar = ...)`, stripped before
@@ -794,7 +821,7 @@ function _merge_legend_specs(legends::Vector{Makie.BlockSpec}, leg_settings::Nam
             end
             for (i, txt) in enumerate(sec.texts)
                 samples = sec.samples[i]
-                refs = hasproperty(sec, :indices) ? Tuple{Int,Int}[(gidx, pidx) for pidx in sec.indices[i]] : Tuple{Int,Int}[]
+                refs = Tuple{Int,Int}[(gidx, pidx) for pidx in sec.indices[i]]
                 if !haskey(entries, txt)
                     push!(order, txt)
                     entries[txt] = (; samples = collect(LegendElement, samples), sigs = Set(_legend_elem_sig.(samples)), refs)
@@ -812,8 +839,8 @@ function _merge_legend_specs(legends::Vector{Makie.BlockSpec}, leg_settings::Nam
     isempty(section_order) && return nothing
     merged_sections = map(section_order) do t
         order, entries = section_entries[t]
-        (; samples = [entries[txt].samples for txt in order], texts = order, title = t,
-           indices = [entries[txt].refs for txt in order])
+        LegendSection(Vector{LegendElement}[entries[txt].samples for txt in order], Any[order...], t,
+            Vector{Tuple{Int,Int}}[entries[txt].refs for txt in order])
     end
     leg_spec = _legend_block_spec(merged_sections, leg_settings; mode, default_orient)
     leg_spec.then(_LegendBindHook(leg_spec, merged_sections, slot_groups))

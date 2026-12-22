@@ -1,13 +1,9 @@
 # Observable inputs remain ordinary Observables. Compilation is scoped to a
 # panel; display attributes are passed to Makie without recompiling analyses.
 
-_hasobs(x) = false
-_hasobs(::Makie.Observable) = true
-_hasobs(x::Tuple) = any(_hasobs, x)
-_hasobs(x::NamedTuple) = any(_hasobs, values(x))
-_hasobs(x::Pair) = _hasobs(first(x)) || _hasobs(last(x))
-_hasobs(x::InputLine) = _hasobs(x.layer)
-_hasobs(x::Graphic) = any(_hasobs ∘ last, x.cells) || any(line -> _hasobs(line.layers), x.lines) || any(step -> haskey(step,:points) && _hasobs(step.points),x.axes)
+# Whether `x` holds an Observable. The plot holds values of many types, such as the named tuples of its
+# settings; the walk compiles once for all of them.
+_hasobs(@nospecialize(x)) = !isempty(_sources(x))
 
 _unobserve(x) = x
 _unobserve(x::Makie.Observable) = _unobserve(x[])
@@ -15,24 +11,34 @@ _unobserve(x::Tuple) = map(_unobserve, x)
 _unobserve(x::NamedTuple) = map(_unobserve, x)
 _unobserve(x::Pair) = _unobserve(first(x)) => _unobserve(last(x))
 
-_sources!(out, x) = out
-function _sources!(out, x::Makie.Observable)
-    any(y -> y === x, out) || push!(out, x)
-    out
+# The Observables that `x` holds, each once, in the order the walk meets them. The walk compiles once
+# for the values of any type that a plot holds.
+function _sources!(out::Vector{Makie.Observable}, @nospecialize(x))
+    if x isa Makie.Observable
+        any(y -> y === x, out) || push!(out, x)
+    elseif x isa Union{Tuple,NamedTuple}
+        for value in x
+            _sources!(out, value)
+        end
+    elseif x isa Pair
+        _sources!(out, first(x))
+        _sources!(out, last(x))
+    elseif x isa InputLine
+        _sources!(out, x.layer)
+    elseif x isa Graphic
+        for cell in x.cells
+            _sources!(out, last(cell))
+        end
+        for line in x.lines
+            _sources!(out, line.layers)
+        end
+        for step in x.axes
+            haskey(step, :points) && _sources!(out, step.points)
+        end
+    end
+    return out
 end
-function _sources!(out, x::Union{Tuple,NamedTuple})
-    foreach(v -> _sources!(out, v), x)
-    out
-end
-_sources!(out, x::Pair) = (_sources!(out, first(x)); _sources!(out, last(x)); out)
-_sources!(out, x::InputLine) = _sources!(out, x.layer)
-function _sources!(out,x::Graphic)
-    foreach(cell -> _sources!(out, last(cell)), x.cells)
-    foreach(line -> _sources!(out, line.layers), x.lines)
-    foreach(step -> haskey(step,:points) && _sources!(out,step.points),x.axes)
-    out
-end
-_sources(x) = _sources!(Makie.Observable[], x)
+_sources(@nospecialize(x)) = _sources!(Makie.Observable[], x)
 
 # Keep the operation and its operands, rather than closing over Observable
 # containers and reading them again in the callback. Besides avoiding hidden
