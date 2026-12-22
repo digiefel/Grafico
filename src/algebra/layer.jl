@@ -598,10 +598,9 @@ end
 function categoricalscales(processedlayer::ProcessedLayer, scale_props, mapped_channels::ChannelMapping)
     categoricals = MixedArguments()
     merge!(categoricals, processedlayer.primary)
-    merge!(
-        categoricals,
-        OrderedDict{Int, Any}(i => v for (i, v) in enumerate(processedlayer.positional) if iscategoricalcontainer(v)),
-    )
+    for (i, v) in enumerate(processedlayer.positional)
+        iscategoricalcontainer(v) && (categoricals[i] = v)
+    end
 
     categoricalscales = OrderedDict{KeyType, CategoricalScale}()
     for (key, val) in pairs(categoricals)
@@ -629,11 +628,12 @@ end
 # This method works on a "sliced" `ProcessedLayer`
 function continuousscales(processedlayer::ProcessedLayer, scale_props)
     continuous = MixedArguments()
-    merge!(continuous, filter(((_, v),) -> iscontinuous(v), processedlayer.named))
-    merge!(
-        continuous,
-        OrderedDict{Int, Any}(i => v for (i, v) in enumerate(processedlayer.positional) if iscontinuous(v)),
-    )
+    for (key, v) in pairs(processedlayer.named)
+        iscontinuous(v) && (continuous[key] = v)
+    end
+    for (i, v) in enumerate(processedlayer.positional)
+        iscontinuous(v) && (continuous[i] = v)
+    end
 
     mapped_channels = channel_mapping(processedlayer)
 
@@ -676,31 +676,17 @@ function compute_grid_positions(categoricalscales, primary = NamedArguments())::
     colscale = extract_single(ColChannel, categoricalscales)
     wrapscale = extract_single(WrapChannel, categoricalscales)
 
-    return if !isnothing(wrapscale)
-        if haskey(primary, :wrap)
-            [primary[:wrap]]
-        else
-            map(identity, plotvalues(wrapscale))
-        end
-    elseif !isnothing(rowscale) || !isnothing(colscale)
-        rowrange = if isnothing(rowscale)
-            [1]
-        elseif haskey(primary, :row)
-            [primary[:row]]
-        else
-            map(identity, plotvalues(rowscale))
-        end
-        colrange = if isnothing(colscale)
-            [1]
-        elseif haskey(primary, :col)
-            [primary[:col]]
-        else
-            map(identity, plotvalues(colscale))
-        end
-        [(i, j) for i in rowrange for j in colrange]
-    else
-        [(1, 1)]
+    if !isnothing(wrapscale)
+        return haskey(primary, :wrap) ? Tuple{Int, Int}[primary[:wrap]] : Tuple{Int, Int}[position for position in plotvalues(wrapscale)]
     end
+    ## The rows, then the columns, of the panels that a value of the scale of rows or columns takes.
+    places(scale, key) = isnothing(scale) ? Int[1] : haskey(primary, key) ? Int[primary[key]] : Int[place for place in plotvalues(scale)]
+    rowrange, colrange = places(rowscale, :row), places(colscale, :col)
+    positions = Tuple{Int, Int}[]
+    for i in rowrange, j in colrange
+        push!(positions, (i, j))
+    end
+    return positions
 end
 
 const MultiChannelScaleDict{T} = OrderedDict{Type{<:VisualChannel}, OrderedDict{Union{Nothing, Symbol}, T}}
