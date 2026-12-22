@@ -171,6 +171,8 @@ end
 "What the editor shows of its figure at present, which `editor.state` holds after each edit."
 function read_state(editor::FigureEditor)
     (; figure, error) = editor
+    ## Where undo and redo go, or `nothing` when their buttons do nothing.
+    previous_step, next_step = Grafico.previous_step(editor.timeline), Grafico.next_step(editor.timeline)
     source = Grafico.graphic(figure)
     if source !== nothing
         plot = source[]
@@ -221,6 +223,7 @@ function read_state(editor::FigureEditor)
             "colorbar" => _entries(_theme_settings(plot, :Colorbar)),
             "code" => _editor_code(editor, plot),
             "error" => error,
+            "previous_step" => previous_step, "next_step" => next_step,
         )
     end
 
@@ -254,6 +257,8 @@ function read_state(editor::FigureEditor)
         "colorbar" => Any[],
         "code" => readonly_code,
         "error" => error,
+        "previous_step" => previous_step,
+        "next_step" => next_step,
     )
 end
 

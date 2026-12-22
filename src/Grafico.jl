@@ -13,14 +13,14 @@ export annotate, Callout, LabelBox, inset
 public mark_handles
 public graphic, evaluate_code, graphic_input, sample_columns, has_data, set_line, set_visual, set_plottype, set_visible, add_line, remove_line, move_line
 public set_mapping, set_analysis, set_scale, set_axes, set_theme, set_inspector
-public editor, undo!, redo!, FigureEditor
+public editor, timeline, FigureEditor
 public add_inset, set_inset, remove_inset, set_layout, move_mark
 export AbstractMark, CircleMark, RectMark, SectorMark, T, U, R, relative
 export XChannel, YChannel, ZChannel, DeltaXChannel, DeltaYChannel, ColorChannel, SizeChannel, LineStyleChannel, MarkerChannel
 export boundingbox, anchor, beside, above, atop
 export hideinnerdecorations!, deleteemptyaxes!, theme_blank
-export Motion, MotionPlan, to, along, sequence, together, stagger, retime, hold
-public plan, seek!, duration
+export Motion, Timeline, to, along, sequence, together, stagger, retime, hold
+public plan, seek!, duration, previous_step, next_step
 export Layer, Layers, ProcessedLayer, ProcessedLayers, zerolayer
 export Entry, AxisEntries, FigureGrid
 export renamer, binned, verbatim, presorted, cols
@@ -69,13 +69,13 @@ include("manipulate.jl")
 include("reactive.jl")
 include("code.jl")
 include("editing.jl")
-include("editor/FigureEditing.jl")
-using .FigureEditing: FigureEditor, editor, redo!, undo!
-include("graphics/plotmarks.jl")
-include("graphics/frames.jl")
 include("motion/values.jl")
 include("motion/definitions.jl")
-include("motion/plan.jl")
+include("motion/timeline.jl")
+include("editor/FigureEditing.jl")
+using .FigureEditing: FigureEditor, editor, timeline
+include("graphics/plotmarks.jl")
+include("graphics/frames.jl")
 include("motion/derive/registry.jl")
 include("motion/derive/origins.jl")
 include("motion/derive/model.jl")
@@ -113,13 +113,13 @@ include("save.jl")
         FigureEditing.read_state(editor(fig))
         editor(fig)(Dict("cmd" => "set_visual", "layer_id" => 1, "key" => "markersize", "expr" => "12"))
         editor(fig)(Dict("cmd" => "layout_handles"))
-        undo!(fig)
+        editor(fig)(Dict("cmd" => "seek", "to" => 0))
         fig = Makie.Figure()
         axis = Makie.Axis(fig[1, 1])
         editor(fig)(Dict("cmd" => "set_axis_attr", "axis_id" => objectid(axis), "key" => "title", "expr" => "\"Title\""))
         editor(fig)(Dict("cmd" => "add_mark", "axis_id" => objectid(axis), "code" => "hlines!(ax, 2)"))
         FigureEditing.read_state(editor(fig))
-        undo!(fig)
+        editor(fig)(Dict("cmd" => "seek", "to" => 0))
     end
 end
 

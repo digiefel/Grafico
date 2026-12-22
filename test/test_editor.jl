@@ -5,6 +5,14 @@ run_edit(fig, cmd; settings...) =
     (editor = Grafico.editor(fig); editor(Dict("cmd" => cmd, (string(k) => v for (k, v) in settings)...)); editor.error)
 shown_state(fig) = Grafico.editor(fig)(Dict("cmd" => "read_state"))
 id(x) = UInt64(objectid(x))
+# What the undo and redo buttons do: `false` if there is nowhere to go.
+function step_to!(fig, step)
+    shown_state(fig)[step] === nothing && return false
+    run_edit(fig, "seek"; to = step)
+    return true
+end
+undo!(fig) = step_to!(fig, "previous_step")
+redo!(fig) = step_to!(fig, "next_step")
 
 @testset "An edit changes the plot and its code, and one that fails leaves both" begin
     rows = [(x = Float64(i), y = Float64(i)^1.5, grp = iseven(i) ? "even" : "odd") for i in 1:8]
@@ -53,7 +61,7 @@ end
     fig = Figure(size = (300, 200))
     ax = Axis(fig[1, 1]; title = "Wind")
     dots = scatter!(ax, 1:3; color = :red)
-    @test !Grafico.undo!(fig)
+    @test !undo!(fig)
     run_edit(fig, "set_axis_attr"; axis_id = id(ax), key = "title", expr = "\"Rain\"")
     # A drag sends many edits of one setting, and they are undone together.
     for color in (":blue", ":green")
@@ -61,23 +69,23 @@ end
     end
     run_edit(fig, "add_mark"; axis_id = id(ax), code = "hlines!(ax, 2)")
     run_edit(fig, "set_layout_attr"; key = "colgaps", expr = "3")
-    # An edit that fails is not in the history.
+    # An edit that fails is not on the timeline.
     run_edit(fig, "set_plot_attr"; plot_id = id(dots), key = "color", expr = "no_such_name")
     shown() = (ax.title[], dots.color[] == Makie.to_color(:red), length(ax.scene.plots))
     @test shown() == ("Rain", false, 2)
-    foreach(_ -> @test(Grafico.undo!(fig)), 1:2)
+    foreach(_ -> @test(undo!(fig)), 1:2)
     @test shown() == ("Rain", false, 1)
-    @test Grafico.undo!(fig)
+    @test undo!(fig)
     @test shown() == ("Rain", true, 1)
-    @test Grafico.undo!(fig)
+    @test undo!(fig)
     @test shown() == ("Wind", true, 1)
-    @test !Grafico.undo!(fig)
-    foreach(_ -> Grafico.redo!(fig), 1:4)
+    @test !undo!(fig)
+    foreach(_ -> redo!(fig), 1:4)
     @test shown() == ("Rain", false, 2)
-    Grafico.undo!(fig)
+    undo!(fig)
     # After a new edit, there is nothing to redo.
     run_edit(fig, "set_axis_attr"; axis_id = id(ax), key = "title", expr = "\"Sun\"")
-    @test !Grafico.redo!(fig)
+    @test !redo!(fig)
 end
 
 @testset "An axis keeps its scale and limits when it can't take a new scale" begin
@@ -97,13 +105,20 @@ end
     run_edit(fig, "set_visual"; layer_id = 1, key = "markersize", expr = "20")
     run_edit(fig, "add_layer"; plottype_expr = "Lines")
     second_plot = source[]
-    Grafico.undo!(fig); Grafico.undo!(fig)
+    undo!(fig); undo!(fig)
     @test source[] === first_plot
-    Grafico.redo!(fig); Grafico.redo!(fig)
+    redo!(fig); redo!(fig)
     @test source[] === second_plot
-    # The code changes the plot, which undo would take back without a trace.
-    source[] = first_plot
-    @test !Grafico.undo!(fig)
+    # A change from code is a step too, and replaces those that follow.
+    undo!(fig)
+    source[] = Grafico.set_visual(source[], 1, :color, :red)
+    @test !redo!(fig)
+    undo!(fig); undo!(fig)
+    @test source[] === first_plot
+    # The plots of other data are not kept.
+    source[] = @plot data((; x = 1:2, y = 1:2)) * mapping(:x, :y) * visual(Scatter)
+    @test !undo!(fig)
+    @test length(shown_state(fig)["layers"]) == 1
 end
 
 @testset "A mark of a plot moves, hides and goes" begin
@@ -146,9 +161,9 @@ end
 
     split = only(Grafico.editor(fig)(Dict("cmd" => "layout_handles"))["splits"])
     change = Dict("kind" => "resize_split", "grid_id" => split["grid_id"], "is_vertical" => true, "index" => 1, "share" => 0.72)
-    @test run_edit(fig, "change_layout"; undo_id = 0, change) === nothing
+    @test run_edit(fig, "change_layout"; change) === nothing
     @test box(left)[3] > 1.5 * box(right)[3]
-    run_edit(fig, "restore_layout"; undo_id = 0)
+    undo!(fig)
 
     places = [
         (legend, Dict("at" => "edge", "side" => "right")),
@@ -159,10 +174,10 @@ end
         (left, Dict("at" => "beside", "side" => "bottom", "target_id" => id(right))),
         (colorbar, Dict("at" => "beside_all", "side" => "right")),
     ]
-    for (undo_id, (block, place)) in enumerate(places)
+    for (block, place) in places
         change = Dict("kind" => "move_block", "block_id" => id(block), "place" => place)
         preview = Dict(only(Grafico.editor(fig)(Dict("cmd" => "preview_layout", "changes" => [change]))))
-        @test run_edit(fig, "change_layout"; undo_id, change) === nothing
+        @test run_edit(fig, "change_layout"; change) === nothing
         @test all(b -> maximum(abs.(preview[id(b)] .- box(b))) < 2, fig.content)
         # Every row and column of the figure holds a block.
         spans = [c.span for c in fig.layout.content]
@@ -170,9 +185,9 @@ end
         @test all(col -> any(s -> col in s.cols, spans), 1:size(fig.layout)[2])
     end
     moved = boxes()
-    foreach(undo_id -> run_edit(fig, "restore_layout"; undo_id), reverse(eachindex(places)))
+    foreach(_ -> undo!(fig), places)
     @test boxes() ≈ start
-    foreach(undo_id -> run_edit(fig, "restore_layout"; undo_id), eachindex(places))
+    foreach(_ -> redo!(fig), places)
     @test boxes() ≈ moved
 end
 
@@ -184,13 +199,13 @@ end
     end)
     legend() = only(filter(b -> b isa Legend, fig.content))
     settings() = Grafico.graphic(fig)[].theme.settings.Legend
-    function move(undo_id, place)
+    function move(place)
         change = Dict("kind" => "move_block", "block_id" => id(legend()), "place" => place)
-        @test run_edit(fig, "change_layout"; undo_id, change) === nothing
+        @test run_edit(fig, "change_layout"; change) === nothing
     end
-    move(1, Dict("at" => "inside", "target_id" => id(only(axes_of(fig))), "bbox_px" => Float32[300, 300, 60, 40]))
+    move(Dict("at" => "inside", "target_id" => id(only(axes_of(fig))), "bbox_px" => Float32[300, 300, 60, 40]))
     @test haskey(settings(), :halign)
-    move(2, Dict("at" => "beside_all", "side" => "right"))
+    move(Dict("at" => "beside_all", "side" => "right"))
     @test !haskey(settings(), :halign) && !haskey(settings(), :valign)
 end
 
@@ -218,4 +233,94 @@ end
     @test Makie.to_color(fig.scene.backgroundcolor[]).r < 0.25
     @test run_edit(fig, "set_theme"; base = nothing, key = "fontsize", expr = nothing) === nothing
     @test Makie.to_color(fig.scene.backgroundcolor[]).r > 0.9
+end
+
+@testset "The timeline of the edits plays them as an animation" begin
+    rows = (; x = 1:3, y = 1:3)
+    fig = figure(@plot data(rows) * mapping(:x, :y) * visual(Scatter; markersize = 10))
+    source, history = Grafico.graphic(fig), Grafico.timeline(fig)
+    first_plot = source[]
+    source[] = Grafico.set_visual(first_plot, 1, :markersize, 30)
+    # During an animation, plots that wait for their turn are in the axis too, but hidden.
+    size() = first(only(filter(p -> p.visible[], plots_of(fig, Scatter))).markersize[])
+    @test Grafico.duration(history) == 1
+    Grafico.seek!(history, 0.5)
+    @test 10 < size() < 30
+    # An edit between two steps starts from the closest one.
+    Grafico.seek!(history, 0.1)
+    run_edit(fig, "set_visual"; layer_id = 1, key = "color", expr = ":red")
+    @test size() == 10
+    @test Grafico.duration(history) == 1
+    Grafico.seek!(history, 0)
+    @test source[] === first_plot
+    # After a move back, the same setting gets a step of its own.
+    foreach(size -> run_edit(fig, "set_visual"; layer_id = 1, key = "markersize", expr = size), ("12", "14"))
+    @test Grafico.duration(history) == 1
+    run_edit(fig, "set_visual"; layer_id = 1, key = "alpha", expr = "0.5")
+    Grafico.seek!(history, 1)
+    run_edit(fig, "set_visual"; layer_id = 1, key = "alpha", expr = "0.7")
+    @test Grafico.duration(history) == 2
+    Grafico.seek!(history, 0)
+    @test source[] === first_plot
+    # A plot from code between two steps keeps the steps before it.
+    Grafico.seek!(history, 1.5)
+    source[] = Grafico.set_visual(first_plot, 1, :color, :blue)
+    Grafico.seek!(history, 0)
+    @test source[] === first_plot
+    # An animation of the figure adds one step when it arrives.
+    playback = Grafico.plan(to(fig => Grafico.set_visual(first_plot, 1, :markersize, 20); duration = 1))
+    foreach(t -> Grafico.seek!(playback, t), 0:0.25:1)
+    @test Grafico.duration(history) == 1
+    @test source[] !== first_plot
+    Grafico.seek!(history, 0)
+    @test source[] === first_plot
+end
+
+@testset "The blocks of a figure of Makie move along the timeline, and code can change them too" begin
+    fig = Figure(size = (900, 600))
+    left, right = Axis(fig[1, 1]; title = "Wind"), Axis(fig[1, 2])
+    dots = scatter!(left, 1:3; markersize = 10)
+    corner(block) = minimum(block.layoutobservables.computedbbox[])[1]
+    start = corner(left)
+    history = Grafico.timeline(fig)
+    run_edit(fig, "change_layout"; change = Dict("kind" => "move_block", "block_id" => id(left),
+        "place" => Dict("at" => "swap", "target_id" => id(right))))
+    run_edit(fig, "set_plot_attr"; plot_id = id(dots), key = "markersize", expr = "20")
+    moved = corner(left)
+    Grafico.seek!(history, 0.5)
+    @test corner(left) ≈ (start + moved) / 2 rtol = 0.05
+    Grafico.seek!(history, 1.5)
+    @test first(dots.markersize[]) ≈ 15
+    @test corner(left) ≈ moved
+    Grafico.seek!(history, 2)
+
+    # Undo of a later edit keeps what code has set in between.
+    dots.markersize = 40
+    run_edit(fig, "set_axis_attr"; axis_id = id(left), key = "title", expr = "\"Rain\"")
+    undo!(fig)
+    @test (left.title[], first(dots.markersize[])) == ("Wind", 40)
+    undo!(fig)
+    @test first(dots.markersize[]) == 10
+
+    # The timeline forgets the edits of what code has deleted.
+    delete!(left, dots)
+    run_edit(fig, "seek"; to = 0)
+    @test corner(left) ≈ start
+    Axis(fig[2, 1])
+    @test Grafico.next_step(Grafico.timeline(fig)) == 3
+end
+
+@testset "A motion joins the end of a timeline, or leaves it as it was" begin
+    x, y = Observable(0.0), Observable(5.0)
+    timeline = Grafico.plan(to(x => 1.0; ease = identity, duration = 1))
+    push!(timeline, to(x => 3.0, y => 7.0; ease = identity, duration = 2))
+    @test Grafico.duration(timeline) == 3
+    Grafico.seek!(timeline, 2)
+    @test (x[], y[]) == (2.0, 6.0)
+    @test (Grafico.previous_step(timeline), Grafico.next_step(timeline)) == (1, 3)
+    @test_throws ArgumentError push!(timeline, together(to(x => 1.0), to(x => 2.0)))
+    @test Grafico.duration(timeline) == 3
+    Grafico.seek!(timeline, 0)
+    @test (x[], y[]) == (0.0, 5.0)
+    @test Grafico.previous_step(timeline) === nothing
 end
