@@ -593,6 +593,9 @@ descriptive comments such as `data(#= table with columns month, temperature, cit
 figure in place; `Grafico.mark_handles(shape)` and `Grafico.move_mark(shape, handle, x, y)` expose
 draggable geometry handles for interactive editors.
 
+A plot editor, such as the one in the window of WgpuMakie, makes its edits through
+`Grafico.editor(fig)`. `Grafico.undo!(fig)` takes back the last one.
+
 ## Placing Complete Charts and Insets
 
 `T` and `U` also position complete charts (including their axes and guides) inside a parent

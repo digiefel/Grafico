@@ -46,3 +46,15 @@ Grafico.set_layout
 Grafico.mark_handles
 Grafico.move_mark
 ```
+
+## The plot editor
+
+A plot editor shows the settings of a figure and changes them. Grafico runs its edits, saves what
+undoes them, and tells the panel or window what to show.
+
+```@docs
+Grafico.editor
+Grafico.FigureEditor
+Grafico.undo!
+Grafico.redo!
+```

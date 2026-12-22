@@ -524,6 +524,8 @@ function _reactive_figure(plot,args...;figure_kw=(;),figure=(;),kwargs...)
     if plot isa Makie.Observable && plot[] isa Graphic && plot[].theme !== nothing
         _apply_figure_theme!(fig, plot[].theme; legend_overrides = _theme_legend_settings(plot[].theme))
     end
+    ## A window finds the editor in the attributes of the figure.
+    editor(fig)
     fig
 end
 
