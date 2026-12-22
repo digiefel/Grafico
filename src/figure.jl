@@ -259,14 +259,15 @@ function panels_spec(plot::Graphic; axis=(;), legend=(;), colorbar=(;), facet=(;
         isempty(sections) || (shift = place_legend!(cells, sections, legend, placed, size(ae, 1), size(ae, 2), plot_slots))
     end
     rows_down, cols_right = shift
-    ## A row or column, or a range of them, moved by `by`.
-    moved(at::Integer, by::Int) = at + by
-    moved(at::AbstractUnitRange, by::Int) = (first(at) + by):(last(at) + by)
     any(!=(0), shift) && (cells = [(moved(p[1], rows_down), moved(p[2], cols_right), p[3:end]...) => s for (p, s) in cells])
     grid = S.GridLayout(cells; placed.xaxislinks, placed.yaxislinks)::Makie.GridLayoutSpec
     grid = sized_layout(grid, placed, shift, plot.layout === nothing ? Dict{Symbol,Any}() : Dict{Symbol,Any}(pairs(plot.layout.settings)))
     return with_colorbars(grid, ae, colorbar)
 end
+
+# A row or column of a grid, or a range of them, moved by `by`.
+moved(at::Integer, by::Int) = at + by
+moved(at::AbstractUnitRange, by::Int) = (first(at) + by):(last(at) + by)
 
 # Add the legend of `sections` to `cells`, where the setting `position` of `legend` says: a tuple of the rows and
 # columns of panels that it takes, `:inside` the first panel, or `:top`, `:bottom`, `:left` or `:right` of the

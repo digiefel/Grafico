@@ -106,23 +106,31 @@ const LayoutLabel = @NamedTuple{rows::UnitRange{Int}, cols::UnitRange{Int}, axis
 
 # The labels of the axes in `cells`: those of single panels, and those that a plot with facets draws for
 # several of its panels, whose `axis` is the block of the label.
-function _layout_labels(cells, dimension)::Vector{LayoutLabel}
+function _layout_labels(cells, dimension::Symbol)::Vector{LayoutLabel}
     found = LayoutLabel[]
-    function add!(child::Makie.BlockSpec, rows, cols)
-        given(key, default) = _unobserve(get(child.kwargs, key, default))
-        span = findfirst(hook -> hook isa _SpanLabelHook, collect(child.then_funcs))
-        if child.type === :Label && span !== nothing
-            hook = collect(child.then_funcs)[span]
-            axis_letter(hook.name) === dimension &&
-                push!(found, (; rows, cols, axis = child, name = hook.name, side = hook.at, text = given(:text, "")))
-        elseif child.type === :Axis && axis_name(child, dimension) !== nothing && given(Symbol(dimension, :labelvisible), true)
-            text = something(given(Symbol(dimension, :label), ""), "")
-            text == "" || push!(found, (; rows, cols, axis = child, name = axis_name(child, dimension), side = _axis_side(child, dimension), text))
-        end
+    for (position, child) in cells
+        _add_layout_labels!(found, child, position[1], position[2], dimension)
     end
-    add!(child::Makie.GridLayoutSpec, rows, cols) = foreach(((_, inner),) -> add!(inner, rows, cols), child.content)
-    foreach(((position, child),) -> add!(child, position[1], position[2]), cells)
     return found
+end
+
+# Add the labels of `dimension` that `child`, in the cells at `rows` and `cols`, holds to `found`.
+function _add_layout_labels!(found::Vector{LayoutLabel}, child::Makie.BlockSpec, rows, cols, dimension::Symbol)
+    given(key, default) = _unobserve(get(child.kwargs, key, default))
+    span = findfirst(hook -> hook isa _SpanLabelHook, collect(child.then_funcs))
+    if child.type === :Label && span !== nothing
+        hook = collect(child.then_funcs)[span]
+        axis_letter(hook.name) === dimension &&
+            push!(found, (; rows, cols, axis = child, name = hook.name, side = hook.at, text = given(:text, "")))
+    elseif child.type === :Axis && axis_name(child, dimension) !== nothing && given(Symbol(dimension, :labelvisible), true)
+        text = something(given(Symbol(dimension, :label), ""), "")
+        text == "" || push!(found, (; rows, cols, axis = child, name = axis_name(child, dimension), side = _axis_side(child, dimension), text))
+    end
+end
+function _add_layout_labels!(found::Vector{LayoutLabel}, child::Makie.GridLayoutSpec, rows, cols, dimension::Symbol)
+    for (_, inner) in child.content
+        _add_layout_labels!(found, inner, rows, cols, dimension)
+    end
 end
 
 function _remove_block!(grid::Makie.GridLayoutSpec, block)

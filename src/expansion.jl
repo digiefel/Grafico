@@ -316,27 +316,30 @@ sample_columns(_) = nothing
 # `f(value)`. A title or a function after `=>` stays, and a list of values, such as
 # `[:air, :feels]`, has each of them replaced.
 function map_paths(f, layer::Layer)
-    mapped(value::Pair) = mapped(first(value)) => last(value)
-    mapped(value::AbstractVector) = any(v -> v isa Union{Pair,Path,Formula}, value) ? map(mapped, value) : value
-    mapped(value::Union{Path,Formula}) = f(value)
-    mapped(value::Binned) = Binned(
-        mapped(value.selector),
-        value.edges,
-        value.by isa Pair ? mapped(first(value.by)) => last(value.by) : value.by,
-        value.rev,
-    )
-    mapped(value) = value
-    return Layer(layer.steps, layer.data, Any[mapped(v) for v in layer.positional],
-        NamedArguments(k => mapped(v) for (k, v) in pairs(layer.named)), layer.inherited)
+    return Layer(layer.steps, layer.data, Any[path_mapped(f, v) for v in layer.positional],
+        NamedArguments(k => path_mapped(f, v) for (k, v) in pairs(layer.named)), layer.inherited)
 end
+
+# A value of a mapping with each path it reads, a `Path` or a `Formula`, replaced by `f(path)`.
+path_mapped(f, value::Pair) = path_mapped(f, first(value)) => last(value)
+path_mapped(f, value::AbstractVector) =
+    any(v -> v isa Union{Pair,Path,Formula}, value) ? map(v -> path_mapped(f, v), value) : value
+path_mapped(f, value::Union{Path,Formula}) = f(value)
+path_mapped(f, value::Binned) = Binned(
+    path_mapped(f, value.selector),
+    value.edges,
+    value.by isa Pair ? path_mapped(f, first(value.by)) => last(value.by) : value.by,
+    value.rev,
+)
+path_mapped(f, value) = value
 map_paths(f, layers::Layers) = Layers([map_paths(f, layer) for layer in layers.layers])
 
 # Whether the mapping of `layer` reads paths of the input: it has no data and reads a path.
 function reads_input(layer::Union{Layer,Layers})::Bool
     layer isa Layers && return any(reads_input, layer.layers)
-    found = false
-    layer.data === nothing && map_paths(value -> (found = true; value), layer)
-    return found
+    found = Ref(false)
+    layer.data === nothing && map_paths(value -> (found[] = true; value), layer)
+    return found[]
 end
 reads_input(_) = false
 
@@ -569,11 +572,13 @@ end
 
 # The named roles of the header of `plot` that `line` takes: those its own mapping does not set.
 function shared_roles(plot::Graphic, line::InputLine)::Vector{Symbol}
-    roles(layer::Layer) = Symbol[role for role in keys(layer.named) if role isa Symbol]
-    roles(layers::Layers) = union(Symbol[], map(roles, layers.layers)...)
-    roles(_) = Symbol[]
-    return setdiff(roles(plot.header), roles(line.layer))
+    return setdiff(named_roles(plot.header), named_roles(line.layer))
 end
+
+# The roles that the mapping of a layer, or of the layers of a sum, names.
+named_roles(layer::Layer)::Vector{Symbol} = Symbol[role for role in keys(layer.named) if role isa Symbol]
+named_roles(layers::Layers)::Vector{Symbol} = union(Symbol[], map(named_roles, layers.layers)...)
+named_roles(_)::Vector{Symbol} = Symbol[]
 
 # Whether `plot` reads paths of an input that `figure(plot, input)` gives, such as `:data.V`.
 function takes_input(plot::Graphic)
