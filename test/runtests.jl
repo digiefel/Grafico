@@ -666,3 +666,21 @@ end
     ## `scale` is no longer exported.
     @test !isdefined(Grafico, :scale)
 end
+
+@testset "Dodged and halved plots stand side by side" begin
+    rows = (site = ["north", "north", "south", "south"], count = [1.0, 2.0, 3.0, 4.0], species = ["oak", "birch", "oak", "birch"])
+    for species in (:species, binned(:species))
+        for (positions, direction) in ((mapping(binned(:site), :count), 1), (mapping(:count, binned(:site)), 2))
+            fig = figure(data(rows) * positions * mapping(dodge = species, color = binned(:species)) * visual(BarPlot))
+            bars = plots_of(fig, BarPlot)
+            rects = reduce(vcat, [bar.plots[1][1][] for bar in bars])
+            starts = [minimum(rect)[direction] for rect in rects]
+            @test length(unique(starts)) == 4
+        end
+        distribution = (site = fill("north", 40), count = repeat(1.0:20.0, 2), species = repeat(["oak", "birch"], inner = 20))
+        fig = figure(data(distribution) * mapping(binned(:site), :count; side = species, color = binned(:species)) * visual(Violin))
+        @test Set(reduce(vcat, [violin.side[] for violin in plots_of(fig, Violin)])) == Set([:left, :right])
+        fig = figure(data(distribution) * mapping(binned(:site), :count; dodge = species) * visual(BoxPlot))
+        @test Set(reduce(vcat, [box.dodge[] for box in plots_of(fig, BoxPlot)])) == Set([1, 2])
+    end
+end
