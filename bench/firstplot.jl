@@ -4,10 +4,10 @@
 #     julia --project=bench bench/firstplot.jl makie     # the same figures in plain Makie first
 #
 # Run each in a fresh process: the first figure of a session is the one that compiles. For each
-# figure the script prints three times, in this order:
+# figure the script prints two times, in this order, as a user meets them:
 #
-#   spec    Grafico builds the description of the figure (`spec(plot)`), a `Makie.SpecApi` value
-#   figure  `figure(plot)`: Grafico builds the spec again, then Makie builds the figure from it
+#   figure  `figure(plot)`: Grafico builds the description of the figure, a `Makie.SpecApi` value,
+#           and Makie builds the figure from it
 #   draw    CairoMakie draws the figure into an image (`colorbuffer`)
 #
 # Each time is followed by the share that Julia spent compiling, from `@timed`. The figures are drawn
@@ -20,6 +20,7 @@
 # with the two lines `[Grafico]` and `precompile_workload = false`; Julia then precompiles Grafico
 # again. Git ignores that file.
 
+using SnoopCompileCore
 t_using = @timed using Grafico, CairoMakie
 const MAKIE_FIRST = "makie" in ARGS
 
@@ -45,18 +46,44 @@ if MAKIE_FIRST
     end
 end
 
-for round_name in ("first", "warm")
+# With `why`, the script only prints, for the first `figure` of each plot, the calls that started
+# inference by the line of Grafico that made them, with the time of all they infer, and the method
+# instances whose inference took longest, which show the types they were compiled for.
+const WHY = "why" in ARGS
+WHY && @eval using SnoopCompile
+if WHY
+    grafico_src = joinpath(pkgdir(Grafico), "src")
+    for (name, plot) in grafico_figures()
+        tinf = @snoop_inference figure(plot)
+        say("\n", name, ": inference ", round(sum(SnoopCompile.exclusive, SnoopCompile.flatten(tinf)) - SnoopCompile.exclusive(tinf); digits = 2), " s")
+        by_line = Dict{String,Float64}()
+        for child in tinf.children
+            trace = child.bt === nothing ? StackTraces.StackFrame[] : stacktrace(child.bt)
+            frame = findfirst(sf -> startswith(string(sf.file), grafico_src), trace)
+            line = frame === nothing ? "(no line of Grafico)" :
+                "$(trace[frame].func)  $(relpath(string(trace[frame].file), pkgdir(Grafico))):$(trace[frame].line)"
+            by_line[line] = get(by_line, line, 0.0) + SnoopCompile.inclusive(child)
+        end
+        for (line, t) in first(sort!(collect(by_line); by = last, rev = true), 8)
+            say("    ", rpad(round(t; digits = 2), 6), line)
+        end
+        for node in first(sort(SnoopCompile.flatten(tinf)[2:end]; by = SnoopCompile.inclusive, rev = true), 4)
+            say("      ", rpad(round(SnoopCompile.inclusive(node); digits = 2), 6), first(string(Core.MethodInstance(node).specTypes), 260))
+        end
+    end
+end
+
+for round_name in (WHY ? () : ("first", "warm"))
     say("\nGrafico, $round_name round")
     tb = @timed grafico_figures()
     say("  ", rpad("build the six plots", 32), seconds(tb))
     total = tb.time
     for (name, plot) in tb.value
-        ts = @timed spec(plot)
         fig = Ref{Any}()
         tf = @timed (fig[] = figure(plot))
         td = @timed colorbuffer(fig[])
-        total += ts.time + tf.time + td.time
-        say("  ", rpad(name, 32), "spec ", seconds(ts), "   figure ", seconds(tf), "   draw ", seconds(td))
+        total += tf.time + td.time
+        say("  ", rpad(name, 32), "figure ", seconds(tf), "   draw ", seconds(td))
     end
     say("  ", rpad("total", 32), round(total; digits = 2), " s")
 end
