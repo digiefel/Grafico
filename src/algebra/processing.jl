@@ -78,15 +78,24 @@ function shiftdims(v)
 end
 
 function group(processedlayer::ProcessedLayer)
-    grouping = AbstractVector[only(v) for v in values(processedlayer.primary) if ndims(v) == 0]
+    grouping = AbstractVector[]
+    for v in values(processedlayer.primary)
+        ndims(v) == 0 && push!(grouping, only(v))
+    end
     perm, rgs = permutation_ranges(grouping)
     axs = shape(processedlayer)
 
-    primary = NamedArguments(k => subgroups(vs, perm, rgs, axs) for (k, vs) in pairs(processedlayer.primary))
-    positional = map(vs -> subgroups(vs, perm, rgs, axs), processedlayer.positional)
-    named = NamedArguments(k => subgroups(vs, perm, rgs, axs) for (k, vs) in pairs(processedlayer.named))
-
-    labels = MixedArguments(k => shiftdims(v) for (k, v) in pairs(processedlayer.labels))
+    primary, named, labels = NamedArguments(), NamedArguments(), MixedArguments()
+    for (k, vs) in pairs(processedlayer.primary)
+        primary[k] = subgroups(vs, perm, rgs, axs)
+    end
+    positional = Any[subgroups(vs, perm, rgs, axs) for vs in processedlayer.positional]
+    for (k, vs) in pairs(processedlayer.named)
+        named[k] = subgroups(vs, perm, rgs, axs)
+    end
+    for (k, v) in pairs(processedlayer.labels)
+        labels[k] = shiftdims(v)
+    end
     return ProcessedLayer(processedlayer; primary, positional, named, labels)
 end
 
@@ -158,13 +167,19 @@ end
 function process_mappings(layer::Layer)
     # the labels extracted here are directly related to their positional or named arguments
     # but some may later be remapped using `positional_mapping`
-    labeled_positional = map(v -> getlabeledarray(layer, v), layer.positional)
+    positional, named, labels = Any[], NamedArguments(), MixedArguments()
+    for (i, v) in enumerate(layer.positional)
+        label, values = getlabeledarray(layer, v)
+        push!(positional, values)
+        labels[i] = label
+    end
     ## The values of `col`, `group` and the other roles that are always categories keep their type, so that
     ## the year 2001 stays `2001`.
-    labeled_named = NamedArguments(k => getlabeledarray(layer, v, hardcoded_mapping(k) === nothing) for (k, v) in pairs(layer.named))
-    positional = map(last, labeled_positional)
-    named = NamedArguments(k => last(v) for (k, v) in pairs(labeled_named))
-    labels = merge(MixedArguments(enumerate(map(first, labeled_positional))), NamedArguments(k => first(v) for (k, v) in pairs(labeled_named)))
+    for (k, v) in pairs(layer.named)
+        label, values = getlabeledarray(layer, v, hardcoded_mapping(k) === nothing)
+        named[k] = values
+        labels[k] = label
+    end
 
     # we know that the hardcoded mappings are categorical, so we can just always sort
     # those into primary even if users pass something like integers, which is very common
@@ -188,15 +203,25 @@ function process_prepared(layer::Layer, axis_transforms)
         # For pregrouped data, apply shiftdims to match the structure of grouped data
         # This adds a leading dimension to both data and labels
         # TODO: determine if this is all really needed or if shiftdims can be removed completely at some point
-        primary = NamedArguments(k => shiftdims(v) for (k, v) in pairs(processedlayer.primary))
-        positional = map(shiftdims, processedlayer.positional)
-        named = NamedArguments(k => shiftdims(v) for (k, v) in pairs(processedlayer.named))
-        labels = MixedArguments(k => shiftdims(v) for (k, v) in pairs(processedlayer.labels))
+        primary, named, labels = NamedArguments(), NamedArguments(), MixedArguments()
+        for (k, v) in pairs(processedlayer.primary)
+            primary[k] = shiftdims(v)
+        end
+        positional = Any[shiftdims(v) for v in processedlayer.positional]
+        for (k, v) in pairs(processedlayer.named)
+            named[k] = shiftdims(v)
+        end
+        for (k, v) in pairs(processedlayer.labels)
+            labels[k] = shiftdims(v)
+        end
         ProcessedLayer(processedlayer; primary, positional, named, labels)
     else
         group(processedlayer)
     end
-    primary = NamedArguments(k => map(getuniquevalue, vs) for (k, vs) in pairs(grouped_entry.primary))
+    primary = NamedArguments()
+    for (k, vs) in pairs(grouped_entry.primary)
+        primary[k] = map(getuniquevalue, vs)
+    end
     transformed = try
         layer.transformation(ProcessedLayer(grouped_entry; primary, axis_transforms))
     catch e
@@ -205,14 +230,13 @@ function process_prepared(layer::Layer, axis_transforms)
     if transformed isa ScaleDomainError
         throw(ScaleDomainError(transformed.forward, transformed.value, analysis_typename(layer.transformation), transformed.channel))
     end
-    transformed_processlayers = ProcessedLayers(transformed)
-    return ProcessedLayers(
-        map(transformed_processlayers.layers) do transformed_processlayer
-            attributes = merge(mandatory_attributes(transformed_processlayer.plottype), transformed_processlayer.attributes)
-            possibly_without_visual = ProcessedLayer(transformed_processlayer; attributes)
-            return binned_positions(reroute_generic_dodge(set_missing_visual(possibly_without_visual)))
-        end
-    )
+    found = ProcessedLayer[]
+    for transformed_processlayer in ProcessedLayers(transformed).layers
+        attributes = merge(mandatory_attributes(transformed_processlayer.plottype), transformed_processlayer.attributes)
+        possibly_without_visual = ProcessedLayer(transformed_processlayer; attributes)
+        push!(found, binned_positions(reroute_generic_dodge(set_missing_visual(possibly_without_visual))))
+    end
+    return ProcessedLayers(found)
 end
 
 function set_missing_visual(p::ProcessedLayer)
@@ -252,17 +276,31 @@ function binned_positions(p::ProcessedLayer)
     mapping = channel_mapping(p)
     role(key::Integer) = string(something(get(argument_names_of(p), key, nothing), "argument $key"))
     role(key::Symbol) = string(key)
-    for (key, values) in [collect(pairs(p.positional)); collect(pairs(p.named)); collect(pairs(p.primary))]
+    for arguments in (pairs(p.positional), pairs(p.named), pairs(p.primary)), (key, values) in arguments
         channel = get(mapping, key, nothing)
         channel isa Type || continue
         channel <: SPLITTING && continue
-        flat = key isa Symbol && haskey(p.primary, key) ? vec(values) : reduce(vcat, (vec(collect(g)) for g in values); init = Any[])
-        all(v -> placeable(typeof(v)), flat) && continue
+        ## The values of a role in `primary` are one value for each group; the others hold a vector for each group.
+        all_placeable = true
+        for group in values
+            if key isa Symbol && haskey(p.primary, key)
+                all_placeable &= placeable(typeof(group))
+            else
+                for v in group
+                    all_placeable &= placeable(typeof(v))
+                end
+            end
+        end
+        all_placeable && continue
         name = role(key)
         error("`$name` maps values with no place on a line, such as strings. Put them into bins to map them: `$name = binned(:column)`.")
     end
-    positional = map(values -> isbinnedarray(values) && any(group -> any(v -> v isa Bin && v.value isa Number, group), values) ?
-        map(group -> map(v -> v isa Bin ? v.value : v, group), values) : values, p.positional)
+    ## Bins of numbers on a continuous axis stand at their values.
+    positional = Any[]
+    for values in p.positional
+        numbers = isbinnedarray(values) && any(group -> any(v -> v isa Bin && v.value isa Number, group), values)
+        push!(positional, numbers ? map(group -> map(v -> v isa Bin ? v.value : v, group), values) : values)
+    end
     return ProcessedLayer(p; positional)
 end
 
