@@ -583,8 +583,8 @@ piece(p::ProcessedLayer) = (p.plottype, p.attributes)
 # The legend's sections, each as `(; samples, texts, title)`: the categorical scales' sections, then
 # one for each continuous scale, then one for the pieces with their own label. A section without
 # entries is left out. `all_groups` are the values of every group's roles, as `figure` takes them.
-function legend_sections(grid, texts::Vector{Pair{Symbol,Function}}, merge, all_groups::Vector{Dict{Symbol,Any}})
-    scales(kind) = unique(first, [ScaleKey(channel, name) => scale for entry in grid
+function legend_sections(grid::Array{AxisSpecEntries,3}, texts::Vector{Pair{Symbol,Function}}, merge, all_groups::Vector{Dict{Symbol,Any}})
+    scales(kind) = unique(first, Pair{ScaleKey,Any}[ScaleKey(channel, name) => scale for entry in grid
         for (channel, d) in pairs(legendable_scales(Val(kind),
             kind === :categorical ? entry.categoricalscales : entry.continuousscales))
         for (name, scale) in pairs(d)])
@@ -1226,7 +1226,7 @@ function _resolve(names, layer::Layer, items, axes, points, others=Pair{Symbol,A
     settings = (; x=computing_settings(names[1], axes), y=computing_settings(names[2], axes), z=axes(:z),
         (role => computing_settings(role, axes) for role in scaled_roles(step) if !(role in (:x, :y, :z)))...)
     analysis = Analysis(step, layer.positional, named, settings, points, layer.data.form)
-    result = points === nothing ? analysis(layer.data.columns) :
+    result = points === nothing ? analysis(table_of(layer.data.columns)) :
         evaluate_analysis(analysis, layer.data.columns, items)
     result = on_axes(names, result)
     after = found[2:end]
@@ -1301,7 +1301,7 @@ function formulas_first(layer::Layer, items, axes, points)
     roles = Pair{Symbol,Any}[role => value for (role, value) in pairs(layer.named) if !(role in (:x, :y)) && numbered(role) === nothing]
     others = computed(ys) ? xs : ys
     analysis = Analysis(first(found), Any[value for value in others[1:min(end, 1)]], roles, (x=axes(:x), y=axes(:y), z=axes(:z)), points, layer.data.form)
-    result = points === nothing ? analysis(layer.data.columns) : evaluate_analysis(analysis, layer.data.columns, items)
+    result = points === nothing ? analysis(table_of(layer.data.columns)) : evaluate_analysis(analysis, layer.data.columns, items)
     rest = foldl(⨟, found[2:end]; init=identity)
     return Layer(rest, Columns(getfield(result, :table)), layer.positional, layer.named, layer.inherited), nothing, nothing
 end
@@ -1329,7 +1329,8 @@ function taken(analysis::Analysis, columns)
 end
 
 # The result of the analysis over the points of `columns`.
-function (analysis::Analysis)(columns)::Result
+(analysis::Analysis)(columns) = analysis(table_of(columns))
+function (analysis::Analysis)(columns::Table)::Result
     table, positional, named = taken(analysis, columns)
     return Result(analysis.step, table, positional, named; axes=analysis.axes, form=analysis.form)
 end

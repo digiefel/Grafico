@@ -41,7 +41,7 @@ _kwdict(d::Dictionary{Symbol, Any}, ::Symbol)::Dictionary{Symbol, Any} = copy(d)
 function _kwdict(prs, keyword::Symbol)::Dictionary{Symbol, Any}
     err = nothing
     dict = try
-        _dict::Dictionary{Symbol, Any} = dictionary(pairs(prs))
+        _dict = Dictionary{Symbol, Any}(Symbol[key for (key, _) in pairs(prs)], Any[value for (_, value) in pairs(prs)])
     catch _err
         err = _err
     end

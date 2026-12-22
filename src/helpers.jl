@@ -235,6 +235,7 @@ pregrouped(args...; kwargs...) = data(Pregrouped()) * mapping(args...; kwargs...
 const Table = OrderedDict{Symbol,AbstractVector}
 
 # The columns of `table`, any table that Tables.jl reads.
+table_of(table::Table) = table
 function table_of(table)::Table
     columns = Tables.columns(table)
     return Table(name => Tables.getcolumn(columns, name) for name in Tables.columnnames(columns))

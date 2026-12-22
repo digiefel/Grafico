@@ -178,6 +178,8 @@ struct Result
     keys::Vector{Symbol}
 end
 
+Result(table::NamedTuple, positional, named, keys) = Result(table_of(table), positional, named, keys)
+
 # A column, such as `c.diameter`.
 Base.getproperty(result::Result, name::Symbol) = getfield(result, :table)[name]
 Base.propertynames(result::Result) = keys(getfield(result, :table))
