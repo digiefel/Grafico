@@ -64,7 +64,7 @@ function _data_code(io::IO, data)
     if data isa Columns
         data.code === nothing ? _unnamed(io, "table with columns " * join(Tables.columnnames(data.columns), ", ")) : _kept(io, data.code)
     else
-        is_item_source(data) ? _unnamed(io, "items") : code(io, data)
+        data isa Items ? _unnamed(io, "items") : code(io, data)
     end
     print(io, ")")
 end

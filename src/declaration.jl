@@ -44,7 +44,8 @@ ResultShape(fn::Function, code) = ResultShape(fn, code, true)
 # the `@plot` block, such as `"chip $(:chip)"`.
 struct LegendText
     text::Function
-    header::Any
+    ## The header with the paths that the text reads, or nothing if it reads none.
+    header::Union{Nothing,Layer}
     code::Any
 end
 

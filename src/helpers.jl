@@ -244,6 +244,12 @@ end
 # A table of data as columns. `code` is the code that gave the table in a `@plot` block, such as
 # `rows` for `data(rows)`, or `nothing`. `form` turns a group of the columns back into the kind of
 # table that was given, which `apply(f)` passes to `f`.
+# The items of `data(items)`, a collection that is not a table, whose paths a mapping reads, such as
+# `:data.V`.
+struct Items
+    source::Any
+end
+
 struct Columns
     ## Without the type of the table, which holds the names of its columns, the functions that read the
     ## columns compile once for any table.
