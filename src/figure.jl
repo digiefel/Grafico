@@ -602,9 +602,6 @@ function category_order(values::Vector)::Vector
     end
 end
 
-# The role of a channel, as `mapping` names it: `:linestyle` for `LineStyleChannel`.
-role(channel) = Symbol(lowercase(string(scale_key(channel))))
-role(::Type{SizeChannel}) = :markersize
 
 # A scale of a drawn plot: the channel it belongs to, and its name when the plot has several for that
 # channel, such as `Symbol("color 2")` for the second color scale of a sum.
@@ -612,7 +609,7 @@ struct ScaleKey
     channel::Any
     name::Union{Nothing,Symbol}
 end
-role(key::ScaleKey) = role(key.channel)
+role(key::ScaleKey) = key.channel
 # What a legend text names: the role, or the name of the scale.
 label_key(key::ScaleKey) = something(key.name, role(key))
 # The scale that shows the value `key` of `p`, whose channels are `mapping`.
@@ -1145,10 +1142,10 @@ function _layout_facet_scales_and_options(lay::Union{Nothing,Layout})
         if wcols !== Makie.automatic || wrows !== Makie.automatic || wbycol
             wrap_dict[:palette] = wrapped(; cols = wcols, rows = wrows, by_col = wbycol)
         end
-        push!(facet_scales, :Wrap => wrap_dict)
+        push!(facet_scales, :wrap => wrap_dict)
     end
-    for (k, ch) in ((:col, :Col), (:row, :Row))
-        haskey(s, k) && s[k] isa NamedTuple && push!(facet_scales, ch => s[k])
+    for k in (:col, :row)
+        haskey(s, k) && s[k] isa NamedTuple && push!(facet_scales, k => s[k])
     end
     facet_opts = (; (k => s[k] for k in _FACET_LAYOUT_KEYS if haskey(s, k))...)
     return facet_scales, facet_opts
@@ -1164,10 +1161,10 @@ function figure(plot::Graphic, args...; options...)
     plot.theme === nothing ? draw_fig() : Makie.with_theme(draw_fig, makie_theme(plot.theme))
 end
 
-const _HEADER_NAMED_CHANNELS = Dict{Symbol, Type{<:VisualChannel}}(
-    :x => XChannel, :y => YChannel, :z => ZChannel,
-    :color => ColorChannel, :marker => MarkerChannel, :linestyle => LineStyleChannel,
-    :size => SizeChannel, :markersize => SizeChannel, :linewidth => LineWidthChannel,
+const _HEADER_NAMED_CHANNELS = Dict{Symbol, Symbol}(
+    :x => :x, :y => :y, :z => :z,
+    :color => :color, :marker => :marker, :linestyle => :linestyle,
+    :size => :markersize, :markersize => :markersize, :linewidth => :linewidth,
 )
 
 function _mapping_label(value)
@@ -1191,9 +1188,9 @@ function _mapping_label(value)
 end
 
 function _header_labels(header)
-    labels = Dict{Type{<:VisualChannel}, Any}()
+    labels = Dict{Symbol, Any}()
     header isa Layer || return labels
-    for (ch, val) in zip((XChannel, YChannel, ZChannel), header.positional)
+    for (ch, val) in zip((:x, :y, :z), header.positional)
         lbl = _mapping_label(val)
         lbl === nothing || (labels[ch] = lbl)
     end

@@ -2,45 +2,33 @@ using Makie: Makie, ABLines, Annotation, Arrows2D, Band, BarPlot, BoxPlot, Conto
 
 function legendable_scales(kind::Val, scales)
     in_principle_legendable = filterkeys(channel -> scale_is_legendable(kind, channel), scales)
-    disabled_legends_filtered = OrderedDict{Type{<:VisualChannel}, valtype(scales)}(
-        channel => filter(((_, scale),) -> scale.props.legend && !(channel === ColorChannel && should_use_colorbar(scale)), dict)
+    disabled_legends_filtered = OrderedDict{Symbol, valtype(scales)}(
+        channel => filter(((_, scale),) -> scale.props.legend && !(channel === :color && should_use_colorbar(scale)), dict)
         for (channel, dict) in pairs(in_principle_legendable)
     )
     remaining = filter(((_, dict),) -> !isempty(dict), disabled_legends_filtered)
     return remaining
 end
 
-scale_is_legendable(kind::Union{Val{:categorical}, Val{:continuous}}, _) = false
-scale_is_legendable(kind::Val{:categorical}, ::Type{ColorChannel}) = true
-scale_is_legendable(kind::Val{:categorical}, ::Type{MarkerChannel}) = true
-scale_is_legendable(kind::Val{:categorical}, ::Type{LineStyleChannel}) = true
-scale_is_legendable(kind::Val{:categorical}, ::Type{SizeChannel}) = true
-scale_is_legendable(kind::Val{:continuous}, ::Type{SizeChannel}) = true
-scale_is_legendable(kind::Val{:categorical}, ::Type{LineWidthChannel}) = true
-scale_is_legendable(kind::Val{:continuous}, ::Type{LineWidthChannel}) = true
+# Whether the legend shows a scale of `role`: categories of colours, markers, line styles and sizes, and the
+# continuous sizes, through some of their values.
+scale_is_legendable(::Val{:categorical}, role::Symbol) = role in (:color, :marker, :linestyle, :markersize, :linewidth)
+scale_is_legendable(::Val{:continuous}, role::Symbol) = role in (:markersize, :linewidth)
 
 datavalues_plotvalues_datalabels(channel, scale::CategoricalScale) = datavalues(scale), plotvalues(scale), datalabels(scale)
-function datavalues_plotvalues_datalabels(channel::Type{SizeChannel}, scale::ContinuousScale)
-    props = scale.props.channelprops::SizeContinuousProps
+# The values that the legend shows of a continuous scale of sizes, the size of each, and their texts: those
+# of the ticks of the scale.
+function datavalues_plotvalues_datalabels(role::Symbol, scale::ContinuousScale)
+    props = scale.props.channelprops::Union{SizeContinuousProps,LineWidthContinuousProps}
     s_extrema = collect(nonsingular_limits(scale.extrema))
     tickvalues, ticklabels = Makie.get_ticks(props.ticks, identity, props.tickformat, s_extrema...)
     t_extrema = extrema(tickvalues)
     if t_extrema[1] < s_extrema[1] || t_extrema[2] > s_extrema[2]
-        error("Range of tick values for Size scale $(t_extrema) exceeds data range $(s_extrema)")
+        error("Range of tick values for the $role scale $(t_extrema) exceeds data range $(s_extrema)")
     end
-    markersizes = values_to_markersizes(tickvalues, props.sizerange, s_extrema)
-    return tickvalues, markersizes, ticklabels
-end
-function datavalues_plotvalues_datalabels(channel::Type{LineWidthChannel}, scale::ContinuousScale)
-    props = scale.props.channelprops::LineWidthContinuousProps
-    s_extrema = collect(nonsingular_limits(scale.extrema))
-    tickvalues, ticklabels = Makie.get_ticks(props.ticks, identity, props.tickformat, s_extrema...)
-    t_extrema = extrema(tickvalues)
-    if t_extrema[1] < s_extrema[1] || t_extrema[2] > s_extrema[2]
-        error("Range of tick values for LineWidth scale $(t_extrema) exceeds data range $(s_extrema)")
-    end
-    linewidths = values_to_linewidth(tickvalues, props.sizerange, s_extrema)
-    return tickvalues, linewidths, ticklabels
+    sizes = role === :markersize ? values_to_markersizes(tickvalues, props.sizerange, s_extrema) :
+        values_to_linewidth(tickvalues, props.sizerange, s_extrema)
+    return tickvalues, sizes, ticklabels
 end
 
 function _legend_elements(processedlayer, scale_args::MixedArguments)

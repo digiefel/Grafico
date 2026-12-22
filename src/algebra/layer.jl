@@ -382,8 +382,8 @@ Base.@kwdef struct ProcessedLayer <: AbstractDrawable
     axis_names::Tuple{Symbol, Symbol} = (:x, :y) # the x and y axis of its panel that show its positions, such as `(:x, :y2)`
     axes::Int = 1 # which of the Makie axes of its panel draws it, when the panel has several x or y axes
     line::Union{Nothing, Symbol} = nothing # the line of the plot that drew it: its name, such as `f`, or its place, such as `Symbol("line 1")`
-    axis_transforms::OrderedDict{Type{<:VisualChannel}, Base.Callable} = OrderedDict{Type{<:VisualChannel}, Base.Callable}() # channel type => forward scale function so analyses can fit in scale space (inverse via `Makie.inverse_transform`)
-    scale_assumed_channel::OrderedDict{Int, Type{<:VisualChannel}} = OrderedDict{Int, Type{<:VisualChannel}}() # positional => channel the analysis assumed when fitting in scale space, checked against the resolved layer
+    axis_transforms::OrderedDict{Symbol, Base.Callable} = OrderedDict{Symbol, Base.Callable}() # channel type => forward scale function so analyses can fit in scale space (inverse via `Makie.inverse_transform`)
+    scale_assumed_channel::OrderedDict{Int, Symbol} = OrderedDict{Int, Symbol}() # positional => channel the analysis assumed when fitting in scale space, checked against the resolved layer
 end
 
 # A copy of `p` with the fields that the keywords give.
@@ -459,18 +459,16 @@ to_label(label::Makie.RichText) = label
 to_label(labels::AbstractArray) = reduce(mergelabels, labels)
 
 
-_default_categorical_palette(::Type{<:Union{XChannel, YChannel}}) = Makie.automatic
-_default_categorical_palette(::Type{ColorChannel}) = _default_categorical_colors
-_default_categorical_palette(::Type{MarkerChannel}) = to_value(Makie.current_default_theme()[:palette][:marker])
-_default_categorical_palette(::Type{LineStyleChannel}) = to_value(Makie.current_default_theme()[:palette][:linestyle])
-_default_categorical_palette(::Type{WrapChannel}) = wrapped()
-_default_categorical_palette(::Type{<:Union{RowChannel, ColChannel}}) = Makie.automatic
-_default_categorical_palette(::Type{GroupChannel}) = Makie.automatic
-_default_categorical_palette(::Type{DodgeXChannel}) = Makie.automatic
-_default_categorical_palette(::Type{DodgeYChannel}) = Makie.automatic
-_default_categorical_palette(::Type{StackChannel}) = Makie.automatic
-_default_categorical_palette(::Type{ViolinSideChannel}) = [:left, :right]
-_default_categorical_palette(::Type{LineWidthChannel}) = Makie.automatic
+# The palette of a categorical scale of `role` that `Scales` gives none.
+function _default_categorical_palette(role::Symbol)
+    role === :color && return _default_categorical_colors
+    role === :marker && return to_value(Makie.current_default_theme()[:palette][:marker])
+    role === :linestyle && return to_value(Makie.current_default_theme()[:palette][:linestyle])
+    role === :wrap && return wrapped()
+    role === :side && return [:left, :right]
+    role in (:x, :y, :row, :col, :group, :dodge_x, :dodge_y, :stack, :linewidth) && return Makie.automatic
+    throw(ArgumentError("The categories of `$role` need a palette: `Scales($role = (; palette = [...]))`."))
+end
 
 # Bins of ranges of numbers take colours from the colormap, in order; other categories take the
 # colours of the palette.
@@ -480,7 +478,7 @@ function _default_categorical_colors(categories::AbstractVector{<:Bin})
     return apply_palette(from_continuous(cmap), categories)
 end
 function _default_categorical_colors(categories::AbstractVector)
-    pal = get_categorical_palette(ColorChannel, to_value(Makie.current_default_theme()[:palette][:color]))
+    pal = get_categorical_palette(:color, to_value(Makie.current_default_theme()[:palette][:color]))
     return apply_palette(pal, categories)
 end
 
@@ -493,17 +491,20 @@ function get_categorical_palette(scale_props, channeltype, scale_id)
     return get_categorical_palette(channeltype, object[:palette])
 end
 
-get_categorical_palette(anytype::Type{<:VisualChannel}, ::Nothing) = _default_categorical_palette(anytype)
-get_categorical_palette(::Type{<:VisualChannel}, any) = any
-function get_categorical_palette(::Type{ColorChannel}, colormap::Symbol)
-    colors = Makie.to_colormap(colormap)
-    return length(colors) > 32 ? from_continuous(colormap) : colors
+# The palette of `role` that `Scales` gives: a colormap with many colours is sampled from end to end.
+function get_categorical_palette(role::Symbol, palette)
+    palette === nothing && return _default_categorical_palette(role)
+    role === :color || return palette
+    if palette isa Symbol
+        colors = Makie.to_colormap(palette)
+        return length(colors) > 32 ? from_continuous(palette) : colors
+    end
+    return palette isa Makie.ColorGradient ? from_continuous(palette) : palette
 end
-get_categorical_palette(::Type{ColorChannel}, grad::Makie.ColorGradient) = from_continuous(grad)
 
-const ChannelMapping = OrderedDict{Union{Int, Symbol}, Type{<:VisualChannel}}
+const ChannelMapping = OrderedDict{Union{Int, Symbol}, Symbol}
 
-function get_scale_props(scale_props, channel::Type{<:VisualChannel}, scale_id::Union{Symbol, Nothing})::OrderedDict{Symbol, Any}
+function get_scale_props(scale_props, channel::Symbol, scale_id::Union{Symbol, Nothing})::OrderedDict{Symbol, Any}
     if !haskey(scale_props, channel)
         return OrderedDict{Symbol, Any}()
     end
@@ -685,9 +686,9 @@ end
 
 function compute_grid_positions(categoricalscales, primary = NamedArguments())::Vector{Tuple{Int, Int}}
 
-    rowscale = extract_single(RowChannel, categoricalscales)
-    colscale = extract_single(ColChannel, categoricalscales)
-    wrapscale = extract_single(WrapChannel, categoricalscales)
+    rowscale = extract_single(:row, categoricalscales)
+    colscale = extract_single(:col, categoricalscales)
+    wrapscale = extract_single(:wrap, categoricalscales)
 
     if !isnothing(wrapscale)
         return haskey(primary, :wrap) ? Tuple{Int, Int}[primary[:wrap]] : Tuple{Int, Int}[position for position in plotvalues(wrapscale)]
@@ -702,7 +703,7 @@ function compute_grid_positions(categoricalscales, primary = NamedArguments())::
     return positions
 end
 
-const MultiChannelScaleDict{T} = OrderedDict{Type{<:VisualChannel}, OrderedDict{Union{Nothing, Symbol}, T}}
+const MultiChannelScaleDict{T} = OrderedDict{Symbol, OrderedDict{Union{Nothing, Symbol}, T}}
 
 # function rescale(p::ProcessedLayer, categoricalscales::MultiChannelScaleDict{CategoricalScale})
 #     mapped_channels = channel_mapping(p)
@@ -741,7 +742,7 @@ function rescale(p::ProcessedLayer, categoricalscales::MultiChannelScaleDict{Cat
         channel = hardcoded_or_mapped_channel(p, key, mapped_channels)
         # we only rescale those columns early that are not used in the plot objects
         # and so will never need any special plot-dependent logic
-        if channel <: Union{ColChannel, RowChannel, GroupChannel, WrapChannel}
+        if channel in (:col, :row, :group, :wrap)
             scale_id = get(p.scale_mapping, key, nothing)
             scale_dict = get(categoricalscales, channel, nothing)
             scale = scale_dict === nothing ? nothing : get(scale_dict, scale_id, nothing)

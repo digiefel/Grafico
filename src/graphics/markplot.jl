@@ -70,22 +70,22 @@ end
 # The settings of a mark that are no field and go through a scale, as the attributes of the same name
 # do for a plot type.
 plot_attribute_channels(::Type{<:MarkPlot}) =
-    Pair{Any,Any}[:color => ColorChannel, :markersize => SizeChannel, :linewidth => LineWidthChannel,
-                  :linestyle => LineStyleChannel, :marker => MarkerChannel]
+    Pair{Any,Any}[:color => :color, :markersize => :markersize, :linewidth => :linewidth,
+                  :linestyle => :linestyle, :marker => :marker]
 
 """
-    mark_channel(Mark, name) -> Union{Type,Nothing}
+    mark_channel(Mark, name) -> Union{Symbol,Nothing}
 
-The channel through whose scale the column mapped to `name` goes, for the mark type `Mark`: the
-channel type of the field `name`, such as `ColorChannel` for `color::ColorChannel`, or `nothing`
+The role through whose scale the column mapped to `name` goes, for the mark type `Mark`: the
+role of the type of the field `name`, such as `:color` for `color::ColorChannel`, or `nothing`
 for a field of any other type, whose column arrives as it is. A setting that is no field goes
 through the scale of the Makie attribute of the same name, such as `color`.
 """
 mark_channel(M::Type, name::Symbol) = name in fieldnames(M) ? _field_channel(fieldtype(M, name)) :
     get(Dict(plot_attribute_channels(MarkPlot)), name, nothing)
 _field_channel(::Type) = nothing
-_field_channel(C::Type{<:ValueChannel}) = C
-_field_channel(::Type{<:AbstractVector{C}}) where {C<:ValueChannel} = C
+_field_channel(C::Type{<:ValueChannel}) = role(C)
+_field_channel(::Type{<:AbstractVector{C}}) where {C<:ValueChannel} = role(C)
 
 # The channels of a mark come from the types of the fields of its struct.
 function channel_mapping(P::Type{<:MarkPlot}, attributes, scitypes::Vector{ScientificType})::ChannelMapping
@@ -221,7 +221,7 @@ function legend_elements(T::Type{MarkPlot}, attributes, scale_args::MixedArgumen
         end
         return fallback
     end
-    return [MarkerElement(color = scaled_value(ColorChannel, :black), marker = :circle, markersize = scaled_value(SizeChannel, 12))]
+    return [MarkerElement(color = scaled_value(:color, :black), marker = :circle, markersize = scaled_value(:markersize, 12))]
 end
 
 ## Marks of Grafico

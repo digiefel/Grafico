@@ -7,7 +7,7 @@ end
 
 function compute_colorbars(grid::Matrix{AxisSpecEntries})::Vector{Any}
     colorbars = Any[]
-    catscales = get(first(grid).categoricalscales, ColorChannel, nothing)
+    catscales = get(first(grid).categoricalscales, :color, nothing)
     if catscales !== nothing
         for catscale in values(catscales)
             should_use_colorbar(catscale) && push!(colorbars, categorical_colorbar(catscale))
@@ -16,7 +16,7 @@ function compute_colorbars(grid::Matrix{AxisSpecEntries})::Vector{Any}
     ## The continuous color scales of all axes, merged by name.
     merged = OrderedDict{Union{Nothing, Symbol}, ContinuousScale}()
     for ae in grid
-        scales = get(ae.continuousscales, ColorChannel, nothing)
+        scales = get(ae.continuousscales, :color, nothing)
         scales === nothing || mergewith!(mergescales, merged, scales)
     end
     for colorscale in values(merged)

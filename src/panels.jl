@@ -99,7 +99,7 @@ function place_panels(grid::Array{AxisSpecEntries,3}, runs::Vector{Tuple{Symbol,
     panels = CartesianIndices((nrows, ncols))
     names = [axis_names(runs, :x); axis_names(runs, :y)]
     categorical = first(grid).categoricalscales
-    wraps, rows, cols = extract_single(WrapChannel, categorical), extract_single(RowChannel, categorical), extract_single(ColChannel, categorical)
+    wraps, rows, cols = extract_single(:wrap, categorical), extract_single(:row, categorical), extract_single(:col, categorical)
     facets = wraps !== nothing || rows !== nothing || cols !== nothing
     attributes(panel, k) = grid[panel, k].axis.attributes
     is2d = isaxis2d(first(grid))

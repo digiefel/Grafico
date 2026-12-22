@@ -97,32 +97,32 @@ end
 
 function pointlike_positionals(N::Int)
     1 <= N <= 3 || error("Point-like plot types take 1 to 3 positional arguments, got $N")
-    return N == 1 ? [1 => YChannel] : N == 2 ? [1 => XChannel, 2 => YChannel] : [1 => XChannel, 2 => YChannel, 3 => ZChannel]
+    return N == 1 ? [1 => :y] : N == 2 ? [1 => :x, 2 => :y] : [1 => :x, 2 => :y, 3 => :z]
 end
 
 # Named Makie attributes that map to Grafico channels across plot types.
 const ATTRIBUTE_AESTHETICS = Pair{Symbol,Any}[
-    :color => ColorChannel,
-    :strokecolor => ColorChannel,
-    :textcolor => ColorChannel,
-    :background_color => ColorChannel,
-    :text_color => ColorChannel,
-    :whiskercolor => ColorChannel,
-    :mediancolor => ColorChannel,
-    :stemcolor => ColorChannel,
-    :trunkcolor => ColorChannel,
-    :marker => MarkerChannel,
-    :markersize => SizeChannel,
-    :linestyle => LineStyleChannel,
-    :stemlinestyle => LineStyleChannel,
-    :trunklinestyle => LineStyleChannel,
-    :linewidth => LineWidthChannel,
-    :whiskerwidth => LineWidthChannel,
-    :medianlinewidth => LineWidthChannel,
-    :trunkwidth => LineWidthChannel,
-    :rotation => RotationChannel,
-    :stack => StackChannel,
-    :side => ViolinSideChannel,
+    :color => :color,
+    :strokecolor => :color,
+    :textcolor => :color,
+    :background_color => :color,
+    :text_color => :color,
+    :whiskercolor => :color,
+    :mediancolor => :color,
+    :stemcolor => :color,
+    :trunkcolor => :color,
+    :marker => :marker,
+    :markersize => :markersize,
+    :linestyle => :linestyle,
+    :stemlinestyle => :linestyle,
+    :trunklinestyle => :linestyle,
+    :linewidth => :linewidth,
+    :whiskerwidth => :linewidth,
+    :medianlinewidth => :linewidth,
+    :trunkwidth => :linewidth,
+    :rotation => :rotation,
+    :stack => :stack,
+    :side => :violinside,
 ]
 
 function plot_attribute_channels(T::Type{<:Plot})
@@ -131,17 +131,17 @@ function plot_attribute_channels(T::Type{<:Plot})
     pairs = Pair{Any,Any}[attr => channel for (attr, channel) in ATTRIBUTE_AESTHETICS if attr in attrs]
     if T === BarPlot
         push!(pairs,
-            :width => (:direction => OrderedDict{Symbol, Type{<:VisualChannel}}([:y => DeltaXChannel, :x => DeltaYChannel])),
-            :dodge => (:direction => OrderedDict{Symbol, Type{<:VisualChannel}}([:y => DodgeXChannel, :x => DodgeYChannel])),
-            :fillto => (:direction => OrderedDict{Symbol, Type{<:VisualChannel}}([:y => YChannel, :x => XChannel])),
+            :width => (:direction => Dict{Symbol, Symbol}([:y => :deltax, :x => :deltay])),
+            :dodge => (:direction => Dict{Symbol, Symbol}([:y => :dodgex, :x => :dodgey])),
+            :fillto => (:direction => Dict{Symbol, Symbol}([:y => :y, :x => :x])),
         )
     elseif :dodge in attrs
         if :orientation in attrs
-            push!(pairs, :dodge => (:orientation => OrderedDict{Symbol, Type{<:VisualChannel}}([:horizontal => DodgeYChannel, :vertical => DodgeXChannel])))
+            push!(pairs, :dodge => (:orientation => Dict{Symbol, Symbol}([:horizontal => :dodgey, :vertical => :dodgex])))
         elseif :direction in attrs
-            push!(pairs, :dodge => (:direction => OrderedDict{Symbol, Type{<:VisualChannel}}([:y => DodgeXChannel, :x => DodgeYChannel])))
+            push!(pairs, :dodge => (:direction => Dict{Symbol, Symbol}([:y => :dodgex, :x => :dodgey])))
         else
-            push!(pairs, :dodge => DodgeXChannel)
+            push!(pairs, :dodge => :dodgex)
         end
     end
     return pairs
@@ -149,78 +149,77 @@ end
 
 # The channel of each argument. A plot type that takes its arguments by place only, or a geometry,
 # such as the shape of `Poly`, has no scale for them.
-positional_channels(::Type{<:Plot}, args::ScientificType...) = [i => PlaceholderChannel for i in eachindex(args)]
+positional_channels(::Type{<:Plot}, args::ScientificType...) = [i => :placeholder for i in eachindex(args)]
 positional_channels(::Type{<:Union{PointPlot, Poly, Hexbin, Surface, Wireframe}}, args::Normal...) = pointlike_positionals(length(args))
 
 positional_channels(::Type{BarPlot}, ::Normal) =
-    [1 => (:direction => OrderedDict{Symbol, Type{<:VisualChannel}}([:y => YChannel, :x => XChannel]))]
+    [1 => (:direction => Dict{Symbol, Symbol}([:y => :y, :x => :x]))]
 positional_channels(::Type{BarPlot}, ::Normal, ::Normal) = [
-    1 => (:direction => OrderedDict{Symbol, Type{<:VisualChannel}}([:y => XChannel, :x => YChannel])),
-    2 => (:direction => OrderedDict{Symbol, Type{<:VisualChannel}}([:y => YChannel, :x => XChannel])),
+    1 => (:direction => Dict{Symbol, Symbol}([:y => :x, :x => :y])),
+    2 => (:direction => Dict{Symbol, Symbol}([:y => :y, :x => :x])),
 ]
 
 positional_channels(::Type{<:Union{Violin, RainClouds, BoxPlot}}, ::Normal, ::Normal) = [
-    1 => (:orientation => OrderedDict{Symbol, Type{<:VisualChannel}}([:horizontal => YChannel, :vertical => XChannel])),
-    2 => (:orientation => OrderedDict{Symbol, Type{<:VisualChannel}}([:horizontal => XChannel, :vertical => YChannel])),
+    1 => (:orientation => Dict{Symbol, Symbol}([:horizontal => :y, :vertical => :x])),
+    2 => (:orientation => Dict{Symbol, Symbol}([:horizontal => :x, :vertical => :y])),
 ]
 
 positional_channels(::Type{CrossBar}, ::Normal, ::Normal, ::Normal, ::Normal) = [
-    1 => (:orientation => OrderedDict{Symbol, Type{<:VisualChannel}}([:horizontal => YChannel, :vertical => XChannel])),
-    2 => (:orientation => OrderedDict{Symbol, Type{<:VisualChannel}}([:horizontal => XChannel, :vertical => YChannel])),
-    3 => (:orientation => OrderedDict{Symbol, Type{<:VisualChannel}}([:horizontal => XChannel, :vertical => YChannel])),
-    4 => (:orientation => OrderedDict{Symbol, Type{<:VisualChannel}}([:horizontal => XChannel, :vertical => YChannel])),
+    1 => (:orientation => Dict{Symbol, Symbol}([:horizontal => :y, :vertical => :x])),
+    2 => (:orientation => Dict{Symbol, Symbol}([:horizontal => :x, :vertical => :y])),
+    3 => (:orientation => Dict{Symbol, Symbol}([:horizontal => :x, :vertical => :y])),
+    4 => (:orientation => Dict{Symbol, Symbol}([:horizontal => :x, :vertical => :y])),
 ]
 
-positional_channels(::Type{HLines}, ::Normal) = [1 => YChannel]
-positional_channels(::Type{VLines}, ::Normal) = [1 => XChannel]
-positional_channels(::Type{HSpan}, ::Normal, ::Normal) = [1 => YChannel, 2 => YChannel]
-positional_channels(::Type{VSpan}, ::Normal, ::Normal) = [1 => XChannel, 2 => XChannel]
-positional_channels(::Type{Heatmap}, ::Normal, ::Normal, ::Normal) = [1 => XChannel, 2 => YChannel, 3 => ColorChannel]
+positional_channels(::Type{HLines}, ::Normal) = [1 => :y]
+positional_channels(::Type{VLines}, ::Normal) = [1 => :x]
+positional_channels(::Type{HSpan}, ::Normal, ::Normal) = [1 => :y, 2 => :y]
+positional_channels(::Type{VSpan}, ::Normal, ::Normal) = [1 => :x, 2 => :x]
+positional_channels(::Type{Heatmap}, ::Normal, ::Normal, ::Normal) = [1 => :x, 2 => :y, 3 => :color]
 
 positional_channels(::Type{Rangebars}, ::Normal, ::Normal, ::Normal) = [
-    1 => (:direction => OrderedDict{Symbol, Type{<:VisualChannel}}([:x => YChannel, :y => XChannel])),
-    2 => (:direction => OrderedDict{Symbol, Type{<:VisualChannel}}([:x => XChannel, :y => YChannel])),
-    3 => (:direction => OrderedDict{Symbol, Type{<:VisualChannel}}([:x => XChannel, :y => YChannel])),
+    1 => (:direction => Dict{Symbol, Symbol}([:x => :y, :y => :x])),
+    2 => (:direction => Dict{Symbol, Symbol}([:x => :x, :y => :y])),
+    3 => (:direction => Dict{Symbol, Symbol}([:x => :x, :y => :y])),
 ]
 
 positional_channels(::Type{Errorbars}, ::Normal, ::Normal, ::Normal) = [
-    1 => XChannel,
-    2 => YChannel,
-    3 => (:direction => OrderedDict{Symbol, Type{<:VisualChannel}}([:x => DeltaXChannel, :y => DeltaYChannel])),
+    1 => :x,
+    2 => :y,
+    3 => (:direction => Dict{Symbol, Symbol}([:x => :deltax, :y => :deltay])),
 ]
 positional_channels(::Type{Errorbars}, ::Normal, ::Normal, ::Normal, ::Normal) = [
-    1 => XChannel,
-    2 => YChannel,
-    3 => (:direction => OrderedDict{Symbol, Type{<:VisualChannel}}([:x => DeltaXChannel, :y => DeltaYChannel])),
-    4 => (:direction => OrderedDict{Symbol, Type{<:VisualChannel}}([:x => DeltaXChannel, :y => DeltaYChannel])),
+    1 => :x,
+    2 => :y,
+    3 => (:direction => Dict{Symbol, Symbol}([:x => :deltax, :y => :deltay])),
+    4 => (:direction => Dict{Symbol, Symbol}([:x => :deltax, :y => :deltay])),
 ]
 
-positional_channels(::Type{<:Union{Contour, Contourf}}, ::Normal, ::Normal, ::Normal) = [1 => XChannel, 2 => YChannel, 3 => ContourColorChannel]
-positional_channels(::Type{Arrows2D}, ::Normal, ::Normal, ::Normal, ::Normal) = [1 => XChannel, 2 => YChannel, 3 => DeltaXChannel, 4 => DeltaYChannel]
+positional_channels(::Type{<:Union{Contour, Contourf}}, ::Normal, ::Normal, ::Normal) = [1 => :x, 2 => :y, 3 => :contourcolor]
+positional_channels(::Type{Arrows2D}, ::Normal, ::Normal, ::Normal, ::Normal) = [1 => :x, 2 => :y, 3 => :deltax, 4 => :deltay]
 positional_channels(::Type{Band}, ::Normal, ::Normal, ::Normal) = [
-    1 => (:direction => OrderedDict{Symbol, Type{<:VisualChannel}}([:x => XChannel, :y => YChannel])),
-    2 => (:direction => OrderedDict{Symbol, Type{<:VisualChannel}}([:x => YChannel, :y => XChannel])),
-    3 => (:direction => OrderedDict{Symbol, Type{<:VisualChannel}}([:x => YChannel, :y => XChannel])),
+    1 => (:direction => Dict{Symbol, Symbol}([:x => :x, :y => :y])),
+    2 => (:direction => Dict{Symbol, Symbol}([:x => :y, :y => :x])),
+    3 => (:direction => Dict{Symbol, Symbol}([:x => :y, :y => :x])),
 ]
 
-positional_channels(::Type{ABLines}, ::Normal, ::Normal) = [1 => ABInterceptChannel, 2 => ABSlopeChannel]
-positional_channels(::Type{Density}, ::Normal) = [1 => (:direction => OrderedDict{Symbol, Type{<:VisualChannel}}([:x => XChannel, :y => YChannel]))]
-positional_channels(::Type{ECDFPlot}, ::Normal) = [1 => XChannel]
-positional_channels(::Type{Hist}, ::Normal) = [1 => (:direction => OrderedDict{Symbol, Type{<:VisualChannel}}([:y => XChannel, :x => YChannel]))]
+positional_channels(::Type{ABLines}, ::Normal, ::Normal) = [1 => :abintercept, 2 => :abslope]
+positional_channels(::Type{Density}, ::Normal) = [1 => (:direction => Dict{Symbol, Symbol}([:x => :x, :y => :y]))]
+positional_channels(::Type{ECDFPlot}, ::Normal) = [1 => :x]
+positional_channels(::Type{Hist}, ::Normal) = [1 => (:direction => Dict{Symbol, Symbol}([:y => :x, :x => :y]))]
 
-positional_channels(::Type{Annotation}, ::Normal, ::Normal) = [1 => XChannel, 2 => YChannel]
+positional_channels(::Type{Annotation}, ::Normal, ::Normal) = [1 => :x, 2 => :y]
 positional_channels(::Type{Annotation}, ::Normal, ::Normal, ::Normal, ::Normal) = [
-    1 => (:labelspace => OrderedDict{Symbol, Type{<:VisualChannel}}([:data => XChannel, :relative_pixel => AnnotationOffsetXChannel])),
-    2 => (:labelspace => OrderedDict{Symbol, Type{<:VisualChannel}}([:data => YChannel, :relative_pixel => AnnotationOffsetYChannel])),
-    3 => XChannel,
-    4 => YChannel,
+    1 => (:labelspace => Dict{Symbol, Symbol}([:data => :x, :relative_pixel => :annotationoffsetx])),
+    2 => (:labelspace => Dict{Symbol, Symbol}([:data => :y, :relative_pixel => :annotationoffsety])),
+    3 => :x,
+    4 => :y,
 ]
 
 function channel_mapping(T::Type{<:Plot}, scitypes::ScientificType...)::OrderedDict{Union{Int, Symbol}, Any}
     return OrderedDict{Union{Int, Symbol}, Any}([positional_channels(T, scitypes...)..., plot_attribute_channels(T)...])
 end
 
-channelname(T::Type{<:VisualChannel}) = string(scale_key(T))
 
 """
     show_channels(T::Type{<:Makie.Plot})
@@ -231,8 +230,8 @@ show_channels(T::Type{<:Makie.Plot}) = show_channels(stdout, T)
 
 function show_channels(io::IO, T::Type{<:Makie.Plot})
     println(io, "Channels of `$(Makie.plotsym(T))` (attributes from `Makie.attribute_names($T)`):")
-    describe(value::Pair) = string("depends on ", value[1], ": ", join(("$k → $(channelname(v))" for (k, v) in pairs(value[2])), ", "))
-    describe(value) = channelname(value)
+    describe(value::Pair) = string("depends on ", value[1], ": ", join(("$k → $v" for (k, v) in pairs(value[2])), ", "))
+    describe(value) = string(value)
     forms = something(signatures(T)::Forms, Vector{Symbol}[])
     isempty(forms) && println(io, "\nTakes its arguments by place, through no scale.")
     for form in forms
