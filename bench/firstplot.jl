@@ -50,11 +50,12 @@ end
 # inference by the line of Grafico that made them, with the time of all they infer, and the method
 # instances whose inference took longest, which show the types they were compiled for.
 const WHY = "why" in ARGS
-WHY && @eval using SnoopCompile
 if WHY
+    ## SnoopCompile loads after the figures, because loading it discards code that Grafico's workload compiled.
+    snooped = [(name, @snoop_inference figure(plot)) for (name, plot) in grafico_figures()]
+    @eval using SnoopCompile
     grafico_src = joinpath(pkgdir(Grafico), "src")
-    for (name, plot) in grafico_figures()
-        tinf = @snoop_inference figure(plot)
+    for (name, tinf) in snooped
         say("\n", name, ": inference ", round(sum(SnoopCompile.exclusive, SnoopCompile.flatten(tinf)) - SnoopCompile.exclusive(tinf); digits = 2), " s")
         by_line = Dict{String,Float64}()
         for child in tinf.children
