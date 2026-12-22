@@ -28,9 +28,9 @@ function prepared(layer::Layer)::Layer
     end
     layer = Layer(layer.steps, layer.data, layer.positional, named, layer.inherited)
     any(v -> v isa Scaled, values(named)) && return elements_layer(layer)
-    kept, computations = NamedArguments(), Any[]
+    kept, computations = NamedArguments(), PixelRole[]
     for (key, value) in pairs(named)
-        value isa Pixels ? push!(computations, (key, pixel_source(value.channel)...)) : store!(kept, key, value)
+        value isa Pixels ? push!(computations, PixelRole(key, pixel_source(value.channel)...)) : store!(kept, key, value)
     end
     isempty(computations) && return layer
     return Layer(Any[layer.steps; Visual(; _grafico_pixels = computations)], layer.data, layer.positional, kept, layer.inherited)
@@ -47,21 +47,28 @@ as_given(value::Pair, g) = last(value) isa Union{AbstractString,Symbol} ? as_giv
 as_given(value, g) = value => (x -> verbatim(g(x)))
 
 # The channel that a `pixels` role reads and the function of its drawn value.
-pixel_source(source::Pair) = (first(source), last(source))
+pixel_source(source::Pair) = (first(source)::Symbol, last(source))
 pixel_source(source::Symbol) = (source, identity)
+
+# A role of a layer in `pixels`: the role, the channel it reads, and the function of the drawn value.
+struct PixelRole
+    role::Symbol
+    channel::Symbol
+    f::Any
+end
 
 # The drawn values of the `pixels` roles of an entry, from the values of the channels they read.
 function with_pixels(entry::Entry)
     haskey(entry.named, :_grafico_pixels) || return entry
     named = copy(entry.named)
-    computations = named[:_grafico_pixels]
+    computations = named[:_grafico_pixels]::Vector{PixelRole}
     delete!(named, :_grafico_pixels)
-    for (key, channel, f) in computations
+    for (; role, channel, f) in computations
         haskey(named, channel) || error(channel isa Symbol && is_axis_name(channel) ?
             "pixels(:$channel) reads a position. It takes a role that is drawn, such as :color or :markersize." :
             "pixels(:$channel) reads the role $channel, which the `mapping` of the layer does not give")
         drawn = drawn_values(channel, named[channel], named)
-        named[key] = drawn isa AbstractVector ? map(f, drawn) : f(drawn)
+        named[role] = drawn isa AbstractVector ? map(f, drawn) : f(drawn)
     end
     return Entry(entry.plottype, entry.positional, named)
 end

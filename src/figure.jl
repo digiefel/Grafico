@@ -198,7 +198,7 @@ function panels_spec(plot::Graphic; axis=(;), legend=(;), colorbar=(;), facet=(;
     ## The settings are kept in dictionaries, whose type is the same for any settings, so that the functions
     ## that take them compile once.
     settings_of(blocks...) = merge(OrderedDict{Symbol,Any}(), (OrderedDict{Symbol,Any}(pairs(block)) for block in blocks)...)
-    legend = settings_of(legend_settings(plot.theme, plot.layout === nothing ? (;) : plot.layout.settings), legend)
+    legend = settings_of(legend_settings(plot.theme, plot.layout === nothing ? NamedArguments() : plot.layout.settings), legend)
     colorbar = settings_of(_theme_colorbar_settings(plot.theme), colorbar)
     facet_scales, facet_options = _layout_facet_scales_and_options(plot.layout)
     facet = settings_of(facet_options, facet)
@@ -1078,8 +1078,8 @@ function _apply_grid_guides(grid::Makie.GridLayoutSpec, theme::Union{Nothing,Plo
 end
 
 # The settings of the legend: those of `Theme(Legend = ...)`, and its place from `Layout(legendposition = ...)`.
-legend_settings(theme, layout::NamedTuple) = haskey(layout, :legendposition) ?
-    merge(_theme_legend_settings(theme), (; position = _unobserve(layout.legendposition))) : _theme_legend_settings(theme)
+legend_settings(theme, layout::NamedArguments) = haskey(layout, :legendposition) ?
+    merge(_theme_legend_settings(theme), (; position = _unobserve(layout[:legendposition]))) : _theme_legend_settings(theme)
 
 # `grid` with `legend` on its side `position`, such as `:bottom`.
 function beside_grid(grid::Makie.GridLayoutSpec, legend::Makie.BlockSpec, position)
