@@ -123,8 +123,10 @@ function input_line(line, names::Vector{Symbol}, yroles)
         rest = length(line.args) == 3 ? line.args[3] : Expr(:call, :*, line.args[3:end]...)
         return :($InputLine($rest, $(QuoteNode(name)), $roles))
     end
-    error("A line of @plot reads the result `$name` in a mapping or shape, such as `mapping($name.x)`, or draws it, " *
-        "such as `$name * visual(Lines)`; `$line` does neither")
+    res_var = gensym("res")
+    replace_whole(e) = e === name ? res_var : e isa Expr ? Expr(e.head, map(replace_whole, e.args)...) : e
+    body = replace_whole(line)
+    return :($InputLine($ResultShape($res_var -> $body, $(QuoteNode(line)), false), $(QuoteNode(name)), $roles))
 end
 
 # Split `:labels => template` out of a NamedTuple literal expression inside `Scales(role = (; ...))`.
@@ -171,7 +173,7 @@ function declare_settings(settings, header, header_value::Symbol, names::Vector{
     scales_exprs, templates, axes_exprs = Expr[], Pair{Symbol,Any}[], Expr[]
     theme_expr = nothing
     inspector_expr = nothing
-    ann_exprs, inset_exprs = Expr[], Expr[]
+    inset_exprs = Expr[]
     layout_expr = nothing
     for line in filter(line -> line.args[1] === :Theme, settings)
         next_theme = :($PlotTheme($line))
@@ -185,9 +187,6 @@ function declare_settings(settings, header, header_value::Symbol, names::Vector{
     end
     for line in filter(line -> line.args[1] === :Inspector, settings)
         inspector_expr = Expr(:call, GlobalRef(@__MODULE__, :Inspector), line.args[2:end]...)
-    end
-    for line in filter(line -> line.args[1] === :annotate, settings)
-        push!(ann_exprs, Expr(:call, GlobalRef(@__MODULE__, :annotate), line.args[2:end]...))
     end
     for line in filter(line -> line.args[1] === :inset, settings)
         push!(inset_exprs, Expr(:call, GlobalRef(@__MODULE__, :inset), line.args[2:end]...))
@@ -227,7 +226,6 @@ function declare_settings(settings, header, header_value::Symbol, names::Vector{
         Expr(:kw, :theme, theme_expr),
         Expr(:kw, :axes, :(NamedTuple[$(axes_exprs...)])),
         Expr(:kw, :inspector, inspector_expr),
-        Expr(:kw, :annotations, :(Any[$(ann_exprs...)])),
         Expr(:kw, :insets, :($InsetSpec[$(inset_exprs...)])),
         Expr(:kw, :layout, layout_expr)]
 end
@@ -423,12 +421,48 @@ column_name(path::Path) = length(path.names) == 1 ? only(path.names) :
     error("A plot of data(...) reads its columns by name, such as :Wafer, not $path")
 column_name(formula::Formula) = error("A plot of data(...) reads its columns by name, such as :Wafer, not $formula")
 
+function _push_faceted_mark!(out::Vector{Layer}, val, ftable::NamedTuple, facet_named::Vector{Pair{Symbol,Any}})
+    shape_obj = val isa AbstractMark ? val : (val isa Layer ? fixed_shape(val) : nothing)
+    if shape_obj !== nothing
+        pm_kw = val isa AnnotationMark ? (; autolimits = val.autolimits, inspectable = val.inspectable) : (;)
+        for p in primitives(shape_obj)
+            push!(out, data(merge(ftable, (; _mark = [verbatim(p)]))) * mapping(:_mark; facet_named...) * visual(PlacedMark; pm_kw...))
+        end
+    else
+        append!(out, _layers(drawable(val)))
+    end
+end
+
+function _slice_result(result::Result, indices::Vector{Int})::Result
+    table = getfield(result, :table)
+    sub_table = (; (k => table[k][indices] for k in keys(table))...)
+    return Result(sub_table, getfield(result, :positional), getfield(result, :named), getfield(result, :keys))
+end
+
 function _resolve_result_shape(rs::ResultShape, result::Result)
     table = getfield(result, :table)
     n = length(result)
     n == 0 && return Layers(Layer[])
     facet_named = Pair{Symbol,Any}[p for p in getfield(result, :named) if first(p) in (:col, :row, :wrap)]
     out = Layer[]
+    if !rs.per_row
+        if isempty(facet_named)
+            val = Base.invokelatest(rs.fn, result)
+            (val === nothing || val === false) && return Layers(Layer[])
+            append!(out, _layers(drawable(val)))
+        else
+            facet_cols = [column(v) for (_, v) in facet_named]
+            row_keys = [Tuple(table[c][i] for c in facet_cols) for i in 1:n]
+            for idxs in group_rows(row_keys)
+                sub = _slice_result(result, idxs)
+                val = Base.invokelatest(rs.fn, sub)
+                (val === nothing || val === false) && continue
+                ftable = (; (c => [table[c][first(idxs)]] for c in facet_cols)...)
+                _push_faceted_mark!(out, val, ftable, facet_named)
+            end
+        end
+        return Layers(out)
+    end
     for i in 1:n
         row = (; (k => table[k][i] for k in keys(table))...)
         val = Base.invokelatest(rs.fn, row)
@@ -437,14 +471,7 @@ function _resolve_result_shape(rs::ResultShape, result::Result)
             append!(out, _layers(drawable(val)))
         else
             ftable = (; (column(v) => [table[column(v)][i]] for (_, v) in facet_named)...)
-            shape_obj = val isa AbstractMark ? val : (val isa Layer ? fixed_shape(val) : nothing)
-            if shape_obj !== nothing
-                for p in primitives(shape_obj)
-                    push!(out, data(merge(ftable, (; _mark = [verbatim(p)]))) * mapping(:_mark; facet_named...) * visual(PlacedMark))
-                end
-            else
-                append!(out, _layers(drawable(val)))
-            end
+            _push_faceted_mark!(out, val, ftable, facet_named)
         end
     end
     return Layers(out)
@@ -546,9 +573,7 @@ function resolve(plot::Graphic, input)
         for line in plot.lines]
     rows = IdDict{Any,Any}()
     texts = Pair{Symbol,Any}[role => (text isa LegendText ? resolve(text, input, results, rows) : text) for (role, text) in plot.texts]
-    annotations = Any[a isa AnnotationSpec && a.fit_result isa Named ?
-        annotate(a.kind, results[a.fit_result.name]; a.id, a.visible, a.kwargs...) : a for a in plot.annotations]
-    return Accessors.setproperties(plot; lines, steps=Pair{Symbol,InputLine}[], texts, annotations)
+    return Accessors.setproperties(plot; lines, steps=Pair{Symbol,InputLine}[], texts)
 end
 
 # The settings of the x and y axes of `plot` that its computations take, from `Theme(Axis = ...)`

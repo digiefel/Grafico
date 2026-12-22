@@ -55,54 +55,29 @@ function _kwdict(prs, keyword::Symbol)::Dictionary{Symbol, Any}
 end
 
 """
-    draw(d, scales::Scales = scales(); [axis, figure, facet, legend, colorbar])
+    draw(d, scales::Scales = _internal_scales(); [axis, figure, facet, legend, colorbar])
 
-Draw a `Grafico.AbstractDrawable` object `d`.
-In practice, `d` will often be a `Layer` or
-`Layers`.
-Scale options can be passed as an optional second argument.
-The output can be customized by passing named tuples or dictionaries with settings via the `axis`, `figure`, `facet`, `legend` or `colorbar` keywords.
-Legend and colorbar are drawn automatically unless `show = false` is passed to the keyword
-arguments of either `legend` or `colorbar`.
-
-For finer control, use `Grafico.draw!`,
-[`legend!`](@ref), and [`colorbar!`](@ref) independently.
+Low-level rendering entry point from AlgebraOfGraphics.jl for drawing an `AbstractDrawable`
+(`Layer` or `Layers`) directly to a [`FigureGrid`](@ref). For standard Grafico workflows, use
+[`figure`](@ref) or display a [`Graphic`](@ref) directly.
 
 ## Figure options
 
-Grafico accepts the following special keywords under the `figure` keyword,
-the remaining attributes are forwarded to Makie's `Figure` constructor.
-The `title`, `subtitle` and `footnotes` arguments accept objects of any kind that Makie's
-`Label` or `text` function can handle, such as `rich` text.
+Grafico accepts the following special keywords under the `figure` keyword; remaining attributes are
+forwarded to Makie's `Figure` constructor:
 
-- `title`
-- `subtitle`
-- `titlesize::Union{Nothing,Float64}`
-- `subtitlesize::Union{Nothing,Float64}`
-- `titlealign::Union{Nothing,Symbol}`
-- `titlecolor`
-- `subtitlecolor`
-- `titlefont`
-- `subtitlefont`
-- `titlelineheight`
-- `subtitlelineheight`
-- `footnotes::Union{Nothing,Vector{Any}}`
-- `footnotesize::Union{Nothing,Float64}`
-- `footnotefont`
-- `footnotecolor`
-- `footnotealign`
-- `footnotelineheight`
+- `title`, `subtitle`, `titlesize`, `subtitlesize`, `titlealign`, `titlecolor`, `subtitlecolor`,
+  `titlefont`, `subtitlefont`, `titlelineheight`, `subtitlelineheight`
+- `footnotes`, `footnotesize`, `footnotefont`, `footnotecolor`, `footnotealign`, `footnotelineheight`
 
 ## Facet options
 
-Grafico accepts the following keywords under the `facet` keyword:
+- `linkxaxes`: `automatic`, `:all`, `:colwise`, `:minimal`, `:none`, `true`, or `false`.
+- `linkyaxes`: `automatic`, `:all`, `:rowwise`, `:minimal`, `:none`, `true`, or `false`.
+- `hidexdecorations`, `hideydecorations`: `automatic`, `true`, or `false`.
+- `singlexlabel`, `singleylabel`: `automatic`, `true`, or `false`.
 
-- `linkxaxes`: Control x-axis linking. Valid values are `automatic`, `:all`, `:colwise`, `:minimal`, `:none`, `true`, or `false`.
-- `linkyaxes`: Control y-axis linking. Valid values are `automatic`, `:all`, `:rowwise`, `:minimal`, `:none`, `true`, or `false`.
-- `hidexdecorations`: Whether to hide x-axis decorations on inner panels. Valid values are `automatic`, `true`, or `false`.
-- `hideydecorations`: Whether to hide y-axis decorations on inner panels. Valid values are `automatic`, `true`, or `false`.
-- `singlexlabel`: Whether to show a single spanning x-axis label instead of labels on each panel. Valid values are `automatic`, `true`, or `false`. Default is `automatic`, which compacts labels when they are consistent across panels.
-- `singleylabel`: Whether to show a single spanning y-axis label instead of labels on each panel. Valid values are `automatic`, `true`, or `false`. Default is `automatic`, which compacts labels when they are consistent across panels.
+For finer control, use `Grafico.draw!`, [`legend!`](@ref), and [`colorbar!`](@ref).
 """
 function draw(
         d::AbstractDrawable, scales::Scales = _internal_scales();
@@ -276,13 +251,10 @@ function draw(scales::Scales = _internal_scales(); kwargs...)
 end
 
 """
-    draw!(fig, d::AbstractDrawable, scales::Scales = scales(); [axis, facet])
+    draw!(fig, d::AbstractDrawable, scales::Scales = _internal_scales(); [axis, facet])
 
-Draw a `Grafico.AbstractDrawable` object `d` on `fig`.
-In practice, `d` will often be a `Layer` or
-`Layers`.
-`fig` can be a figure, a position in a layout, or an axis if `d` has no facet specification.
-The output can be customized by passing named tuples or dictionaries with settings via the `axis` or `facet` keywords.
+Draw an `AbstractDrawable` (`Layer` or `Layers`) onto an existing Makie `fig`, grid position, or
+axis. For reactive or composed plots, prefer [`figure`](@ref).
 """
 function draw!(
         fig, d::AbstractDrawable, scales::Scales = _internal_scales();
@@ -326,56 +298,14 @@ function Base.showerror(io::IO, pe::PaletteError)
 end
 
 """
-    draw_to_spec(d, scales = scales(); [axis, facet])
+    draw_to_spec(d, scales = _internal_scales(); [axis, facet])
 
 !!! warning
-    This function is considered experimental.
-    It can have breaking changes or be removed at any time.
+    Experimental low-level function. Prefer [`spec`](@ref) for compiling Grafico plots to
+    `Makie.SpecApi.GridLayout`.
 
-Create a Makie SpecApi specification from a `Grafico.AbstractDrawable` object `d`.
-Scale options can be passed as an optional second argument.
-The output can be customized by passing named tuples or dictionaries with settings via the `axis` or `facet` keywords.
-
-Unlike [`draw`](@ref), this function does not create or mutate a figure. Instead, it returns a
-`Makie.SpecApi.GridLayout` specification that can be used for reactive
-plotting with observables. This allows for creating plots that can be efficiently updated
-when the underlying data changes.
-
-The returned specification includes axis configurations, plot specifications, facet layouts,
-legends, and colorbars as appropriate. It can be plotted using `Makie.plot(spec)` or used
-in more complex reactive plotting scenarios.
-
-## Example
-
-```julia
-using Grafico, GLMakie
-
-function random_frame()
-    (
-        x = randn(100),
-        y = randn(100),
-        color = randn(100),
-        marker = rand(rand('A':'Z', 3), 100),
-        name = rand(rand(names(Base), 9), 100),
-    )
-end
-
-df = Observable(random_frame())
-specobs = lift(df) do df
-    layer = data(df) * mapping(:x, :y, color = :color, marker = :marker, wrap = :name) *
-        visual(Scatter)
-    Grafico.draw_to_spec(layer, scales(Color = (; colormap = rand(RGBf, 3))))
-end
-f = Figure()
-plot(f[1, 1], specobs)
-f
-
-# later, the data observable can be updated
-
-df[] = random_frame()
-```
-
-See also [`draw`](@ref), `Grafico.draw!`.
+Compile an `AbstractDrawable` into a `Makie.SpecApi.GridLayout` without creating a figure.
+See also [`draw`](@ref) and `Grafico.draw!`.
 """
 function draw_to_spec(spec, scales = _internal_scales(); facet = (;), axis = (;))
     agrid = compute_axes_grid(spec, scales; axis)
@@ -449,31 +379,121 @@ function link_axes!(xaxislinks::Vector{Vector{Makie.BlockSpec}}, yaxislinks::Vec
     return
 end
 
+struct _SpanLabelState
+    axes::Vector{Makie.Axis}
+    label::Base.RefValue{Union{Nothing, Makie.Label}}
+    connected::Base.RefValue{Bool}
+end
+_SpanLabelState() = _SpanLabelState(Makie.Axis[], Ref{Union{Nothing, Makie.Label}}(nothing), Ref(false))
+
+const _SPAN_LABEL_OBSERVERS = WeakKeyDict{Any, Vector{Any}}()
+
+struct _SpanLabelHook <: Function
+    states::WeakKeyDict{Any, _SpanLabelState}
+    expected::Int
+    var::Symbol
+end
+
+function _connect_span_label!(state::_SpanLabelState, expected::Int, var::Symbol)
+    state.connected[] && return nothing
+    lbl = state.label[]
+    (lbl === nothing || length(state.axes) < expected) && return nothing
+    state.connected[] = true
+    index, side = var === :x ? (4, :bottom) : (2, :left)
+    ref_ax = first(state.axes)
+    old = get(_SPAN_LABEL_OBSERVERS, lbl.padding, nothing)
+    old === nothing || foreach(Makie.Observables.off, old)
+    pad_obs = getproperty(ref_ax, Symbol(var, :labelpadding))
+    prots = [protrusionsobservable(ax) for ax in state.axes]
+    update_padding(p, xs...) = begin
+        protrusion = maximum(x -> getproperty(x, side), xs)
+        lbl.padding[] = ntuple(i -> i == index ? Float32(protrusion + p) : 0.0f0, 4)
+    end
+    obs_fns = Any[Makie.onany(update_padding, pad_obs, prots...)]
+    _SPAN_LABEL_OBSERVERS[lbl.padding] = obs_fns
+    update_padding(pad_obs[], (p[] for p in prots)...)
+    return nothing
+end
+
+function (hook::_SpanLabelHook)(ax::Makie.Axis)
+    state = get!(_SpanLabelState, hook.states, get_layout(ax))
+    any(a -> a === ax, state.axes) || push!(state.axes, ax)
+    _connect_span_label!(state, hook.expected, hook.var)
+    return nothing
+end
+
+function (hook::_SpanLabelHook)(lbl::Makie.Label)
+    state = get!(_SpanLabelState, hook.states, get_layout(lbl))
+    state.label[] = lbl
+    _connect_span_label!(state, hook.expected, hook.var)
+    return nothing
+end
+
+function span_label!(specs::Vector{<:Pair}, channel::AbstractMatrix{<:Union{Nothing, <:Pair}}, var::Symbol)
+    axes = collect(nonemptyaxes(channel))
+    isempty(axes) && return nothing
+    ref_ax = first(axes)
+    label_val = Makie.to_value(get(ref_ax.kwargs, Symbol(var, :label), ""))
+    (label_val === nothing || label_val == "") && return nothing
+
+    vis_key = Symbol(var, :labelvisible)
+    for ax in axes
+        ax.kwargs[vis_key] = false
+    end
+
+    rows, cols = size(channel)
+    edge_specs = var === :x ?
+        [channel[rows, j][2] for j in 1:cols if channel[rows, j] !== nothing] :
+        [channel[i, 1][2] for i in 1:rows if channel[i, 1] !== nothing]
+    isempty(edge_specs) && return nothing
+
+    axdefaults = Makie.block_defaults(Axis, Dict(), nothing)
+    color = get(() -> axdefaults[Symbol(var, :labelcolor)], ref_ax.kwargs, Symbol(var, :labelcolor))
+    font = get(() -> axdefaults[Symbol(var, :labelfont)], ref_ax.kwargs, Symbol(var, :labelfont))
+    fontsize = get(() -> axdefaults[Symbol(var, :labelsize)], ref_ax.kwargs, Symbol(var, :labelsize))
+    rotation = var === :x ? 0.0 : π / 2
+
+    lbl_spec = if var === :x
+        Makie.SpecApi.Label(; text = label_val, rotation, color, font, fontsize, tellwidth = false)
+    else
+        Makie.SpecApi.Label(; text = label_val, rotation, color, font, fontsize, tellheight = false)
+    end
+
+    hook = _SpanLabelHook(WeakKeyDict{Any, _SpanLabelState}(), length(edge_specs), var)
+    for ax in edge_specs
+        ax.then(hook)
+    end
+    lbl_spec.then(hook)
+
+    figpos = var === :x ? (rows, 1:cols, Bottom()) : (1:rows, 1, Left())
+    push!(specs, figpos => lbl_spec)
+    return lbl_spec
+end
+
+span_xlabel!(specs::Vector{<:Pair}, channel::AbstractMatrix{<:Union{Nothing, <:Pair}}) = span_label!(specs, channel, :x)
+span_ylabel!(specs::Vector{<:Pair}, channel::AbstractMatrix{<:Union{Nothing, <:Pair}}) = span_label!(specs, channel, :y)
+
 function facet_wrap!(specs::Vector{<:Pair}, channel::AbstractMatrix, categoricalscales; facet)
 
     scale = extract_single(WrapChannel, categoricalscales)
     isnothing(scale) && return
 
-    # # Link axes and hide decorations if appropriate
-    attrs = clean_facet_attributes(channel; pairs(facet)...)
-    # link_axes!(channel; attrs.linkxaxes, attrs.linkyaxes)
+    # Link axes and hide decorations if appropriate
+    facet_opts = (k => v for (k, v) in pairs(facet) if k !== :size)
+    attrs = clean_facet_attributes(channel; facet_opts...)
     hideinnerdecorations!(channel; attrs.hidexdecorations, attrs.hideydecorations, wrap = true)
-
-    # # delete empty axes
-    # deleteemptyaxes!(channel)
 
     # add facet labels
     scale.props.legend && panel_labels!(specs, channel, scale)
 
-    # # span axis labels if appropriate
-    # is2d = all(isaxis2d, nonemptyaxes(channel))
-
-    # if is2d && consistent_ylabels(channel)
-    #     span_ylabel!(fig, channel)
-    # end
-    # if is2d && consistent_xlabels(channel)
-    #     span_xlabel!(fig, channel)
-    # end
+    # span axis labels if appropriate
+    is2d = all(isaxis2d, nonemptyaxes(channel))
+    if is2d && attrs.singleylabel && (size(channel, 1) > 1 || !attrs.hideydecorations)
+        span_ylabel!(specs, channel)
+    end
+    if is2d && attrs.singlexlabel && (size(channel, 2) > 1 || !attrs.hidexdecorations)
+        span_xlabel!(specs, channel)
+    end
 
     return attrs
 end
@@ -483,16 +503,19 @@ function facet_grid!(specs::Vector{<:Pair}, channel::AbstractMatrix, categorical
     col_scale = extract_single(ColChannel, categoricalscales)
     all(isnothing, (row_scale, col_scale)) && return
 
-    # # link axes and hide decorations if appropriate
-    attrs = clean_facet_attributes(channel; pairs(facet)...)
-    # link_axes!(channel; attrs.linkxaxes, attrs.linkyaxes)
+    # link axes and hide decorations if appropriate
+    facet_opts = (k => v for (k, v) in pairs(facet) if k !== :size)
+    attrs = clean_facet_attributes(channel; facet_opts...)
     hideinnerdecorations!(channel; attrs.hidexdecorations, attrs.hideydecorations, wrap = false)
 
-    # # span axis labels if appropriate
-    # is2d = all(isaxis2d, nonemptyaxes(channel))
-
-    # is2d && consistent_ylabels(channel) && span_ylabel!(fig, channel)
-    # is2d && consistent_xlabels(channel) && span_xlabel!(fig, channel)
+    # span axis labels if appropriate
+    is2d = all(isaxis2d, nonemptyaxes(channel))
+    if is2d && attrs.singleylabel && (size(channel, 1) > 1 || !attrs.hideydecorations)
+        span_ylabel!(specs, channel)
+    end
+    if is2d && attrs.singlexlabel && (size(channel, 2) > 1 || !attrs.hidexdecorations)
+        span_xlabel!(specs, channel)
+    end
 
     if !isnothing(row_scale)
         row_scale.props.legend && row_labels!(specs, channel, row_scale)

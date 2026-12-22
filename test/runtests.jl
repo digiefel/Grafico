@@ -361,6 +361,60 @@ end
     @test only(filter(b -> b isa Legend, th_merged.content)).framevisible[] == false
 end
 
+@testset "Native Date ticks, tickformat, and colliding axis labels" begin
+    using Dates: Dates, Date, Day, Month
+    dates = Date(2025, 1, 1):Day(14):Date(2025, 12, 31)
+    ts = [(date = d, demand = float(i)) for (i, d) in enumerate(dates)]
+    q_ticks = Date(2025, 1, 1):Month(3):Date(2025, 10, 1)
+
+    function tick_labels(plt)
+        ax = only(axes_of(figure(plt)))
+        lims = ax.finallimits[]
+        _, lbls = Makie.get_ticks(ax.xticks[], ax.xscale[], ax.xtickformat[], lims.origin[1], lims.origin[1] + lims.widths[1])
+        return lbls
+    end
+
+    base = data(ts) * mapping(:date => "Date", :demand => "Load") * visual(Lines)
+    ## Custom Date range + format string.
+    @test tick_labels(base * Axes(x = (; ticks = q_ticks, tickformat = "u yyyy"))) == ["Jan 2025", "Apr 2025", "Jul 2025", "Oct 2025"]
+    ## Custom Date range + scalar formatter callback.
+    @test tick_labels(base * Axes(x = (; ticks = q_ticks, tickformat = d -> Dates.format(d, "u")))) == ["Jan", "Apr", "Jul", "Oct"]
+    ## Automatic ticks + custom format string.
+    @test all(l -> occursin("202", l), tick_labels(base * Axes(x = (; tickformat = "u yyyy"))))
+    ## Date limits work directly in Axes.
+    ax_lim = only(axes_of(figure(base * Axes(x = (; limits = (Date(2025, 1, 1), Date(2025, 6, 30)))))))
+    @test ax_lim.limits[][1][1] == Grafico.datetime2float(Date(2025, 1, 1))
+
+    ## Colliding labels across layers produce an empty axis label unless overridden by Axes.
+    ribbon = [(x = x, y = x, lo = x - 1.0, hi = x + 1.0) for x in 1.0:4.0]
+    p_collide = @plot data(ribbon) * mapping(:x => "Time") begin
+        mapping(lower = :lo, upper = :hi) * visual(Band)
+        mapping(y = :y) * visual(Lines)
+    end
+    @test only(axes_of(figure(p_collide))).ylabel[] == ""
+    @test only(axes_of(figure(p_collide * Axes(y = (; label = "Response"))))).ylabel[] == "Response"
+
+    ## A @plot header's labels are authoritative over sub-line column names, and Axes overrides them.
+    trows = [(diameter = Float64(d), height = 2.0d, species = s) for s in ("oak", "pine") for d in (5, 15, 25)]
+    spread(h) = (; height = sum(h) / length(h), sd = 1.0)
+    p_hdr = @plot data(trows) * mapping(
+        :diameter => "Diameter (cm)",
+        :height => "Height (m)";
+        color = binned(:species) => "Species",
+    ) begin
+        visual(Scatter; alpha = 0.3)
+        s = mapping(binned(:diameter, 0:10:30), :height) * apply(:height => spread)
+        s * visual(Scatter)
+        mapping(s.diameter, s.height, s.sd) * visual(Errorbars)
+    end
+    fig_hdr = figure(p_hdr)
+    ax_hdr = only(axes_of(fig_hdr))
+    @test ax_hdr.xlabel[] == "Diameter (cm)"
+    @test ax_hdr.ylabel[] == "Height (m)"
+    @test only(only(filter(b -> b isa Legend, fig_hdr.content)).entrygroups[])[1] == "Species"
+    @test only(axes_of(figure(p_hdr * Axes(x = (; label = "Custom X"))))).xlabel[] == "Custom X"
+end
+
 @testset "The weights role reaches visual(Hist)" begin
     rows = (current = [0., 1., 2., 3.], weight = [1., 2., 4., 8.])
     edges = [0., 1., 2., 3.5]
@@ -445,4 +499,92 @@ end
     end
     # A block of settings alone draws the header.
     @test length(Grafico.evaluate_code("@plot mapping(:a, :b) begin\n    Theme(fontsize = 20)\nend").lines) == 1
+end
+
+@testset "Facet spanning labels, legend placement, and wrap empty cells" begin
+    rows = [
+        (x = Float64(i), y = Float64(i + (s == "pine" ? 5 : 0)), species = s, site = site)
+        for site in ("north", "south") for s in ("birch", "oak", "pine") for i in 1:4
+    ]
+
+    ## Column facets with bottom legend and singlexlabel:
+    ## - Legend spans both columns (1:2) in row 2
+    ## - Spanning xlabel Label is added and per-axis xlabels are hidden
+    ## - Axes above the bottom legend do NOT get Protrusion(0) (which would collide with the legend)
+    p_col = data(rows) *
+        mapping(:x => "Diameter (cm)", :y => "Height (m)"; color = binned(:species) => "Species", col = :site) *
+        visual(Scatter) *
+        Layout(linkxaxes = :all, linkyaxes = :all, singlexlabel = true) *
+        Theme(Legend = (; position = :bottom))
+    sp_col = spec(p_col)
+    leg_pos = only([pos for (pos, child) in sp_col.content if child isa Makie.BlockSpec && child.type === :Legend])
+    @test leg_pos[1] == 2:2 && leg_pos[2] == 1:2
+    ax_specs = [child for (_, child) in sp_col.content if child isa Makie.BlockSpec && child.type === :Axis]
+    @test length(ax_specs) == 2
+    @test all(ax -> get(ax.kwargs, :xlabelvisible, true) === false, ax_specs)
+    @test all(ax -> !haskey(ax.kwargs, :alignmode), ax_specs)
+    fig_col = figure(p_col)
+    xlabels = [b for b in fig_col.content if b isa Label && b.text[] == "Diameter (cm)"]
+    @test length(xlabels) == 1
+    @test xlabels[1].padding[][4] > 0
+
+    ## Top and left legend positions shift cells cleanly (including spanning labels).
+    sp_top = spec(p_col * Theme(Legend = (; position = :top)))
+    @test only([pos for (pos, c) in sp_top.content if c isa Makie.BlockSpec && c.type === :Legend])[1:2] == (1:1, 1:2)
+    @test length(axes_of(figure(p_col * Theme(Legend = (; position = :top))))) == 2
+    @test length(axes_of(figure(p_col * Theme(Legend = (; position = :left))))) == 2
+
+    ## Row facets with singleylabel and left legend:
+    p_row = data(rows) *
+        mapping(:x => "Diameter (cm)", :y => "Height (m)"; color = binned(:species) => "Species", row = :site) *
+        visual(Scatter) *
+        Layout(linkxaxes = :all, linkyaxes = :all, singleylabel = true) *
+        Theme(Legend = (; position = :left))
+    sp_row = spec(p_row)
+    @test only([pos for (pos, c) in sp_row.content if c isa Makie.BlockSpec && c.type === :Legend])[1:2] == (1:2, 1:1)
+    fig_row = figure(p_row)
+    ylabels = [b for b in fig_row.content if b isa Label && b.text[] == "Height (m)"]
+    @test length(ylabels) == 1
+    @test ylabels[1].padding[][2] > 0
+
+    ## Wrapped facets omit empty trailing cells and keep Protrusion(0) only next to an empty panel cell.
+    p_wrap = data(rows) *
+        mapping(:x => "Diameter (cm)", :y => "Height (m)"; color = binned(:site) => "Site", wrap = :species) *
+        visual(Scatter) *
+        Layout(cols = 2, singlexlabel = true, singleylabel = true) *
+        Theme(Legend = (; position = :bottom))
+    fig_wrap = figure(p_wrap)
+    @test length(axes_of(fig_wrap)) == 3
+    @test any(b -> b isa Label && b.text[] == "Diameter (cm)", fig_wrap.content)
+    @test any(b -> b isa Label && b.text[] == "Height (m)", fig_wrap.content)
+
+    ## Grid-cell Legend position = (2, 2) in empty wrap hole: centered, tellwidth/tellheight false, clears Protrusion(0) above.
+    p_hole = data(rows) *
+        mapping(:x => "Diameter (cm)", :y => "Height (m)"; color = binned(:site) => "Site", wrap = :species) *
+        visual(Scatter) *
+        Layout(cols = 2, singlexlabel = true, singleylabel = true) *
+        Theme(Legend = (; position = (2, 2)))
+    sp_hole = spec(p_hole)
+    leg_hole_pos, leg_hole = only([(pos, c) for (pos, c) in sp_hole.content if c isa Makie.BlockSpec && c.type === :Legend])
+    @test leg_hole_pos[1:2] == (2:2, 2:2)
+    @test leg_hole.kwargs[:halign] == :center && leg_hole.kwargs[:valign] == :center
+    @test leg_hole.kwargs[:tellwidth] === false && leg_hole.kwargs[:tellheight] === false
+    oak_ax = only([c for (pos, c) in sp_hole.content if c isa Makie.BlockSpec && c.type === :Axis && pos[1:2] == (1:1, 2:2)])
+    @test !haskey(oak_ax.kwargs, :alignmode)
+    @test length(axes_of(figure(p_hole))) == 3
+
+    ## Grid-cell Legend position = (1, 2) on a filled facet panel: overlays inside that panel.
+    p_panel_inside = data(rows) *
+        mapping(:x => "Diameter (cm)", :y => "Height (m)"; color = binned(:species) => "Species", col = :site) *
+        visual(Scatter) *
+        Theme(Legend = (; position = (1, 2)))
+    sp_pi = spec(p_panel_inside)
+    leg_pi_pos, leg_pi = only([(pos, c) for (pos, c) in sp_pi.content if c isa Makie.BlockSpec && c.type === :Legend])
+    @test leg_pi_pos[1:2] == (1:1, 2:2)
+    @test leg_pi.kwargs[:halign] == 0.95 && leg_pi.kwargs[:valign] == 0.95
+    @test leg_pi.kwargs[:backgroundcolor] == (:white, 0.92)
+    @test length(axes_of(figure(p_panel_inside))) == 2
+
+    ## `scale` is no longer exported.
+    @test !isdefined(Grafico, :scale)
 end

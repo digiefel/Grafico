@@ -299,7 +299,7 @@ function channel_for_symbol(s::Symbol)
 end
 
 
-function compute_scale_properties(processedlayers::Vector{ProcessedLayer}, scales::Scales)
+function compute_scale_properties(processedlayers::Vector{ProcessedLayer}, scales::Scales, header_labels = Dict{Type{<:VisualChannel}, Any}())
 
     # allow specifying named scales just by symbol, we can find out what channel that maps
     # to by checking the processed layers
@@ -364,6 +364,21 @@ function compute_scale_properties(processedlayers::Vector{ProcessedLayer}, scale
             error("Found more than one scale for channel $channel and scale id $scale_id")
         end
         insert!(subdict, scale_id, value)
+    end
+
+    for (channel, lbl) in header_labels
+        channel in unnamed_channel || continue
+        subdict = haskey(dict, channel) ? dict[channel] : (insert!(dict, channel, Dictionary{Union{Nothing, Symbol}, Any}()); dict[channel])
+        if haskey(subdict, nothing)
+            props = subdict[nothing]
+            if !haskey(props, :label) && !haskey(props, :title)
+                props_copy = copy(props)
+                insert!(props_copy, :label, lbl)
+                subdict[nothing] = props_copy
+            end
+        else
+            insert!(subdict, nothing, Dictionary{Symbol, Any}([:label], Any[lbl]))
+        end
     end
 
     # layout = Dictionary((layout=wrap,))
@@ -445,7 +460,7 @@ function _apply_facet_size!(axis_dict, facet_size::FacetSize, n_rows::Int, n_col
     return
 end
 
-function compute_axes_grid(d::AbstractDrawable, scales::Scales = _internal_scales(); axis = NamedTuple(), facet = NamedTuple())
+function compute_axes_grid(d::AbstractDrawable, scales::Scales = _internal_scales(); axis = NamedTuple(), facet = NamedTuple(), header_labels = Dict{Type{<:VisualChannel}, Any}())
 
     # Extract optional `facet_size::FacetSize`. User-supplied `width`/`height` in `axis` take precedence.
     axis_dict::NamedArguments = axis isa NamedArguments ? copy(axis) : dictionary(pairs(axis))
@@ -463,7 +478,7 @@ function compute_axes_grid(d::AbstractDrawable, scales::Scales = _internal_scale
         end
     end
 
-    scale_props = compute_scale_properties(processedlayers, scales)
+    scale_props = compute_scale_properties(processedlayers, scales, header_labels)
 
     categoricalscales = MultiChannelScaleDict{CategoricalScale}()
 
@@ -569,7 +584,7 @@ function compute_axes_grid(d::AbstractDrawable, scales::Scales = _internal_scale
                     _ticks = ticks(only_scale)
                     if _ticks !== automatic
                         get!(ae.axis.attributes, Symbol(var, "ticks"), _ticks)
-                        if only_scale isa ContinuousScale
+                        if only_scale isa ContinuousScale && !(only_scale.extrema isa NTuple{2, TimeType})
                             get!(ae.axis.attributes, Symbol(var, "tickformat"), only_scale.props.channelprops.tickformat)
                         end
                     end
@@ -613,7 +628,9 @@ function compute_axes_grid(d::AbstractDrawable, scales::Scales = _internal_scale
             if scale isa ContinuousScale
                 # Only set attribute if it was not present beforehand
                 ndims == 2 && get!(ae.axis.attributes, Symbol(var, "scale"), scale.props.channelprops.scale) # TODO: remove ndims == 2 when Axis3 supports scales
-                get!(ae.axis.attributes, Symbol(var, "tickformat"), scale.props.channelprops.tickformat)
+                if !(scale.extrema isa NTuple{2, TimeType})
+                    get!(ae.axis.attributes, Symbol(var, "tickformat"), scale.props.channelprops.tickformat)
+                end
             end
             for (k, v) in pairs((label = label, ticks = ticks(scale)))
                 keyword = Symbol(var, k)

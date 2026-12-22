@@ -501,3 +501,9 @@ function move_mark(m::CompositeMark, handle::Symbol, x, y; unit::Union{Nothing,S
     marks[arrow] = _move_point(marks[arrow], 2, tip(x, place.x), tip(y, place.y), nothing)
     return CompositeMark(marks)
 end
+
+mark_handles(a::AnnotationMark) = a.mark isa AbstractMark ? mark_handles(a.mark) : NamedTuple[]
+function move_mark(a::AnnotationMark, handle::Symbol, x, y; unit::Union{Nothing,Symbol}=nothing)
+    a.mark isa AbstractMark || throw(ArgumentError("The annotation has no draggable handle `$handle`."))
+    return AnnotationMark(move_mark(a.mark, handle, x, y; unit), a.autolimits, a.inspectable, nothing)
+end

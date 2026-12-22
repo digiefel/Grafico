@@ -79,12 +79,9 @@ function select(::Nothing, shape, selector)
         vs, rest = selector
         fn(x::Pair) = fn(x[1], x[2])
         fn(x::Function) = x, "", nothing
-        fn(x::ScaleID) = identity, "", x
         fn(x) = identity, x, nothing
         fn(x::Function, y::Pair) = x, y[1], y[2]
-        fn(x::Function, y::ScaleID) = x, "", y
         fn(x::Function, y) = x, y, nothing
-        fn(x, y::ScaleID) = identity, x, y
 
         f, label, scaleid = fn(rest)
     else
@@ -191,15 +188,11 @@ select(data, x::Tuple{Vararg{Union{Symbol, String}}}) = select(data, x => tuple)
 function select(data, x::Pair{<:Any, <:Any})
     name, value = x
 
-    # Check if value is a label (using trait) or a ScaleID
+    # Check if value is a label (using trait)
     if is_label(value)
         # It's a label
         vs, _ = select(data, name)
         return vs => identity => value => nothing
-    elseif value isa ScaleID
-        # ScaleID alone means use identity transformation with this scale ID
-        vs, (_, (label, _)) = select(data, name)
-        return vs => identity => label => value
     else
         # It's a transformation function or functor
         transformation = value
@@ -223,20 +216,4 @@ function select(data, x::Pair{<:Any, <:Pair})
     names = name isa Union{Tuple, AbstractVector} ? Tuple(name) : (name,)
     vs = map(n -> only(first(select(data, n))), names)
     return vs => transformation => label => nothing
-end
-
-function select(data, x::Pair{<:Any, <:Pair{<:Any, ScaleID}})
-    (vs, (transf, (label, _))) = select(data, x[1] => x[2][1])
-    return vs => transf => label => x[2][2]
-end
-
-function select(data, x::Pair{<:Any, <:Pair{<:Any, <:Pair{<:Any, ScaleID}}})
-    (col, (f, (lbl, id))) = x
-    (vs, (transf, (label, _))) = select(data, col => f => lbl)
-    return vs => transf => label => id
-end
-
-function select(data, x::Pair{<:Any, ScaleID})
-    (vs, (transf, (label, _))) = select(data, x[1])
-    return vs => transf => label => x[2]
 end

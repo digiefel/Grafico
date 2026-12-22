@@ -82,6 +82,12 @@ function Makie.plot!(ae::AxisEntries)
     return ae
 end
 
+"""
+    FigureGrid
+
+Container returned by [`draw`](@ref) holding the rendered `Makie.Figure` and its matrix of
+[`AxisEntries`](@ref).
+"""
 struct FigureGrid
     figure::Figure
     grid::Matrix{AxisEntries}

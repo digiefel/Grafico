@@ -99,9 +99,11 @@ end
 
 # Labels next to an empty cell can occupy that cell. They must not add a gutter
 # to every panel in their row or column. Makie's Mixed alignment does this.
-function _labels_in_empty_cells!(records, grid)
+function _labels_in_empty_cells!(records, cells, grid)
     firstrow, firstcol = grid.offsets .+ 1
     lastrow, lastcol = grid.offsets .+ grid.size
+    occupied = [(; rows = pos[1], cols = pos[2])
+                for (pos, _) in cells if pos[3] isa Makie.GridLayoutBase.Inner]
     for record in records
         haskey(record.axis.kwargs, :alignmode) && continue
         sides = Pair{Symbol,Any}[]
@@ -114,6 +116,20 @@ function _labels_in_empty_cells!(records, grid)
                                         last(record.cols) == lastcol
             boundary && continue
             any(other -> _outside_neighbour(record, other, dimension, side), records) && continue
+            adj_idx = side === :bottom ? last(record.rows) + 1 :
+                      side === :top ? first(record.rows) - 1 :
+                      side === :left ? first(record.cols) - 1 :
+                                       last(record.cols) + 1
+            # Only protrude into an adjacent empty cell when that row/column actually holds
+            # another panel and the adjacent cell itself is unoccupied (e.g., not a Legend).
+            has_panel_in_adj = dimension === :x ?
+                any(other -> adj_idx in other.rows, records) :
+                any(other -> adj_idx in other.cols, records)
+            has_panel_in_adj || continue
+            adj_occupied = dimension === :x ?
+                any(c -> adj_idx in c.rows && _overlaps(record.cols, c.cols), occupied) :
+                any(c -> adj_idx in c.cols && _overlaps(record.rows, c.rows), occupied)
+            adj_occupied && continue
             push!(sides, side => Makie.GridLayoutBase.Protrusion(0))
         end
         isempty(sides) || (record.axis.kwargs[:alignmode] = Makie.Mixed(; sides...))
@@ -156,7 +172,7 @@ function _layout_spec(original::Makie.GridLayoutSpec, settings)
             _hide_layout_decorations!(mode === :none ? directional_groups : groups, dimension)
         end
     end
-    _labels_in_empty_cells!(records, grid)
+    _labels_in_empty_cells!(records, cells, grid)
     controls = (:linkxaxes, :linkyaxes, :hidexdecorations, :hideydecorations,
                 :cols, :rows, :by_col, :wrap, :col, :row, :singlexlabel, :singleylabel, :size)
     native_value(key, value) = if key in (:rowgaps, :colgaps) && value isa Real
