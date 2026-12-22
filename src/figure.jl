@@ -469,7 +469,7 @@ end
 # as `markersize` of `Lines`. Its values still divide the line's points into groups, as other roles'
 # values do, and stay among the values of the groups for the legend.
 # `settings` gives the settings of an axis by its name.
-function processed_lines(lines::Vector{PlotLine}, settings=_ -> (;))::Vector{Vector{Pair{ProcessedLayer,Any}}}
+function processed_lines(lines::Vector{PlotLine}, settings=_ -> (;))::Vector{Vector{Pair{ProcessedLayer,NamedArguments}}}
     drawn = Layers[line.layers === nothing || line.layers === false ? Layers(Layer[]) : mapped_layers(drawable(line.layers)) for line in lines]
     ## A shape, such as an annotation, is on the axes of the plot's other layers, if these are all on the same ones.
     pairs_of_axes = Tuple{Symbol,Symbol}[]
@@ -477,11 +477,11 @@ function processed_lines(lines::Vector{PlotLine}, settings=_ -> (;))::Vector{Vec
         fixes_all(layer) || axes_of(layer) in pairs_of_axes || push!(pairs_of_axes, axes_of(layer))
     end
     names = length(pairs_of_axes) == 1 ? only(pairs_of_axes) : nothing
-    found = Vector{Pair{ProcessedLayer,Any}}[]
+    found = Vector{Pair{ProcessedLayer,NamedArguments}}[]
     for (i, line) in enumerate(lines)
         # TODO: a line without a name is known by its place, which changes when a line is added above it.
         name = something(line.name, Symbol("line ", i))
-        of_line = Pair{ProcessedLayer,Any}[]
+        of_line = Pair{ProcessedLayer,NamedArguments}[]
         for layer in drawn[i].layers
             layer = names !== nothing && fixes_all(layer) ? on_axes(names, layer) : layer
             for p in (process(layer, axis_transforms(name -> get(settings(name), :scale, identity), axes_of(layer)))::ProcessedLayers).layers
@@ -494,7 +494,7 @@ function processed_lines(lines::Vector{PlotLine}, settings=_ -> (;))::Vector{Vec
                         haskey(values, key) && delete!(values, key)
                     end
                 end
-                push!(of_line, Pair{ProcessedLayer,Any}(ProcessedLayer(p; primary, named, labels, line = name, axis_names=axes_of(layer)), p.primary))
+                push!(of_line, Pair{ProcessedLayer,NamedArguments}(ProcessedLayer(p; primary, named, labels, line = name, axis_names=axes_of(layer)), p.primary))
             end
         end
         push!(found, of_line)
@@ -531,7 +531,7 @@ end
 function mappings(plot::Graphic)::Vector{Vector{Symbol}}
     facets = [:wrap, :row, :col, :group]
     return map(drawn_or_kept(plot).lines) do line
-        layers = reduce(vcat, processed_lines(own_lines(line)); init=Pair{ProcessedLayer,Any}[])
+        layers = reduce(vcat, processed_lines(own_lines(line)); init=Pair{ProcessedLayer,NamedArguments}[])
         union((Symbol[key for key in keys(channel_mapping(p)) if key isa Symbol] for (p, _) in layers)..., facets)
     end
 end
@@ -1415,7 +1415,7 @@ evaluate_analysis(analysis, columns, _) = analysis(columns)
 # as one y. An `apply` computes once for all axes of a layer, unless one of them has several values of y.
 # Other layers stay as they are.
 resolve(::Union{Nothing,Bool}, _, _, _=nothing) = nothing
-function resolve(layer::Layer, items, axes, points=nothing)
+function resolve(layer::Layer, items, axes, points=nothing)::Union{Layer,Layers,Result}
     layer, items, points = formulas_first(layer, items, axes, points)
     shown = lined_up(layer, axes)
     analyses = filter(step -> step isa Apply, layer.steps)
@@ -1437,7 +1437,7 @@ function resolve(layer::Layer, items, axes, points=nothing)
 end
 # The part of a layer on the axes `names`, after its first `apply`. The result also has `others`, what the layer
 # maps to its other axes, such as `:y2 => :rain`.
-function _resolve(names, layer::Layer, items, axes, points, others=Pair{Symbol,Any}[])
+function _resolve(names, layer::Layer, items, axes, points, others=Pair{Symbol,Any}[])::Union{Layer,Layers,Result}
     named = collect(layer.named)
     found = layer.steps
     computes(step) = step isa Apply
