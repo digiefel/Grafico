@@ -642,7 +642,7 @@ struct AxisNames <: Function
 end
 (::AxisNames)(_) = nothing
 
-function axis_name(block::Makie.BlockSpec, letter::Symbol)
+function axis_name(block::Makie.BlockSpec, letter::Symbol)::Union{Nothing,Symbol}
     for hook in block.then_funcs
         hook isa AxisNames && return hook.names[letter === :x ? 1 : 2]
     end
