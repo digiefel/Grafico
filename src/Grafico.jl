@@ -99,6 +99,12 @@ include("save.jl")
         figure(data(rows) * mapping(:y) * visual(Makie.Hist; bins = 4))
         figure(data(rows) * mapping(:x, :y; col = :chip) * visual(Lines))
         figure(Graphic([scatter data(rows) * mapping(binned(:chip), :y) * apply(:y => sum) * visual(Makie.BarPlot)]))
+        ## The plots of a distribution, a grid of values and a continuous color.
+        figure(data(rows) * mapping(binned(:chip), :y) * visual(Makie.BoxPlot))
+        figure(data(rows) * mapping(binned(:chip), :y) * visual(Makie.Violin))
+        figure(data(rows) * mapping(:y; color = binned(:chip)) * visual(Makie.Density))
+        figure(data(rows) * mapping(:x, binned(:chip), :y) * visual(Makie.Heatmap))
+        figure(data(rows) * mapping(:x, :y; color = :y) * visual(Scatter))
         ## A plot of a block, then edited as the GUI edits it.
         ordinary = @plot data(rows) * mapping(:x, :y; color=binned(:chip)) begin
             visual(Scatter)
