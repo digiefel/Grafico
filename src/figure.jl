@@ -352,7 +352,7 @@ function _collect_inspector_fields(p, categoricalscales, inspector_spec::Union{N
     mapping = channel_mapping(p)
     categorical_by_key = Dict{Symbol,Tuple{String,Dict,Any}}()
     for (key, value) in pairs(p.primary)
-        scale = get(get(categoricalscales, get(mapping, key, nothing), Dict()), get(p.scale_mapping, key, nothing), nothing)
+        scale = get(categoricalscales, ScaleKey(get(mapping, key, nothing), get(p.scale_mapping, key, nothing)), nothing)
         scale === nothing && continue
         names = Dict(zip(datavalues(scale), datalabels(scale)))
         categorical_by_key[key] = (string(getlabel(scale)), names, value)
@@ -603,13 +603,6 @@ function category_order(values::Vector)::Vector
 end
 
 
-# A scale of a drawn plot: the channel it belongs to, and its name when the plot has several for that
-# channel, such as `Symbol("color 2")` for the second color scale of a sum.
-struct ScaleKey
-    channel::Any
-    name::Union{Nothing,Symbol}
-end
-role(key::ScaleKey) = key.channel
 # What a legend text names: the role, or the name of the scale.
 label_key(key::ScaleKey) = something(key.name, role(key))
 # The scale that shows the value `key` of `p`, whose channels are `mapping`.
@@ -640,11 +633,11 @@ function legend_sections(grid::Array{AxisSpecEntries,3}, texts::Vector{Pair{Symb
     ## The scales that the legend shows, each once, in the order of the panels.
     categorical, continuous = OrderedDict{ScaleKey,Any}(), OrderedDict{ScaleKey,Any}()
     for entry in grid
-        for (channel, d) in pairs(legendable_scales(Val(:categorical), entry.categoricalscales)), (name, scale) in pairs(d)
-            get!(categorical, ScaleKey(channel, name), scale)
+        for (key, scale) in legendable_scales(Val(:categorical), entry.categoricalscales)
+            get!(categorical, key, scale)
         end
-        for (channel, d) in pairs(legendable_scales(Val(:continuous), entry.continuousscales)), (name, scale) in pairs(d)
-            get!(continuous, ScaleKey(channel, name), scale)
+        for (key, scale) in legendable_scales(Val(:continuous), entry.continuousscales)
+            get!(continuous, key, scale)
         end
     end
     order = collect(keys(categorical))
@@ -917,7 +910,7 @@ end
 
 # The section of a continuous scale, such as marker sizes: an entry for each of its ticks.
 function continuous_section(channel::ScaleKey, scale, processed::Vector{ProcessedLayer})::LegendSection{Int}
-    _, looks, labels = datavalues_plotvalues_datalabels(channel.channel, scale)
+    _, looks, labels = datavalues_plotvalues_datalabels(channel.role, scale)
     samples = Vector{LegendElement}[]
     for look in looks
         found = LegendElement[]

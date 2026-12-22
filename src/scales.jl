@@ -259,6 +259,31 @@ function _internal_scales(; kwargs...)
     return Scales(dict)
 end
 
+## The scales of a figure
+
+# A scale of a figure: its role, and its name when a sum of plots has several scales for that role,
+# such as `Symbol("color 2")` for the second color scale.
+struct ScaleKey
+    role::Union{Nothing, Symbol}
+    name::Union{Nothing, Symbol}
+end
+role(key::ScaleKey) = key.role
+
+# The scales of a figure by their key, in the order in which the plots give them.
+const ScaleDict{T} = OrderedDict{ScaleKey, T}
+
+# The one scale of `role` in `scales`, or `nothing` if there is none. Rows, columns and wraps of panels
+# take one scale each.
+function extract_single(role::Symbol, scales::ScaleDict)
+    found = nothing
+    for (key, scale) in scales
+        key.role === role || continue
+        found === nothing || error("Found more than one scale for channel $role for which only one scale is allowed")
+        found = scale
+    end
+    return found
+end
+
 ## Categorical Scales
 
 mutable struct Cycler{K, V}
@@ -643,15 +668,15 @@ struct ScaleDomainError <: Exception
     forward::Any
     value::Any
     analysis::Union{Nothing, Symbol}
-    channel::Union{Nothing, Type}
+    channel::Union{Nothing, Symbol}
 end
 ScaleDomainError(forward, value) = ScaleDomainError(forward, value, nothing, nothing)
 
 function Base.showerror(io::IO, e::ScaleDomainError)
-    on_channel = e.channel === nothing ? "" : " set for channel `$(channelname(e.channel))`"
+    on_channel = e.channel === nothing ? "" : " set for channel `$(e.channel)`"
     fit_by = e.analysis === nothing ? "Analyses fit" : "`$(e.analysis)` fits"
     hint = e.channel === nothing ? "a display-only axis scale attribute (e.g. `axis = (; yscale = log10)`)" :
-        "`axis = (; $(lowercase(channelname(e.channel)))scale = $(e.forward))`"
+        "`axis = (; $(e.channel)scale = $(e.forward))`"
     return print(
         io,
         "The scale function `$(e.forward)`$on_channel is not finite at the data value `$(e.value)`. ",

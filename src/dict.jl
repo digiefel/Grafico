@@ -25,10 +25,3 @@ function separate_by_key_value(f, d::AbstractDict)
     end
     return d1, d2
 end
-
-valid_options(; options...) = valid_options(values(options))
-
-function valid_options(nt)
-    ks = filter(k -> nt[k] !== automatic, keys(nt))
-    return NamedTuple{ks}(nt)
-end

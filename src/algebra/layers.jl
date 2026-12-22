@@ -98,10 +98,10 @@ function compute_entries_continuousscales(pls_grid, categoricalscales, scale_pro
     # the continuous scales
 
     rescaled_pls_grid = similar(pls_grid)
-    continuousscales_grid = similar(pls_grid, MultiChannelScaleDict{ContinuousScale})
+    continuousscales_grid = similar(pls_grid, ScaleDict{ContinuousScale})
     for idx in eachindex(pls_grid)
         rescaled_pls_grid[idx] = ProcessedLayer[]
-        continuousscales_grid[idx] = MultiChannelScaleDict{ContinuousScale}()
+        continuousscales_grid[idx] = ScaleDict{ContinuousScale}()
     end
 
     for idx in eachindex(pls_grid), pl in pls_grid[idx]
@@ -118,13 +118,14 @@ function compute_entries_continuousscales(pls_grid, categoricalscales, scale_pro
 
         for (key, scale) in pairs(continuousscales)
             channel = mapped_channels[key]
-            dict = get!(OrderedDict{Union{Nothing, Symbol}, ContinuousScale}, continuousscales_grid[idx], channel)
+            dict = continuousscales_grid[idx]
             scale_id = get(pl.scale_mapping, key, nothing)
-            if !haskey(dict, scale_id)
-                dict[scale_id] = scale
+            found = ScaleKey(channel, scale_id)
+            if !haskey(dict, found)
+                dict[found] = scale
             else
                 err = try
-                    dict[scale_id] = mergescales(dict[scale_id], scale)::ContinuousScale
+                    dict[found] = mergescales(dict[found], scale)::ContinuousScale
                     nothing
                 catch err
                     if err isa ExtendExtremaError
@@ -144,14 +145,9 @@ function compute_entries_continuousscales(pls_grid, categoricalscales, scale_pro
     end
 
     # Compute merged continuous scales, as it may be needed to use global extrema
-    merged_continuousscales = MultiChannelScaleDict{ContinuousScale}()
-    for multichannelscaledict in continuousscales_grid
-        for (channel, scaledict) in pairs(multichannelscaledict)
-            existing = get!(OrderedDict{Union{Nothing, Symbol}, ContinuousScale}, merged_continuousscales, channel)
-            for (scale_id, scale) in pairs(scaledict)
-                existing[scale_id] = haskey(existing, scale_id) ? mergescales(existing[scale_id], scale)::ContinuousScale : scale
-            end
-        end
+    merged_continuousscales = ScaleDict{ContinuousScale}()
+    for dict in continuousscales_grid, (key, scale) in dict
+        merged_continuousscales[key] = haskey(merged_continuousscales, key) ? mergescales(merged_continuousscales[key], scale)::ContinuousScale : scale
     end
 
     entries_grid = similar(rescaled_pls_grid, Vector{Entry})
@@ -271,11 +267,7 @@ function compute_scale_properties(processedlayers::Vector{ProcessedLayer}, scale
         end
     end
 
-    dict = MultiChannelScaleDict{Any}()
-
-    fn(value::Pair{<:Type, <:Any}) = nothing, value[1], value[2]
-    fn(value::Pair{<:Tuple{<:Type, Symbol}, <:Any}) = value[1][2], value[1][1], value[2]
-    fn(value::Pair{Symbol, <:Any}) = value[1], named_scales[value[1]], value[2]
+    dict = Dict{ScaleKey, Any}()
 
     for (sym, value) in pairs(scales.dict)
         channel = channel_for_symbol(sym)
@@ -292,28 +284,23 @@ function compute_scale_properties(processedlayers::Vector{ProcessedLayer}, scale
             scale_id = nothing
         end
 
-        if !haskey(dict, channel)
-            dict[channel] = OrderedDict{Union{Nothing, Symbol}, Any}()
-        end
-        subdict = dict[channel]
-        if haskey(subdict, scale_id)
-            error("Found more than one scale for channel $channel and scale id $scale_id")
-        end
-        subdict[scale_id] = value
+        found = ScaleKey(channel, scale_id)
+        haskey(dict, found) && error("Found more than one scale for channel $channel and scale id $scale_id")
+        dict[found] = value
     end
 
     for (channel, lbl) in header_labels
         channel in unnamed_channel || continue
-        subdict = haskey(dict, channel) ? dict[channel] : (dict[channel] = OrderedDict{Union{Nothing, Symbol}, Any}())
-        if haskey(subdict, nothing)
-            props = subdict[nothing]
+        found = ScaleKey(channel, nothing)
+        if haskey(dict, found)
+            props = dict[found]
             if !haskey(props, :label) && !haskey(props, :title)
                 props_copy = copy(props)
                 props_copy[:label] = lbl
-                subdict[nothing] = props_copy
+                dict[found] = props_copy
             end
         else
-            subdict[nothing] = OrderedDict{Symbol, Any}(:label => lbl)
+            dict[found] = OrderedDict{Symbol, Any}(:label => lbl)
         end
     end
 
@@ -344,14 +331,13 @@ end
 # Resolve any *deferred* (linear-index) Wrap scale positions into proper `(row, col)`
 # tuples using the given `aspect`. Replaces the Wrap entry in `categoricalscales` with
 # fresh `CategoricalScale`s whose `plot` field holds tuples.
-function _resolve_lazy_layout!(categoricalscales::MultiChannelScaleDict{CategoricalScale}, aspect::Real)
-    haskey(categoricalscales, :wrap) || return
-    scaledict = categoricalscales[:wrap]
-    for (key, scale) in pairs(scaledict)
+function _resolve_lazy_layout!(categoricalscales::ScaleDict{CategoricalScale}, aspect::Real)
+    for (key, scale) in categoricalscales
+        key.role === :wrap || continue
         plot = scale.plot
         !isempty(plot) && all(value -> value isa Integer, plot) || continue  # already resolved
         new_plot = resolve_lazy_wrap(map(identity, plot), length(plot), aspect)
-        scaledict[key] = CategoricalScale(scale.data, new_plot, scale.label, scale.settings, scale.channel)
+        categoricalscales[key] = CategoricalScale(scale.data, new_plot, scale.label, scale.settings, scale.channel)
     end
     return
 end
@@ -398,7 +384,7 @@ function compute_axes_grid(d::AbstractDrawable, scales::Scales = _internal_scale
 
     scale_props = compute_scale_properties(processedlayers, scales, header_labels)
 
-    categoricalscales = MultiChannelScaleDict{CategoricalScale}()
+    categoricalscales = ScaleDict{CategoricalScale}()
 
     for processedlayer in processedlayers
         mapped_channels = channel_mapping(processedlayer)
@@ -407,13 +393,13 @@ function compute_axes_grid(d::AbstractDrawable, scales::Scales = _internal_scale
         for (key, scale) in pairs(catscales)
             scale_id = get(processedlayer.scale_mapping, key, nothing)
             channel = hardcoded_or_mapped_channel(processedlayer, key, mapped_channels)
-            scaledict = get!(OrderedDict{Union{Nothing, Symbol}, CategoricalScale}, categoricalscales, channel)::OrderedDict{Union{Nothing, Symbol}, CategoricalScale}
-            scaledict[scale_id] = haskey(scaledict, scale_id) ? mergescales(scaledict[scale_id], scale::CategoricalScale) : scale
+            found = ScaleKey(channel, scale_id)
+            categoricalscales[found] = haskey(categoricalscales, found) ? mergescales(categoricalscales[found], scale::CategoricalScale) : scale
         end
     end
     # fit categorical scales (compute plot values using all data values)
-    for scaledict in values(categoricalscales), (scale_id, scale) in pairs(scaledict)
-        scaledict[scale_id] = fitscale(scale)
+    for (key, scale) in categoricalscales
+        categoricalscales[key] = fitscale(scale)
     end
 
     # Resolve any deferred (linear-index) Wrap positions to (row, col) using the effective aspect:
@@ -455,9 +441,14 @@ function compute_axes_grid(d::AbstractDrawable, scales::Scales = _internal_scale
         # for all other scales the merged versions are picked (for example to keep
         # colorbars synchronized in pagination)
         mixed_continuousscales = copy(merged_continuousscales)
+        own = continuousscales_grid[c]
         for channel in (:x, :y, :z)
-            if haskey(continuousscales_grid[c], channel)
-                mixed_continuousscales[channel] = continuousscales_grid[c][channel]
+            any(key -> key.role === channel, keys(own)) || continue
+            for key in collect(keys(mixed_continuousscales))
+                key.role === channel && delete!(mixed_continuousscales, key)
+            end
+            for (key, scale) in own
+                key.role === channel && (mixed_continuousscales[key] = scale)
             end
         end
         axis = AxisSpec((c[1], c[2]), axes[length(c) == 3 ? c[3] : 1])
@@ -470,7 +461,7 @@ function compute_axes_grid(d::AbstractDrawable, scales::Scales = _internal_scale
         names = runs === nothing ? (:x, :y, :z) : (runs[c[3]]..., :z)
         for dim in 1:(isaxis2d(ae) ? 2 : 3)
             channel, var, scale_id = (:x, :y, :z)[dim], (:x, :y, :z)[dim], axis_scale(names[dim])
-            find(dict) = haskey(dict, channel) ? get(dict[channel], scale_id, nothing) : nothing
+            find(dict) = get(dict, ScaleKey(channel, scale_id), nothing)
             merged = find(merged_continuousscales)
             ## The scale of the panel, or of all panels in one without data, whose axis still shows it.
             scale = @something find(ae.categoricalscales) find(ae.continuousscales) merged Some(nothing)
@@ -592,15 +583,8 @@ end
 
 function get_scale(key, channel, scale_mapping, categoricalscales, continuousscales)
     scale_id = get(scale_mapping, key, nothing)
-    scale = if haskey(categoricalscales, channel) && haskey(categoricalscales[channel], scale_id)
-        categoricalscales[channel][scale_id]
-    elseif haskey(continuousscales, channel) && haskey(continuousscales[channel], scale_id)
-        continuousscales[channel][scale_id]
-    else
-        # this should mean that the data were passed `verbatim` so there is no scale
-        nothing
-    end
-    return scale
+    ## Without a scale, the data were passed `verbatim`.
+    return @something get(categoricalscales, ScaleKey(channel, scale_id), nothing) get(continuousscales, ScaleKey(channel, scale_id), nothing) Some(nothing)
 end
 
 function full_rescale(data, key, mapped_channels, scale_mapping, categoricalscales, continuousscales)
@@ -792,7 +776,7 @@ end
 
 function compute_dodge(data, key::Symbol, dodgevalues, scale_mapping, categoricalscales, dodge_channel)
     scale_id = get(scale_mapping, key, nothing)
-    scale = categoricalscales[dodge_channel][scale_id]
+    scale = categoricalscales[ScaleKey(dodge_channel, scale_id)]
 
     indices = rescale(dodgevalues isa AbstractArray ? dodgevalues : [dodgevalues], scale)
 
@@ -810,9 +794,9 @@ end
 
 function set_dodge_width_default!(categoricalscales, processedlayers)
     for dodgetype in (:dodge_x, :dodge_y)
-        haskey(categoricalscales, dodgetype) || continue
-        scales = categoricalscales[dodgetype]
-        for (scale_id, scale) in pairs(scales)
+        for (key, scale) in categoricalscales
+            key.role === dodgetype || continue
+            scale_id = key.name
             scale.settings[:width] === nothing || continue
             n_dodge = length(datavalues(scale))
             width::Union{Float64, Nothing} = nothing
@@ -825,7 +809,7 @@ function set_dodge_width_default!(categoricalscales, processedlayers)
                 end
             end
             if width !== nothing
-                scales[scale_id] = update_width(scale, width)
+                categoricalscales[key] = update_width(scale, width)
             end
         end
     end

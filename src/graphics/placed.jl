@@ -31,9 +31,11 @@ shape(::Type{<:PlacedMark}, arguments, attributes) = CompositeMark(AbstractMark[
 # Resolve category / temporal references inside `Measure.refs` against an axis's scales so
 # `PlacedMark` receives plain numeric coordinates in scale space.
 function _resolve_scaled_ref(ref, channel::Symbol, ase)
-    cat_dict = get(ase.categoricalscales, channel, nothing)
-    if cat_dict !== nothing && !isempty(cat_dict)
-        scale = first(values(cat_dict))
+    scale = nothing
+    for (key, found) in ase.categoricalscales
+        key.role === channel && (scale = found; break)
+    end
+    if scale !== nothing
         dv = datavalues(scale)
         pv = plotvalues(scale)
         idx = findfirst(d -> unwrap_isequal(d, ref), dv)
