@@ -88,344 +88,424 @@ const _TICKS = (:ticklabelsvisible, :ticksvisible, :minorticksvisible)
 # The distance in pixels between an axis and the numbers and label of the one before it.
 const _AXIS_GAP = 14
 
-"""
-Place the panels of `grid`, whose element `[i, j, k]` is the `k`-th Makie axis of the panel in row `i` and
-column `j`, with the further axes, the labels of the facets, and the axis labels that several panels share.
-`runs` are the pairs of axes of the Makie axes, and `build` makes the `BlockSpec` of an element.
-Returns the cells, the links, which panels are `present`, the cell of a panel and the functions `row` and
-`col` that turn the row or column of a panel into that of the cells, also for one beyond the panels. `gaps`
-are the gaps between the cells that belong to one panel, such as `(2, 3) => Fixed(14)` after column 3.
-"""
-function place_panels(grid::Array{AxisSpecEntries,3}, runs::Vector{Tuple{Symbol,Symbol}}, settings, link::Vector{Vector{Symbol}}, build; facet::AbstractDict)
+# The panels of a plot and what each of their axes shows. Element `[i, j, k]` of `grid` is the `k`-th Makie axis
+# of the panel in row `i` and column `j`, and `runs[k]` are the names of its two axes, such as `(:x, :y2)`.
+# `present` are the panels that stand in the grid: a wrapped grid leaves out those without data. For each axis
+# name, `modes` tells how the panels link it, `shares_ticks` whether only the outer panels show its numbers,
+# and `shares_label` whether they share its label. `kept` are the Makie axes that each panel draws.
+#
+# The fields below them say where everything goes. `panel_rows[i]` and `panel_cols[j]` are the row and column of
+# the cells that hold the panel `(i, j)`; the cells between them hold the further axes. `further` are the further
+# axes by their name and panel, with their cells; `exact` is the room that a cell takes on each side, where it
+# must be exact; and `gaps` are the gaps between the cells of one panel, such as `(2, 3) => Fixed(14)` after
+# column 3.
+struct Panels
+    grid::Array{AxisSpecEntries,3}
+    runs::Vector{Tuple{Symbol,Symbol}}
+    settings::AxisSettings
+    names::Vector{Symbol}
+    is2d::Bool
+    present::Matrix{Bool}
+    modes::Dict{Symbol,Symbol}
+    shares_ticks::Dict{Symbol,Bool}
+    shares_label::Dict{Symbol,Symbol}
+    kept::BitArray{3}
+    panel_rows::Vector{Int}
+    panel_cols::Vector{Int}
+    further::Dict{Tuple{Symbol,CartesianIndex{2}},Tuple{AxisSpec,Tuple{Int,Int}}}
+    exact::Dict{Tuple{Int,Int},Dict{Symbol,Any}}
+    gaps::Dict{Tuple{Int,Int},Fixed}
+end
+
+function Panels(grid::Array{AxisSpecEntries,3}, runs::Vector{Tuple{Symbol,Symbol}}, settings::AxisSettings,
+        link::Vector{Vector{Symbol}}, facet::AbstractDict; wrapped::Bool, facets::Bool)
     nrows, ncols, _ = size(grid)
-    panels = CartesianIndices((nrows, ncols))
-    names = [axis_names(runs, :x); axis_names(runs, :y)]
-    categorical = first(grid).categoricalscales
-    wraps, rows, cols = extract_single(:wrap, categorical), extract_single(:row, categorical), extract_single(:col, categorical)
-    facets = wraps !== nothing || rows !== nothing || cols !== nothing
-    attributes(panel, k) = grid[panel, k].axis.attributes
-    is2d = isaxis2d(first(grid))
-    ## The panels of the column of `panel` for an x axis, and of its row for a y axis.
-    line_of(name, panel) = axis_letter(name) === :x ? CartesianIndex{2}[CartesianIndex(i, panel[2]) for i in 1:nrows] :
-        CartesianIndex{2}[CartesianIndex(panel[1], j) for j in 1:ncols]
-
-    ## Which axes each panel draws in. A wrapped grid leaves out the panels without data.
-    function draws(name, panel)
-        for k in eachindex(runs)
-            name in runs[k] && !isempty(grid[panel, k].entries) && return true
-        end
-        return false
-    end
-    uses(name, panel) = draws(name, panel) || draws(main_axis(name, settings), panel)
     present = fill(true, nrows, ncols)
-    if wraps !== nothing
-        for panel in panels
-            present[panel] = false
-            for k in eachindex(runs)
-                isempty(grid[panel, k].entries) || (present[panel] = true)
-            end
+    if wrapped
+        for panel in CartesianIndices(present)
+            present[panel] = any(k -> !isempty(grid[panel, k].entries), eachindex(runs))
         end
     end
-    ## The first Makie axis that draws in `name`, or else the first that has it.
-    function first_run(name, panel)
-        found = nothing
-        for k in eachindex(runs)
-            name in runs[k] || continue
-            isempty(grid[panel, k].entries) || return k
-            found === nothing && (found = k)
+    p = Panels(grid, runs, settings, [axis_names(runs, :x); axis_names(runs, :y)], isaxis2d(first(grid)), present,
+        Dict{Symbol,Symbol}(), Dict{Symbol,Bool}(), Dict{Symbol,Symbol}(), falses(size(grid)), Int[], Int[],
+        Dict{Tuple{Symbol,CartesianIndex{2}},Tuple{AxisSpec,Tuple{Int,Int}}}(), Dict{Tuple{Int,Int},Dict{Symbol,Any}}(),
+        Dict{Tuple{Int,Int},Fixed}())
+    learn_sharing!(p, link, facet, facets)
+    ## What each Makie axis shows. The first one that has an axis shows it, if it stands at the edge.
+    for panel in CartesianIndices(present), k in eachindex(runs)
+        present[panel] || continue
+        keep = k == 1 || !isempty(grid[panel, k].entries)
+        for name in runs[k]
+            keep || (keep = used(p, name, panel) && !draws(p, name, panel) && first_run(p, name, panel) == k)
         end
-        return found
+        p.kept[panel, k] = keep
     end
+    return p
+end
 
-    ## How the panels link each axis, and share its ticks and its label.
-    option(prefix, name, suffix) = get(facet, Symbol(prefix, axis_letter(name), suffix), automatic)
-    look(name, panel, key) = _unobserve(get(attributes(panel, first_run(name, panel)), Symbol(axis_letter(name), key), nothing))
-    function same_in(name, area, keys::Vector{Symbol})::Bool
-        first_found = nothing
-        for panel in area
-            present[panel] && uses(name, panel) || continue
-            found = Any[look(name, panel, key) for key in keys]
-            first_found === nothing ? (first_found = found) : (isequal(found, first_found) || return false)
-        end
-        return true
+panel_attributes(p::Panels, panel::CartesianIndex{2}, k::Int)::Dict{Symbol,Any} = p.grid[panel, k].axis.attributes
+
+# The row and column of the cells of a panel, given as `(i, j)` or as `(i, j, k)`.
+cell(p::Panels, panel::CartesianIndex)::Tuple{Int,Int} = (p.panel_rows[panel[1]], p.panel_cols[panel[2]])
+
+# The panels of the column of `panel` for an x axis, and of its row for a y axis.
+function line_of(p::Panels, name::Symbol, panel::CartesianIndex{2})::Vector{CartesianIndex{2}}
+    nrows, ncols, _ = size(p.grid)
+    return axis_letter(name) === :x ? CartesianIndex{2}[CartesianIndex(i, panel[2]) for i in 1:nrows] :
+        CartesianIndex{2}[CartesianIndex(panel[1], j) for j in 1:ncols]
+end
+
+# Whether a Makie axis of `panel` with the axis `name` draws something.
+function draws(p::Panels, name::Symbol, panel::CartesianIndex{2})::Bool
+    for k in eachindex(p.runs)
+        name in p.runs[k] && !isempty(p.grid[panel, k].entries) && return true
     end
+    return false
+end
+
+# Whether `panel` draws in the axis `name`, or in the axis whose places `name` shares.
+in_use(p::Panels, name::Symbol, panel::CartesianIndex{2})::Bool =
+    draws(p, name, panel) || draws(p, main_axis(name, p.settings), panel)
+
+# The first Makie axis of `panel` that draws in `name`, or else the first that has it.
+function first_run(p::Panels, name::Symbol, panel::CartesianIndex{2})::Union{Nothing,Int}
+    found = nothing
+    for k in eachindex(p.runs)
+        name in p.runs[k] || continue
+        isempty(p.grid[panel, k].entries) || return k
+        found === nothing && (found = k)
+    end
+    return found
+end
+
+# The setting `key` of the axis `name` in `panel`, such as its `:label`.
+look(p::Panels, name::Symbol, panel::CartesianIndex{2}, key::Symbol) =
+    _unobserve(get(panel_attributes(p, panel, first_run(p, name, panel)::Int), Symbol(axis_letter(name), key), nothing))
+
+# Whether the panels of `area` that draw in `name` give it the same settings `keys`.
+function same_in(p::Panels, name::Symbol, area, keys::Vector{Symbol})::Bool
+    first_found = nothing
+    for panel in area
+        p.present[panel] && in_use(p, name, panel) || continue
+        found = Any[look(p, name, panel, key) for key in keys]
+        first_found === nothing ? (first_found = found) : (isequal(found, first_found) || return false)
+    end
+    return true
+end
+
+# Learn how the panels link each axis and share its numbers and its label: from the settings in `facet`, such as
+# `linkyaxes`, and from whether the panels give the axis the same label and scale.
+function learn_sharing!(p::Panels, link::Vector{Vector{Symbol}}, facet::AbstractDict, facets::Bool)
+    nrows, ncols, _ = size(p.grid)
+    panels = CartesianIndices(p.present)
+    option(prefix, name, suffix) = get(facet, Symbol(prefix, axis_letter(name), suffix), automatic)
     function mode_of(name)
-        keys = is2d ? [:label, :scale] : [:label]
+        keys = p.is2d ? [:label, :scale] : [:label]
         every_line = true
         for i in 1:(axis_letter(name) === :x ? ncols : nrows)
-            every_line &= same_in(name, line_of(name, axis_letter(name) === :x ? CartesianIndex(1, i) : CartesianIndex(i, 1)), keys)
+            every_line &= same_in(p, name, line_of(p, name, axis_letter(name) === :x ? CartesianIndex(1, i) : CartesianIndex(i, 1)), keys)
         end
-        return normalize_link(option(:link, name, :axes), axis_letter(name), same_in(name, panels, keys), every_line)
+        return normalize_link(option(:link, name, :axes), axis_letter(name), same_in(p, name, panels, keys), every_line)
     end
-    modes, shares_ticks, same_label, shares_label = Dict{Symbol,Symbol}(), Dict{Symbol,Bool}(), Dict{Symbol,Bool}(), Dict{Symbol,Symbol}()
-    for name in names
-        modes[name] = facets ? mode_of(linked_to(name, link) in names ? linked_to(name, link) : name) : :all
-        shares_ticks[name] = facets && normalize_share_ticks(option(:share, name, :ticks), modes[name], axis_letter(name))
-        same_label[name] = same_in(name, panels, [:label])
-        shares_label[name] = facets ? normalize_share_label(option(:share, name, :label), axis_letter(name), same_label[name], shares_ticks[name]) : :none
-        if shares_label[name] === :all && !same_label[name]
+    for name in p.names
+        p.modes[name] = facets ? mode_of(linked_to(name, link) in p.names ? linked_to(name, link) : name) : :all
+        p.shares_ticks[name] = facets && normalize_share_ticks(option(:share, name, :ticks), p.modes[name], axis_letter(name))
+        same_label = same_in(p, name, panels, [:label])
+        p.shares_label[name] = facets ?
+            normalize_share_label(option(:share, name, :label), axis_letter(name), same_label, p.shares_ticks[name]) : :none
+        if p.shares_label[name] === :all && !same_label
             texts = Any[]
             for panel in panels
-                present[panel] && uses(name, panel) && !(look(name, panel, :label) in texts) && push!(texts, look(name, panel, :label))
+                p.present[panel] && in_use(p, name, panel) && !(look(p, name, panel, :label) in texts) &&
+                    push!(texts, look(p, name, panel, :label))
             end
             different_labels(name, texts)
         end
     end
+end
 
-    ## An axis stands beside a row or column of panels only if one of them draws in it.
-    function used(name, panel)
-        area = modes[name] === :none ? [panel] : line_of(name, panel)
-        for p in area
-            uses(name, p) && return true
-        end
-        name in first(runs) || return false
-        for p in area, other in names
-            axis_letter(other) === axis_letter(name) && uses(other, p) && return false
-        end
-        return true
+# Whether an axis stands beside the row or column of `panel`: only if one of the panels there draws in it.
+function used(p::Panels, name::Symbol, panel::CartesianIndex{2})::Bool
+    area = p.modes[name] === :none ? [panel] : line_of(p, name, panel)
+    for other_panel in area
+        in_use(p, name, other_panel) && return true
     end
-    stands(name, panel) = present[panel] && used(name, panel)
-    ## The next panel on the side of an axis, or `nothing` if the panel is an outer one.
-    function next_panel(name, panel)
-        beyond = Tuple(panel) .+ _BEYOND[side(name, settings)]
-        return checkbounds(Bool, present, beyond...) && present[beyond...] ? CartesianIndex(beyond) : nothing
+    name in first(p.runs) || return false
+    for other_panel in area, other in p.names
+        axis_letter(other) === axis_letter(name) && in_use(p, other, other_panel) && return false
     end
-    has_ticks(name, panel) = stands(name, panel) && (!shares_ticks[name] || next_panel(name, panel) === nothing)
-    ## An inner panel keeps a label that differs from that of the next panel.
-    function has_label(name, panel)
-        stands(name, panel) || return false
-        next = next_panel(name, panel)
-        return shares_label[name] === :none || next === nothing || look(name, panel, :label) != look(name, next, :label)
-    end
-    shown(name, panel) = has_ticks(name, panel) || has_label(name, panel)
-    ## The axes of a side of a panel: those at its edge, and those away from it, from the nearest. At the
-    ## edge stand the axes with offset 0, and the first one without an offset.
-    function standing(panel, at)::Tuple{Vector{Symbol},Vector{Symbol}}
-        edge, away_from, nearest = Symbol[], Symbol[], true
-        for name in names
-            side(name, settings) === at && used(name, panel) || continue
-            distance = offset(name, settings)
-            if distance === nothing && nearest
-                push!(edge, name)
-                nearest = false
-            else
-                distance == 0 ? push!(edge, name) : push!(away_from, name)
-            end
-        end
-        return edge, away_from[sortperm(Float64[something(offset(name, settings), Inf) for name in away_from])]
-    end
-    ## The shown axes away from a side, with their place from the edge: 1 for the nearest.
-    function away(panel, at)::Vector{Tuple{Int,Symbol}}
-        found = Tuple{Int,Symbol}[]
-        for (step, name) in enumerate(last(standing(panel, at)))
-            shown(name, panel) && push!(found, (step, name))
-        end
-        return found
-    end
-    at_edge(panel, at) = Symbol[name for name in first(standing(panel, at)) if shown(name, panel)]
+    return true
+end
+stands(p::Panels, name::Symbol, panel::CartesianIndex{2})::Bool = p.present[panel] && used(p, name, panel)
 
-    ## The columns and rows of the cells: those of the panels, with room for the further axes on both sides.
-    depth(panel, at) = (found = away(panel, at); isempty(found) ? 0 : first(last(found)))
+# The next panel on the side of an axis, or `nothing` if the panel is an outer one.
+function next_panel(p::Panels, name::Symbol, panel::CartesianIndex{2})::Union{Nothing,CartesianIndex{2}}
+    beyond = Tuple(panel) .+ _BEYOND[side(name, p.settings)]
+    return checkbounds(Bool, p.present, beyond...) && p.present[beyond...] ? CartesianIndex(beyond) : nothing
+end
+has_ticks(p::Panels, name::Symbol, panel::CartesianIndex{2})::Bool =
+    stands(p, name, panel) && (!p.shares_ticks[name] || next_panel(p, name, panel) === nothing)
+
+# Whether the axis `name` of `panel` shows its label. An inner panel keeps a label that differs from that of the
+# next panel.
+function has_label(p::Panels, name::Symbol, panel::CartesianIndex{2})::Bool
+    stands(p, name, panel) || return false
+    next = next_panel(p, name, panel)
+    return p.shares_label[name] === :none || next === nothing || look(p, name, panel, :label) != look(p, name, next, :label)
+end
+shown(p::Panels, name::Symbol, panel::CartesianIndex{2})::Bool = has_ticks(p, name, panel) || has_label(p, name, panel)
+
+# The axes of a side of a panel: those at its edge, and those away from it, from the nearest. At the edge stand
+# the axes with offset 0, and the first one without an offset.
+function standing(p::Panels, panel::CartesianIndex{2}, at::Symbol)::Tuple{Vector{Symbol},Vector{Symbol}}
+    edge, away_from, nearest = Symbol[], Symbol[], true
+    for name in p.names
+        side(name, p.settings) === at && used(p, name, panel) || continue
+        distance = offset(name, p.settings)
+        if distance === nothing && nearest
+            push!(edge, name)
+            nearest = false
+        else
+            distance == 0 ? push!(edge, name) : push!(away_from, name)
+        end
+    end
+    return edge, away_from[sortperm(Float64[something(offset(name, p.settings), Inf) for name in away_from])]
+end
+
+# The shown axes away from a side, with their place from the edge: 1 for the nearest.
+function away(p::Panels, panel::CartesianIndex{2}, at::Symbol)::Vector{Tuple{Int,Symbol}}
+    found = Tuple{Int,Symbol}[]
+    for (step, name) in enumerate(last(standing(p, panel, at)))
+        shown(p, name, panel) && push!(found, (step, name))
+    end
+    return found
+end
+at_edge(p::Panels, panel::CartesianIndex{2}, at::Symbol)::Vector{Symbol} =
+    Symbol[name for name in first(standing(p, panel, at)) if shown(p, name, panel)]
+
+# The Makie axis of `panel` that shows the axis `name`.
+function owner(p::Panels, name::Symbol, panel::CartesianIndex{2})::Union{Nothing,Int}
+    for k in eachindex(p.runs)
+        p.kept[panel, k] && name in p.runs[k] && return k
+    end
+    return nothing
+end
+
+# The first axis of the letter `letter` that stands in `panel`, whose grid lines the panel shows.
+function grid_axis(p::Panels, letter::Symbol, panel::CartesianIndex{2})::Symbol
+    for name in p.names
+        axis_letter(name) === letter && used(p, name, panel) && return name
+    end
+    error("No axis $letter in panel $panel")
+end
+
+# The attributes that hold the title of `panel`: those of the outermost axis on top. The label of a facet there
+# is that title too.
+function title_attributes(p::Panels, panel::CartesianIndex{2})::Dict{Symbol,Any}
+    on_top = away(p, panel, :top)
+    isempty(on_top) || return first(p.further[(last(last(on_top)), panel)]).attributes
+    edge = at_edge(p, panel, :top)
+    return panel_attributes(p, panel, isempty(edge) ? 1 : owner(p, first(edge), panel)::Int)
+end
+
+# Place the rows and columns of the cells: those of the panels, with room for the further axes on both sides.
+# Returns the number of rows and columns of the cells.
+function place_cells!(p::Panels)::Tuple{Int,Int}
+    nrows, ncols, _ = size(p.grid)
+    depth(panel, at) = (found = away(p, panel, at); isempty(found) ? 0 : first(last(found)))
     before, after, above, below = zeros(Int, ncols), zeros(Int, ncols), zeros(Int, nrows), zeros(Int, nrows)
-    for panel in panels
+    for panel in CartesianIndices(p.present)
         i, j = Tuple(panel)
         before[j], after[j] = max(before[j], depth(panel, :left)), max(after[j], depth(panel, :right))
         above[i], below[i] = max(above[i], depth(panel, :top)), max(below[i], depth(panel, :bottom))
     end
     place(before, after) = cumsum([0; (before .+ after .+ 1)[1:end-1]]) .+ before .+ 1
-    panel_rows, panel_cols = place(above, below), place(before, after)
-    cell(panel) = (panel_rows[panel[1]], panel_cols[panel[2]])
+    append!(p.panel_rows, place(above, below))
+    append!(p.panel_cols, place(before, after))
+    return (last(p.panel_rows) + last(below), last(p.panel_cols) + last(after))
+end
 
-    ## What each Makie axis shows. The first one that has an axis shows it, if it stands at the edge.
-    kept = falses(nrows, ncols, length(runs))
-    for panel in panels, k in eachindex(runs)
-        present[panel] || continue
-        keep = k == 1 || !isempty(grid[panel, k].entries)
-        for name in runs[k]
-            keep || (keep = used(name, panel) && !draws(name, panel) && first_run(name, panel) == k)
-        end
-        kept[panel, k] = keep
-    end
-    function grid_axis(letter, panel)::Symbol
-        for name in names
-            axis_letter(name) === letter && used(name, panel) && return name
-        end
-        error("No axis $letter in panel $panel")
-    end
-    function owner(name, panel)
-        for k in eachindex(runs)
-            kept[panel, k] && name in runs[k] && return k
-        end
-        return nothing
-    end
-    further = Dict{Tuple{Symbol,CartesianIndex{2}},Tuple{AxisSpec,Tuple{Int,Int}}}()
-    exact = Dict{Tuple{Int,Int},Dict{Symbol,Any}}()
-    gaps = Dict{Tuple{Int,Int},Fixed}()
-    for panel in panels
-        present[panel] && is2d || continue
+# Hide the numbers, labels and grid lines that the axes of each panel don't show, and place the further axes
+# beside their panel.
+function place_further_axes!(p::Panels)
+    (; runs, settings) = p
+    for panel in CartesianIndices(p.present)
+        p.present[panel] && p.is2d || continue
         for k in eachindex(runs), name in runs[k]
-            kept[panel, k] || continue
-            letter, own = axis_letter(name), owner(name, panel) == k
-            here = own && name in first(standing(panel, side(name, settings)))
-            here && has_label(name, panel) || (attributes(panel, k)[Symbol(letter, :labelvisible)] = false)
-            if !(here && has_ticks(name, panel))
+            p.kept[panel, k] || continue
+            attributes = panel_attributes(p, panel, k)
+            letter, own = axis_letter(name), owner(p, name, panel) == k
+            here = own && name in first(standing(p, panel, side(name, settings)))
+            here && has_label(p, name, panel) || (attributes[Symbol(letter, :labelvisible)] = false)
+            if !(here && has_ticks(p, name, panel))
                 for part in _TICKS
-                    attributes(panel, k)[Symbol(letter, part)] = false
+                    attributes[Symbol(letter, part)] = false
                 end
             end
             ## The grid lines are those of the first axis in the panel, and of those that ask for them.
             for part in (:gridvisible, :minorgridvisible)
-                own && (name === grid_axis(letter, panel) || haskey(settings(name), part)) || (attributes(panel, k)[Symbol(letter, part)] = false)
+                own && (name === grid_axis(p, letter, panel) || haskey(settings(name), part)) || (attributes[Symbol(letter, part)] = false)
             end
         end
         for k in 2:length(runs)
+            attributes = panel_attributes(p, panel, k)
             for key in (:titlevisible, :subtitlevisible, :leftspinevisible, :rightspinevisible, :topspinevisible, :bottomspinevisible)
-                attributes(panel, k)[key] = false
+                attributes[key] = false
             end
-            attributes(panel, k)[:backgroundcolor] = :transparent
+            attributes[:backgroundcolor] = :transparent
         end
         for at in keys(_BEYOND)
-            edge = at_edge(panel, at)
+            edge = at_edge(p, panel, at)
             if !isempty(edge)
                 for (key, value) in spine_attributes(first(edge), at, settings)
-                    attributes(panel, 1)[key] = value
+                    panel_attributes(p, panel, 1)[key] = value
                 end
             end
             ## The numbers of an axis next to an empty cell reach into that cell.
             beyond = Tuple(panel) .+ _BEYOND[at]
             shares = false
             for name in edge
-                shares |= shares_ticks[name]
+                shares |= p.shares_ticks[name]
             end
-            shares && checkbounds(Bool, present, beyond...) && !present[beyond...] &&
-                (get!(Dict{Symbol,Any}, exact, cell(panel))[at] = Protrusion(0))
-            for (step, name) in away(panel, at)
-                position = cell(panel) .+ step .* _BEYOND[at]
-                spec = further_axis(name, at, settings, attributes(panel, owner(name, panel)), position)
-                has_label(name, panel) || (spec.attributes[Symbol(axis_letter(name), :labelvisible)] = false)
-                if !has_ticks(name, panel)
+            shares && checkbounds(Bool, p.present, beyond...) && !p.present[beyond...] &&
+                (get!(Dict{Symbol,Any}, p.exact, cell(p, panel))[at] = Protrusion(0))
+            for (step, name) in away(p, panel, at)
+                position = cell(p, panel) .+ step .* _BEYOND[at]
+                spec = further_axis(name, at, settings, panel_attributes(p, panel, owner(p, name, panel)::Int), position)
+                has_label(p, name, panel) || (spec.attributes[Symbol(axis_letter(name), :labelvisible)] = false)
+                if !has_ticks(p, name, panel)
                     for part in _TICKS
                         spec.attributes[Symbol(axis_letter(name), part)] = false
                     end
                 end
-                further[(name, panel)] = (spec, position)
-                inner = cell(panel) .+ (step - 1) .* _BEYOND[at]
+                p.further[(name, panel)] = (spec, position)
+                inner = cell(p, panel) .+ (step - 1) .* _BEYOND[at]
                 gap = axis_letter(name) === :x ? (1, min(position[1], inner[1])) : (2, min(position[2], inner[2]))
-                gaps[gap] = Fixed(offset(name, settings) === nothing ? _AXIS_GAP : 0)
+                p.gaps[gap] = Fixed(offset(name, settings) === nothing ? _AXIS_GAP : 0)
                 offset(name, settings) === nothing && continue
                 ## The cell before this axis takes exactly the room up to the offset.
-                previous = step == 1 ? 0 : something(offset(last(standing(panel, at))[step-1], settings), 0)
-                get!(Dict{Symbol,Any}, exact, inner)[at] = Protrusion(offset(name, settings) - previous)
+                previous = step == 1 ? 0.0 : something(offset(last(standing(p, panel, at))[step-1], settings), 0.0)
+                get!(Dict{Symbol,Any}, p.exact, inner)[at] = Protrusion(offset(name, settings)::Float64 - previous)
             end
         end
     end
+end
 
-    ## The titles stand above the outermost axis on top. The label of a facet there is that title too.
-    function title_attributes(panel)
-        on_top = away(panel, :top)
-        isempty(on_top) || return first(further[(last(last(on_top)), panel)]).attributes
-        edge = at_edge(panel, :top)
-        return attributes(panel, isempty(edge) ? 1 : owner(first(edge), panel))
-    end
-    for panel in panels
-        target = present[panel] && is2d ? title_attributes(panel) : attributes(panel, 1)
-        target === attributes(panel, 1) && continue
-        for (key, value) in collect(pairs(attributes(panel, 1)))
+# Move the title of each panel to the outermost axis on top.
+function move_titles!(p::Panels)
+    for panel in CartesianIndices(p.present)
+        first_axis = panel_attributes(p, panel, 1)
+        target = p.present[panel] && p.is2d ? title_attributes(p, panel) : first_axis
+        target === first_axis && continue
+        for (key, value) in collect(pairs(first_axis))
             occursin(r"^(sub)?title", String(key)) && (target[key] = value)
         end
         for key in (:titlevisible, :subtitlevisible)
-            target[key] = get(attributes(panel, 1), key, true)
-            attributes(panel, 1)[key] = false
+            target[key] = get(first_axis, key, true)
+            first_axis[key] = false
         end
     end
+end
 
-    ## With an axis on the right, the labels of the rows take a column of their own.
-    on_side(at) = (found = false; for name in names; found |= side(name, settings) === at; end; found)
-    beside = rows !== nothing && rows.settings[:legend] && on_side(:right)
-    total = (last(panel_rows) + last(below), last(panel_cols) + last(after) + beside)
-    beside && (gaps[(2, total[2] - 1)] = Fixed(0))
-    cells = Pair{Any,Any}[]
-    if facets
-        top_axis = on_side(:top)
-        function above_panel(panel, text)
-            if top_axis
-                title_attributes(panel)[:title] = text
-                title_attributes(panel)[:titlevisible] = true
-            else
-                push!(cells, (cell(panel)..., Top()) => facet_label(attributes(panel, 1), text, :top))
-            end
-        end
-        if wraps !== nothing && wraps.settings[:legend]
-            for (index, text) in zip(plotvalues(wraps)::Vector{Any}, datalabels(wraps))
-                above_panel(CartesianIndex(index::Tuple{Int,Int}), text)
-            end
-        end
-        if cols !== nothing && cols.settings[:legend]
-            for (index, text) in zip(plotvalues(cols)::Vector{Any}, datalabels(cols))
-                above_panel(CartesianIndex(1, index::Int), text)
-            end
-        end
-        if rows !== nothing && rows.settings[:legend]
-            for (index, text) in zip(plotvalues(rows)::Vector{Any}, datalabels(rows))
-                index = index::Int
-                position = beside ? (panel_rows[index], total[2]) : (cell(CartesianIndex(index, ncols))..., Right())
-                push!(cells, position => facet_label(attributes(CartesianIndex(index, ncols), 1), text, :right; tellheight=!beside))
-            end
-        end
-    end
+# The label of an axis that several rows or columns of panels share: its name and side, the outer panels that
+# show it, and the attributes of the axis in the first of them.
+const SharedLabel = @NamedTuple{name::Symbol, at::Symbol, edges::Vector{CartesianIndex{2}}, reference::Dict{Symbol,Any}}
 
-    ## One label for an axis that several rows or columns of panels show.
-    spans = @NamedTuple{name::Symbol, at::Symbol, edges::Vector{CartesianIndex{2}}, reference::Dict{Symbol,Any}}[]
-    for name in names
-        is2d && shares_label[name] === :all || continue
-        letter, at = axis_letter(name), side(name, settings)
+# The labels that several rows or columns of panels share. Each axis that shows such a label hides its own.
+function shared_labels!(p::Panels)::Vector{SharedLabel}
+    nrows, ncols, _ = size(p.grid)
+    spans = SharedLabel[]
+    for name in p.names
+        p.is2d && p.shares_label[name] === :all || continue
+        letter, at = axis_letter(name), side(name, p.settings)
         outer = letter === :x ? CartesianIndex{2}[CartesianIndex(at === :top ? 1 : nrows, j) for j in 1:ncols] :
             CartesianIndex{2}[CartesianIndex(i, at === :left ? 1 : ncols) for i in 1:nrows]
-        edges = CartesianIndex{2}[panel for panel in outer if has_label(name, panel)]
+        edges = CartesianIndex{2}[panel for panel in outer if has_label(p, name, panel)]
         (isempty(edges) || length(outer) == 1) && continue
-        spec_of(panel) = haskey(further, (name, panel)) ? first(further[(name, panel)]).attributes : attributes(panel, owner(name, panel))
+        spec_of(panel) = haskey(p.further, (name, panel)) ? first(p.further[(name, panel)]).attributes :
+            panel_attributes(p, panel, owner(p, name, panel)::Int)
         ## The axis can stand at the edge in one row and away from it in another.
         away_count = 0
         for panel in edges
-            away_count += haskey(further, (name, panel))
+            away_count += haskey(p.further, (name, panel))
         end
         away_count == 0 || away_count == length(edges) || continue
         reference = spec_of(first(edges))
         text = _unobserve(get(reference, Symbol(letter, :label), ""))
         (text === nothing || text == "" || _unobserve(get(reference, Symbol(letter, :labelvisible), true)) === false) && continue
-        for panel in panels
-            has_label(name, panel) && (spec_of(panel)[Symbol(letter, :labelvisible)] = false)
+        for panel in CartesianIndices(p.present)
+            has_label(p, name, panel) && (spec_of(panel)[Symbol(letter, :labelvisible)] = false)
         end
         push!(spans, (; name, at, edges, reference))
     end
+    return spans
+end
 
-    ## The blocks, their links, and the columns that hold only an axis.
+# Add the labels of the facets to `cells`: above the panels for `wraps` and `cols`, and beside them for `rows`.
+# With an axis on top, the label of a facet above a panel is its title. With `beside`, the labels of the rows take
+# the last column of the `total` cells.
+function add_facet_labels!(cells::Vector{Pair{Any,Any}}, p::Panels, wraps, cols, rows, total::Tuple{Int,Int}, beside::Bool)
+    _, ncols, _ = size(p.grid)
+    top_axis = any(name -> side(name, p.settings) === :top, p.names)
+    function above_panel(panel, text)
+        if top_axis
+            title = title_attributes(p, panel)
+            title[:title] = text
+            title[:titlevisible] = true
+        else
+            push!(cells, (cell(p, panel)..., Top()) => facet_label(panel_attributes(p, panel, 1), text, :top))
+        end
+    end
+    if wraps !== nothing && wraps.settings[:legend]
+        for (index, text) in zip(plotvalues(wraps)::Vector{Any}, datalabels(wraps))
+            above_panel(CartesianIndex(index::Tuple{Int,Int}), text)
+        end
+    end
+    if cols !== nothing && cols.settings[:legend]
+        for (index, text) in zip(plotvalues(cols)::Vector{Any}, datalabels(cols))
+            above_panel(CartesianIndex(1, index::Int), text)
+        end
+    end
+    if rows !== nothing && rows.settings[:legend]
+        for (index, text) in zip(plotvalues(rows)::Vector{Any}, datalabels(rows))
+            last_panel = CartesianIndex(index::Int, ncols)
+            position = beside ? (p.panel_rows[index::Int], total[2]) : (cell(p, last_panel)..., Right())
+            push!(cells, position => facet_label(panel_attributes(p, last_panel, 1), text, :right; tellheight=!beside))
+        end
+    end
+end
+
+# Add the blocks of the axes to `cells`, with the labels in `spans` that several of them share. Returns the
+# groups of x axes and of y axes that `link` and the modes of the panels link.
+function add_axis_blocks!(cells::Vector{Pair{Any,Any}}, p::Panels, spans::Vector{SharedLabel}, link::Vector{Vector{Symbol}}, build)
+    nrows, ncols, _ = size(p.grid)
+    panels = CartesianIndices(p.present)
     blocks = Dict{Any,Makie.BlockSpec}()
     linked = Dict{Any,Vector{Makie.BlockSpec}}()
     function link!(name, panel, block)
-        group = modes[name] === :all ? 0 : modes[name] === :none ? Tuple(panel) : panel[axis_letter(name) === :x ? 2 : 1]
+        group = p.modes[name] === :all ? 0 : p.modes[name] === :none ? Tuple(panel) : panel[axis_letter(name) === :x ? 2 : 1]
         push!(get!(linked, (axis_letter(name), linked_to(name, link), group), Makie.BlockSpec[]), block)
     end
     function exactly!(attributes, position)
-        haskey(exact, position) && (attributes[:alignmode] = Mixed(; exact[position]...))
+        haskey(p.exact, position) && (attributes[:alignmode] = Mixed(; p.exact[position]...))
         return attributes
     end
-    for k in eachindex(runs), panel in panels
-        kept[panel, k] || continue
-        is2d && exactly!(attributes(panel, k), cell(panel))
+    for k in eachindex(p.runs), panel in panels
+        p.kept[panel, k] || continue
+        p.is2d && exactly!(panel_attributes(p, panel, k), cell(p, panel))
         block = blocks[(panel, k)] = build(CartesianIndex(panel, k))
-        push!(cells, cell(panel) => block)
-        is2d || continue
-        block.then(AxisNames(runs[k]))
-        for name in runs[k]
+        push!(cells, cell(p, panel) => block)
+        p.is2d || continue
+        block.then(AxisNames(p.runs[k]))
+        for name in p.runs[k]
             link!(name, panel, block)
         end
     end
     ## The further axes, by their panel, then by their name.
-    for i in 1:nrows, j in 1:ncols, name in sort(names)
-        haskey(further, (name, CartesianIndex(i, j))) || continue
+    for i in 1:nrows, j in 1:ncols, name in sort(p.names)
         panel = CartesianIndex(i, j)
-        spec, position = further[(name, panel)]
+        haskey(p.further, (name, panel)) || continue
+        spec, position = p.further[(name, panel)]
         exactly!(spec.attributes, position)
         block = blocks[(name, panel)] = _axis_spec(spec, Makie.PlotSpec[])
         block.then(AxisNames(axis_letter(name) === :x ? (name, nothing) : (nothing, name)))
@@ -434,8 +514,8 @@ function place_panels(grid::Array{AxisSpecEntries,3}, runs::Vector{Tuple{Symbol,
     end
     for panel in panels
         together = Makie.BlockSpec[]
-        for k in eachindex(runs)
-            kept[panel, k] && push!(together, blocks[(panel, k)])
+        for k in eachindex(p.runs)
+            p.kept[panel, k] && push!(together, blocks[(panel, k)])
         end
         length(together) > 1 || continue
         hook = ZoomTogether(length(together))
@@ -446,31 +526,53 @@ function place_panels(grid::Array{AxisSpecEntries,3}, runs::Vector{Tuple{Symbol,
     for (; name, at, edges, reference) in spans
         found = Makie.BlockSpec[]
         for panel in edges
-            push!(found, haskey(blocks, (name, panel)) ? blocks[(name, panel)] : blocks[(panel, owner(name, panel))])
+            push!(found, haskey(blocks, (name, panel)) ? blocks[(name, panel)] : blocks[(panel, owner(p, name, panel))])
         end
-        position = haskey(further, (name, first(edges))) ? last(further[(name, first(edges))]) : cell(first(edges))
+        position = haskey(p.further, (name, first(edges))) ? last(p.further[(name, first(edges))]) : cell(p, first(edges))
         ## The rows or columns of the cells of the panels that draw in the axis.
         low, high = typemax(Int), typemin(Int)
         for panel in panels
-            uses(name, panel) || continue
-            at_cell = axis_letter(name) === :x ? panel_cols[panel[2]] : panel_rows[panel[1]]
+            in_use(p, name, panel) || continue
+            at_cell = axis_letter(name) === :x ? p.panel_cols[panel[2]] : p.panel_rows[panel[1]]
             low, high = min(low, at_cell), max(high, at_cell)
         end
         area = axis_letter(name) === :x ? (position[1], low:high) : (low:high, position[2])
         side_of_cell = at === :left ? Left() : at === :right ? Right() : at === :top ? Top() : Bottom()
         push!(cells, (area..., side_of_cell) => span_label(found, reference, name, at))
     end
-    function links(letter)
-        found = Vector{Makie.BlockSpec}[]
-        for ((of, _, _), group) in linked
-            of === letter && length(group) > 1 && push!(found, group)
-        end
-        return found
-    end
+    links(letter) = Vector{Makie.BlockSpec}[group for ((of, _, _), group) in linked if of === letter && length(group) > 1]
+    return links(:x), links(:y)
+end
 
-    row(i) = i < 1 ? i : i > nrows ? total[1] + i - nrows : panel_rows[i]
-    col(j) = j < 1 ? j : j > ncols ? total[2] + j - ncols : panel_cols[j]
-    return (; cells, xaxislinks=links(:x), yaxislinks=links(:y), present, cell, row, col, size=total, gaps)
+"""
+Place the panels of `grid`, whose element `[i, j, k]` is the `k`-th Makie axis of the panel in row `i` and
+column `j`, with the further axes, the labels of the facets, and the axis labels that several panels share.
+`runs` are the pairs of axes of the Makie axes, and `build` makes the `BlockSpec` of an element.
+Returns the cells, the links, which panels are `present`, the cell of a panel and the functions `row` and
+`col` that turn the row or column of a panel into that of the cells, also for one beyond the panels. `gaps`
+are the gaps between the cells that belong to one panel, such as `(2, 3) => Fixed(14)` after column 3.
+"""
+function place_panels(grid::Array{AxisSpecEntries,3}, runs::Vector{Tuple{Symbol,Symbol}}, settings::AxisSettings, link::Vector{Vector{Symbol}}, build; facet::AbstractDict)
+    nrows, ncols, _ = size(grid)
+    categorical = first(grid).categoricalscales
+    wraps, rows, cols = extract_single(:wrap, categorical), extract_single(:row, categorical), extract_single(:col, categorical)
+    facets = wraps !== nothing || rows !== nothing || cols !== nothing
+    p = Panels(grid, runs, settings, link, facet; wrapped = wraps !== nothing, facets)
+    size_of_panels = place_cells!(p)
+    place_further_axes!(p)
+    move_titles!(p)
+
+    ## With an axis on the right, the labels of the rows take a column of their own.
+    beside = rows !== nothing && rows.settings[:legend] && any(name -> side(name, settings) === :right, p.names)
+    total = (size_of_panels[1], size_of_panels[2] + beside)
+    beside && (p.gaps[(2, total[2] - 1)] = Fixed(0))
+    cells = Pair{Any,Any}[]
+    facets && add_facet_labels!(cells, p, wraps, cols, rows, total, beside)
+    xaxislinks, yaxislinks = add_axis_blocks!(cells, p, shared_labels!(p), link, build)
+
+    row(i) = i < 1 ? i : i > nrows ? total[1] + i - nrows : p.panel_rows[i]
+    col(j) = j < 1 ? j : j > ncols ? total[2] + j - ncols : p.panel_cols[j]
+    return (; cells, xaxislinks, yaxislinks, p.present, cell = panel -> cell(p, panel), row, col, size=total, p.gaps)
 end
 
 # `grid` with the sizes and gaps in `settings`, those of a `Layout`, which count the panels and the cells
