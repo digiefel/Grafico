@@ -63,7 +63,7 @@ function continuous_colorbar(colorscale::ContinuousScale)
     is_highclipped = limits[2] < colorscale.extrema[2]
     is_lowclipped = limits[1] > colorscale.extrema[1]
 
-    _, limits = strip_units(colorscale, collect(limits))
+    limits = collect(limits)
 
     colormap = @something colorscale.props.channelprops.colormap default_colormap()
     colormap_colors = Makie.to_colormap(colormap)
@@ -141,16 +141,11 @@ function binned_colorbar(bins::AbstractVector, pv::AbstractVector, label)
         highclip = nothing
     end
 
-    # Colorbar limits/stops need to be unitless; the unit, if any, is appended to the
-    # axis label to match the suffix-on-label convention used by continuous scales.
+    ## The limits and stops of the colorbar are numbers, also for bins of dates.
     values_n = to_unitless_numerical(values)
     limits = extrema(values_n)
     cgrad_stops = (values_n .- limits[1]) ./ (limits[2] - limits[1])
     colormap = cgrad(colors, cgrad_stops; categorical = true)
-    unit = getunit(values)
-    if unit !== nothing
-        label = append_unit_string(label, unit_string(unit))
-    end
     return (;
         limits,
         colormap,

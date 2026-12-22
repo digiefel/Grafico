@@ -380,7 +380,7 @@ end
 datavalues_plotvalues_datalabels(channel, scale::CategoricalScale) = datavalues(scale), plotvalues(scale), datalabels(scale)
 function datavalues_plotvalues_datalabels(channel::Type{SizeChannel}, scale::ContinuousScale)
     props = scale.props.channelprops::SizeContinuousProps
-    _, s_extrema = strip_units(scale, collect(nonsingular_limits(scale.extrema)))
+    s_extrema = collect(nonsingular_limits(scale.extrema))
     tickvalues, ticklabels = Makie.get_ticks(props.ticks, identity, props.tickformat, s_extrema...)
     t_extrema = extrema(tickvalues)
     if t_extrema[1] < s_extrema[1] || t_extrema[2] > s_extrema[2]
@@ -391,7 +391,7 @@ function datavalues_plotvalues_datalabels(channel::Type{SizeChannel}, scale::Con
 end
 function datavalues_plotvalues_datalabels(channel::Type{LineWidthChannel}, scale::ContinuousScale)
     props = scale.props.channelprops::LineWidthContinuousProps
-    _, s_extrema = strip_units(scale, collect(nonsingular_limits(scale.extrema)))
+    s_extrema = collect(nonsingular_limits(scale.extrema))
     tickvalues, ticklabels = Makie.get_ticks(props.ticks, identity, props.tickformat, s_extrema...)
     t_extrema = extrema(tickvalues)
     if t_extrema[1] < s_extrema[1] || t_extrema[2] > s_extrema[2]
