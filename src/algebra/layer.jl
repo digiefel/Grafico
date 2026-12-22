@@ -26,7 +26,8 @@ yielding a `Layers` object.
 """
 Base.@kwdef struct Layer <: AbstractAlgebraic
     transformation::Any = identity
-    data::Any = nothing
+    ## A table, pregrouped arrays, the items whose paths the mapping reads, or nothing yet.
+    data::Union{Nothing, Columns, Pregrouped, Items} = nothing
     positional::Arguments = Arguments()
     named::NamedArguments = NamedArguments()
     ## Whether `positional` comes from the header of a plot, which the line's own arguments replace.
@@ -62,7 +63,7 @@ In a [`@plot`](@ref) block, the layer keeps the code of the table, such as `rows
 spec = data(...) * mapping(...)
 ```
 """
-data(df; code=nothing) = _hasobs(df) ? _lift_call(data, df) : is_item_source(df) ? Layer(data = df) : Layer(data = Columns(columns(df), code, group_form(df)))
+data(df; code=nothing) = _hasobs(df) ? _lift_call(data, df) : is_item_source(df) ? Layer(data = Items(df)) : Layer(data = Columns(columns(df), code, group_form(df)))
 data(c::Columns) = Layer(data = c)
 data(p::Pregrouped) = Layer(data = p)
 
