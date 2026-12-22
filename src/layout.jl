@@ -101,10 +101,13 @@ function _share_layout_ticks!(groups, dimension)
     end
 end
 
+# A label of axes in a grid: the rows and columns it spans, its block, the name and side of its axis, and its text.
+const LayoutLabel = @NamedTuple{rows::UnitRange{Int}, cols::UnitRange{Int}, axis::Makie.BlockSpec, name::Symbol, side::Symbol, text::Any}
+
 # The labels of the axes in `cells`: those of single panels, and those that a plot with facets draws for
 # several of its panels, whose `axis` is the block of the label.
-function _layout_labels(cells, dimension)
-    found = NamedTuple[]
+function _layout_labels(cells, dimension)::Vector{LayoutLabel}
+    found = LayoutLabel[]
     function add!(child::Makie.BlockSpec, rows, cols)
         given(key, default) = _unobserve(get(child.kwargs, key, default))
         span = findfirst(hook -> hook isa _SpanLabelHook, collect(child.then_funcs))
