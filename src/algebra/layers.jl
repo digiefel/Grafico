@@ -362,12 +362,63 @@ function _apply_facet_size!(axis_dict, facet_size::FacetSize, n_rows::Int, n_col
     return
 end
 
-function compute_axes_grid(d::AbstractDrawable, scales::Scales = _internal_scales(); axis = NamedTuple(), facet = NamedTuple(), header_labels = Dict{Symbol, Any}(),
-        runs::Union{Nothing, Vector{Tuple{Symbol, Symbol}}} = nothing, axes::Vector{Dict{Symbol,Any}} = [Dict{Symbol,Any}(pairs(axis))])
+# The categorical scales of the processed layers, each fitted to the values of all layers that share it.
+function fitted_categorical_scales(processedlayers::Vector{ProcessedLayer}, scale_props)::ScaleDict{CategoricalScale}
+    categoricalscales = ScaleDict{CategoricalScale}()
+    for processedlayer in processedlayers
+        mapped_channels = channel_mapping(processedlayer)
+        for (key, scale) in pairs(Grafico.categoricalscales(processedlayer, scale_props, mapped_channels))
+            scale_id = get(processedlayer.scale_mapping, key, nothing)
+            channel = hardcoded_or_mapped_channel(processedlayer, key, mapped_channels)
+            found = ScaleKey(channel, scale_id)
+            categoricalscales[found] = haskey(categoricalscales, found) ? mergescales(categoricalscales[found], scale::CategoricalScale) : scale::CategoricalScale
+        end
+    end
+    ## The plot values of a scale come from the data values of all layers.
+    for (key, scale) in categoricalscales
+        categoricalscales[key] = fitscale(scale)
+    end
+    return categoricalscales
+end
 
+# Set the label, the ticks and the scale of each axis of the Makie axis `ae`, whose pair of axes is `run`, unless
+# its attributes already have them. The ticks of a continuous axis are those of `merged`, the scales of all panels.
+function label_axes!(ae::AxisSpecEntries, run::Tuple{Symbol,Symbol}, merged_continuousscales::ScaleDict{ContinuousScale})
+    names = (run..., :z)
+    for dim in 1:(isaxis2d(ae) ? 2 : 3)
+        channel = (:x, :y, :z)[dim]
+        key = ScaleKey(channel, axis_scale(names[dim]))
+        merged = get(merged_continuousscales, key, nothing)
+        ## The scale of the panel, or of all panels in one without data, whose axis still shows it.
+        if haskey(ae.categoricalscales, key)
+            scale = ae.categoricalscales[key]
+            label = getlabel(scale)
+            ## Makie cuts off the categories of an axis where nothing is drawn, so invisible scatters keep them.
+            isempty(ae.entries) || categorical_limits_pseudo_entry!(ae, channel, scale)
+            tick_values = ticks(scale)
+        else
+            own = get(ae.continuousscales, key, merged)
+            own === nothing && continue
+            ## The label is that of the scale of the panel, and the ticks those of the scale of all panels.
+            label = getlabel(own)
+            scale = merged::ContinuousScale
+            ## Axis3 has no settings for the scale of its axes.
+            isaxis2d(ae) && get!(ae.axis.attributes, Symbol(channel, "scale"), scale.settings[:scale])
+            scale.extrema isa NTuple{2, TimeType} || get!(ae.axis.attributes, Symbol(channel, "tickformat"), scale.settings[:tickformat])
+            tick_values = ticks(scale)
+        end
+        get!(ae.axis.attributes, Symbol(channel, :label), label)
+        get!(ae.axis.attributes, Symbol(channel, :ticks), tick_values)
+    end
+end
+
+# The Makie axes of the panels of the processed layers `d`: element `[i, j, k]` is the `k`-th Makie axis of the
+# panel in row `i` and column `j`, which draws on the pair of axes `runs[k]` and has the attributes `axes[k]`.
+function compute_axes_grid(d::ProcessedLayers, scales::Scales, axes::Vector{Dict{Symbol,Any}}, runs::Vector{Tuple{Symbol,Symbol}},
+        facet::AbstractDict, header_labels::Dict{Symbol,Any})::Array{AxisSpecEntries,3}
     ## The attributes of each Makie axis of a panel. All of them have the same size.
     axis_dict = first(axes)
-    # Extract optional `facet_size::FacetSize`. User-supplied `width`/`height` in `axis` take precedence.
+    ## The size of each panel, if `facet` gives one. Sizes given in the attributes of the axis come first.
     facet_size = get(facet, :size, nothing)
 
     processedlayers = ProcessedLayers(d, axis_transforms(scales)).layers
@@ -383,63 +434,38 @@ function compute_axes_grid(d::AbstractDrawable, scales::Scales = _internal_scale
     end
 
     scale_props = compute_scale_properties(processedlayers, scales, header_labels)
+    categoricalscales = fitted_categorical_scales(processedlayers, scale_props)
 
-    categoricalscales = ScaleDict{CategoricalScale}()
-
-    for processedlayer in processedlayers
-        mapped_channels = channel_mapping(processedlayer)
-        catscales = Grafico.categoricalscales(processedlayer, scale_props, mapped_channels)
-
-        for (key, scale) in pairs(catscales)
-            scale_id = get(processedlayer.scale_mapping, key, nothing)
-            channel = hardcoded_or_mapped_channel(processedlayer, key, mapped_channels)
-            found = ScaleKey(channel, scale_id)
-            categoricalscales[found] = haskey(categoricalscales, found) ? mergescales(categoricalscales[found], scale::CategoricalScale) : scale
-        end
-    end
-    # fit categorical scales (compute plot values using all data values)
-    for (key, scale) in categoricalscales
-        categoricalscales[key] = fitscale(scale)
-    end
-
-    # Resolve any deferred (linear-index) Wrap positions to (row, col) using the effective aspect:
-    #   1. User-supplied `width` and `height` in `axis` (both required)
-    #   2. `FacetSize.aspect` if `facet_size` is a `FacetSize`
-    #   3. `1.0` (matches the prior squareish wrap)
-    layout_aspect = let
-        user_w = get(axis_dict, :width, nothing)
-        user_h = get(axis_dict, :height, nothing)
-        if user_w isa Number && user_h isa Number
-            user_w / user_h
-        elseif facet_size isa FacetSize
-            facet_size.aspect
-        else
-            1.0
-        end
-    end
+    ## The places of wrapped facets follow the shape of the panels: that of the width and height of the axis,
+    ## or of `facet_size`, or else a square.
+    user_w, user_h = get(axis_dict, :width, nothing), get(axis_dict, :height, nothing)
+    layout_aspect = user_w isa Number && user_h isa Number ? Float64(user_w / user_h) :
+        facet_size isa FacetSize ? Float64(facet_size.aspect) : 1.0
     _resolve_lazy_layout!(categoricalscales, layout_aspect)
 
     set_dodge_width_default!(categoricalscales, processedlayers)
     compute_plot_dependent_attributes!(processedlayers)
 
+    ## The layers of each Makie axis of each panel.
     panels_grid = compute_processedlayers_grid(processedlayers, categoricalscales)
-    ## With `runs`, the pairs of axes that the layers draw on, the grid has a third dimension: the Makie
-    ## axes of each panel, from the first to the last.
-    pls_grid = runs === nothing ? panels_grid : Vector{ProcessedLayer}[filter(p -> p.axes == index, pls) for pls in panels_grid, index in eachindex(runs)]
+    pls_grid = Array{Vector{ProcessedLayer},3}(undef, size(panels_grid, 1), size(panels_grid, 2), length(runs))
+    for c in CartesianIndices(pls_grid)
+        pls_grid[c] = ProcessedLayer[p for p in panels_grid[c[1], c[2]] if p.axes == c[3]]
+    end
     entries_grid, continuousscales_grid, merged_continuousscales =
         compute_entries_continuousscales(pls_grid, categoricalscales, scale_props)
 
-    # Apply `facet_size` now that we know the grid dimensions
     if facet_size !== nothing
         n_rows, n_cols = size(pls_grid)
-        foreach(attributes -> _apply_facet_size!(attributes, facet_size, n_rows, n_cols), axes)
+        for attributes in axes
+            _apply_facet_size!(attributes, facet_size, n_rows, n_cols)
+        end
     end
 
-    axes_grid = AxisSpecEntries[]
+    axes_grid = Array{AxisSpecEntries,3}(undef, size(pls_grid))
     for c in CartesianIndices(pls_grid)
-        # for the subsequent logic, the x,y,z scales are kept per-facet, while
-        # for all other scales the merged versions are picked (for example to keep
-        # colorbars synchronized in pagination)
+        ## The x, y and z scales are those of each panel. The others are those of all panels, so that for
+        ## example the colorbars of all panels agree.
         mixed_continuousscales = copy(merged_continuousscales)
         own = continuousscales_grid[c]
         for channel in (:x, :y, :z)
@@ -451,47 +477,14 @@ function compute_axes_grid(d::AbstractDrawable, scales::Scales = _internal_scale
                 key.role === channel && (mixed_continuousscales[key] = scale)
             end
         end
-        axis = AxisSpec((c[1], c[2]), axes[length(c) == 3 ? c[3] : 1])
-        push!(axes_grid, AxisSpecEntries(axis, entries_grid[c], categoricalscales, mixed_continuousscales, pls_grid[c]))
+        axis = AxisSpec((c[1], c[2]), axes[c[3]])
+        axes_grid[c] = AxisSpecEntries(axis, entries_grid[c], categoricalscales, mixed_continuousscales, pls_grid[c])
     end
-
-    # Axis labels and ticks
-    for (i, c) in enumerate(CartesianIndices(pls_grid))
-        ae = axes_grid[i]
-        names = runs === nothing ? (:x, :y, :z) : (runs[c[3]]..., :z)
-        for dim in 1:(isaxis2d(ae) ? 2 : 3)
-            channel, var, scale_id = (:x, :y, :z)[dim], (:x, :y, :z)[dim], axis_scale(names[dim])
-            find(dict) = get(dict, ScaleKey(channel, scale_id), nothing)
-            merged = find(merged_continuousscales)
-            ## The scale of the panel, or of all panels in one without data, whose axis still shows it.
-            scale = @something find(ae.categoricalscales) find(ae.continuousscales) merged Some(nothing)
-            scale === nothing && continue
-            if scale isa CategoricalScale
-                label = getlabel(scale)
-                # Makie might cut off parts of a categorical scale if no data is plotted there, so we plot
-                # that data ourselves in the form of invisible scatters
-                isempty(ae.entries) || categorical_limits_pseudo_entry!(ae, channel, scale)
-            else
-                ## The label is that of the scale of the panel, and the ticks those of the scale of all panels.
-                label = getlabel(scale)
-                # Use global scales for ticks for now
-                # TODO: requires a nicer mechanism that takes into account axis linking
-                scale = merged::ContinuousScale
-                # Only set attribute if it was not present beforehand
-                isaxis2d(ae) && get!(ae.axis.attributes, Symbol(var, "scale"), scale.settings[:scale]) # TODO: remove ndims == 2 when Axis3 supports scales
-                if !(scale.extrema isa NTuple{2, TimeType})
-                    get!(ae.axis.attributes, Symbol(var, "tickformat"), scale.settings[:tickformat])
-                end
-            end
-            for (k, v) in pairs((label = label, ticks = ticks(scale)))
-                # Only set attribute if it was not present beforehand
-                get!(ae.axis.attributes, Symbol(var, k), v)
-            end
-        end
+    for c in CartesianIndices(axes_grid)
+        label_axes!(axes_grid[c], runs[c[3]], merged_continuousscales)
+        axis_attributes!(axes_grid[c].axis.type, axes_grid[c].axis.attributes)
     end
-
-    foreach(ae -> axis_attributes!(ae.axis.type, ae.axis.attributes), axes_grid)
-    return reshape(axes_grid, size(pls_grid))
+    return axes_grid
 end
 
 # The axis settings above name the positions x, y and z. A polar axis calls x the angle, theta, and

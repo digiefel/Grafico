@@ -203,8 +203,8 @@ function panels_spec(plot::Graphic; axis=(;), legend=(;), colorbar=(;), facet=(;
     plots = plots_of(plot)
     (; layers, runs, axes, scales, texts) = combined(plots, facet_scales, panel, settings,
         plot.theme === nothing ? Makie.Attributes() : makie_theme(plot.theme), axis)
-    ae = compute_axes_grid(ProcessedLayers(ProcessedLayer[first(pair) for pair in layers]), scales; axes, runs, facet=_kwdict(facet, :facet),
-        header_labels=_header_labels(plot.header))::Array{AxisSpecEntries,3}
+    ae = compute_axes_grid(ProcessedLayers(ProcessedLayer[first(pair) for pair in layers]), scales, axes, runs,
+        _kwdict(facet, :facet), _header_labels(plot.header))
 
     ## The plots of each Makie axis, and the place of the first one among those of all axes, which the
     ## legend uses to find the plots that an entry shows.
