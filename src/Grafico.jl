@@ -17,7 +17,7 @@ export annotate, Callout, LabelBox, inset
 public mark_handles
 public graphic, evaluate_code, graphic_input, sample_columns, has_data, set_line, set_visual, set_plottype, set_visible, add_line, remove_line, move_line
 public set_mapping, set_analysis, set_scale, set_axes, set_theme, set_inspector
-public editor, timeline, FigureEditor
+public editor, timeline, FigureEditor, plot_editor, PlotEditor
 public add_inset, set_inset, remove_inset, set_layout, move_mark
 export AbstractMark, CircleMark, RectMark, SectorMark, T, U, R, relative
 export XChannel, YChannel, ZChannel, DeltaXChannel, DeltaYChannel, ColorChannel, SizeChannel, LineStyleChannel, MarkerChannel
@@ -74,6 +74,8 @@ include("motion/definitions.jl")
 include("motion/timeline.jl")
 include("editor/FigureEditing.jl")
 using .FigureEditing: FigureEditor, editor, timeline
+include("editor/panel/EditorPanel.jl")
+using .EditorPanel: PlotEditor, plot_editor
 include("graphics/plotmarks.jl")
 include("graphics/frames.jl")
 include("motion/derive/registry.jl")
@@ -129,6 +131,7 @@ include("save.jl")
         editor(fig)(Dict("cmd" => "set_visual", "layer_id" => 1, "key" => "markersize", "expr" => "12"))
         editor(fig)(Dict("cmd" => "layout_handles"))
         editor(fig)(Dict("cmd" => "seek", "to" => 0))
+        EditorPanel.click_through!(plot_editor(fig))
         fig = Makie.Figure()
         axis = Makie.Axis(fig[1, 1])
         editor(fig)(Dict("cmd" => "set_axis_attr", "axis_id" => objectid(axis), "key" => "title", "expr" => "\"Title\""))
@@ -136,6 +139,8 @@ include("save.jl")
         FigureEditing.read_state(editor(fig))
         editor(fig)(Dict("cmd" => "seek", "to" => 0))
     end
+    ## Julia saves what these hold with the compiled code, and that would be every figure above.
+    foreach(empty!, (AXIS_ATTRIBUTES, DRAWN_LINES))
 end
 
 end

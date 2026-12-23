@@ -77,6 +77,27 @@ function edited_setting(command::AbstractDict)
     return parts === nothing ? nothing : (command["cmd"], (get(command, part, nothing) for part in parts)...)
 end
 
+# Add an edit to those that wait. It replaces the one of the same setting, unless an edit between them,
+# such as one that removes a layer, changes no single setting.
+function add_waiting!(editor::FigureEditor, command::Dict{String, Any})
+    setting = edited_setting(command)
+    for i in reverse(eachindex(editor.waiting))
+        setting === nothing && break
+        other = edited_setting(editor.waiting[i])
+        other == setting && deleteat!(editor.waiting, i)
+        (other === nothing || other == setting) && break
+    end
+    push!(editor.waiting, command)
+    return
+end
+
+function run_waiting!(editor::FigureEditor)
+    while !isempty(editor.waiting)
+        editor(popfirst!(editor.waiting))
+    end
+    return
+end
+
 # Run the edit, and save it as a step of the timeline. A plot that fails to draw gives way to the one
 # before.
 function edit!(editor::FigureEditor, kind::String, command::Dict{String, Any})

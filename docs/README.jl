@@ -567,6 +567,10 @@ print(repr(edited_plot))
 # `Grafico.timeline(fig)`. An animation is such a timeline too, so `Grafico.seek!` goes back and forth
 # in both.
 #
+# The plot editor is a panel made of Makie blocks. `display(Grafico.plot_editor(fig))` opens it in a
+# window of its own, with GLMakie or [WgpuMakie](https://github.com/digiefel/WgpuMakie). The panel also
+# edits the axes and the plots of a figure that Makie alone made.
+#
 # ## Placing Complete Charts and Insets
 #
 # `T` and `U` also position complete charts (including their axes and guides) inside a parent
