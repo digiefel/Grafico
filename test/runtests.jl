@@ -1,4 +1,5 @@
 using Test, CairoMakie, Grafico
+import GeoInterface
 
 axes_of(fig) = filter(x -> x isa Axis,fig.content)
 function plots_of(fig,T)
@@ -667,4 +668,180 @@ end
 
     ## `scale` is no longer exported.
     @test !isdefined(Grafico, :scale)
+end
+
+@testset "Every role that a plot type maps is one that Grafico scales" begin
+    plottypes = [Scatter, Lines, ScatterLines, Stairs, Stem, Makie.Text, LineSegments, MeshScatter, Violin, BoxPlot,
+        RainClouds, Hexbin, BarPlot, Hist, Density, ECDFPlot, Band, Errorbars, Rangebars, CrossBar, Arrows2D, Heatmap,
+        Contour, Contourf, Surface, Wireframe, HSpan, VSpan, HLines, VLines, ABLines, Poly]
+    for plottype in plottypes, form in Grafico.signatures(plottype)
+        ## A role that depends on a setting, such as `direction`, is a pair of the setting and the role for each value.
+        roles(role::Symbol) = [role]
+        roles((_, by_value)::Pair) = collect(values(by_value))
+        mapped = Grafico.channel_mapping(plottype, fill(Grafico.Continuous(), length(form))...)
+        @test issubset(reduce(vcat, map(roles, values(mapped))), Grafico.ROLES)
+    end
+    offsets = Grafico.channel_mapping(Annotation, fill(Grafico.Continuous(), 4)...)
+    @test issubset(union(values(offsets[1][2]), values(offsets[2][2])), Grafico.ROLES)
+end
+
+@testset "Dodged and halved plots stand side by side" begin
+    rows = (site = ["north", "north", "south", "south"], count = [1.0, 2.0, 3.0, 4.0], species = ["oak", "birch", "oak", "birch"])
+    for species in (:species, binned(:species))
+        for (positions, direction) in ((mapping(binned(:site), :count), 1), (mapping(:count, binned(:site)), 2))
+            fig = figure(data(rows) * positions * mapping(dodge = species, color = binned(:species)) * visual(BarPlot))
+            bars = plots_of(fig, BarPlot)
+            rects = reduce(vcat, [bar.plots[1][1][] for bar in bars])
+            starts = [minimum(rect)[direction] for rect in rects]
+            @test length(unique(starts)) == 4
+        end
+        distribution = (site = fill("north", 40), count = repeat(1.0:20.0, 2), species = repeat(["oak", "birch"], inner = 20))
+        fig = figure(data(distribution) * mapping(binned(:site), :count; side = species, color = binned(:species)) * visual(Violin))
+        @test Set(reduce(vcat, [violin.side[] for violin in plots_of(fig, Violin)])) == Set([:left, :right])
+        fig = figure(data(distribution) * mapping(binned(:site), :count; dodge = species) * visual(BoxPlot))
+        @test Set(reduce(vcat, [box.dodge[] for box in plots_of(fig, BoxPlot)])) == Set([1, 2])
+    end
+end
+
+@testset "Dodge, stack and side take categories, bins and numbers" begin
+    rows = (site = repeat(["north", "south"], inner = 20), count = repeat(1.0:20.0, 2), year = repeat([2001, 2002], 20),
+        low = repeat(0.0:19.0, 2), high = repeat(2.0:21.0, 2))
+    upright, lying = mapping(binned(:site), :count), mapping(:count, binned(:site))
+    for year in (:year, binned(:year), :year => string)
+        for plottype in (BarPlot, BoxPlot, Violin, RainClouds), positions in (upright, lying)
+            fig = figure(data(rows) * positions * mapping(dodge = year) * visual(plottype))
+            @test Set(reduce(vcat, [plot.dodge[] for plot in plots_of(fig, plottype)])) == Set([1, 2])
+        end
+        fig = figure(data(rows) * mapping(binned(:site), :count, :low, :high; dodge = year) * visual(CrossBar))
+        @test Set(reduce(vcat, [plot.dodge[] for plot in plots_of(fig, CrossBar)])) == Set([1, 2])
+        for positions in (upright, lying)
+            fig = figure(data(rows) * positions * mapping(stack = year) * visual(BarPlot))
+            @test Set(reduce(vcat, [plot.stack[] for plot in plots_of(fig, BarPlot)])) == Set([1, 2])
+            fig = figure(data(rows) * positions * mapping(side = year) * visual(Violin))
+            @test Set(reduce(vcat, [plot.side[] for plot in plots_of(fig, Violin)])) == Set([:left, :right])
+        end
+    end
+end
+
+@testset "Dodged and stacked histograms count the rows of each group" begin
+    rows = (height = [1.0, 1.0, 2.0, 1.0, 2.0, 2.0], year = [2001, 2001, 2001, 2002, 2002, 2002])
+    for year in (:year, binned(:year), :year => string), role in (:dodge, :stack)
+        groups = mapping(; role => year, :color => binned(:year))
+        fig = figure(data(rows) * mapping(:height) * groups * visual(Hist; bins = [0.5, 1.5, 2.5]))
+        bars = only(plots_of(fig, BarPlot))
+        @test last.(bars[1][]) == [2, 1, 1, 2]
+        @test getproperty(bars, role)[] == [1, 1, 2, 2]
+        @test bars.color[][1] == bars.color[][2] != bars.color[][3] == bars.color[][4]
+    end
+end
+
+@testset "Dodged distributions share the width of their place equally" begin
+    rows = (site = fill("north", 40), count = repeat(1.0:20.0, 2), species = repeat(["oak", "birch"], inner = 20))
+    dodged = mapping(binned(:site), :count; dodge = :species, color = binned(:species))
+    for plottype in (BoxPlot, RainClouds)
+        boxes = plots_of(figure(data(rows) * dodged * visual(plottype)), CrossBar)
+        spans = reduce(vcat, [[(minimum(rect)[1], widths(rect)[1]) for rect in only(filter(part -> part isa Poly, box.plots))[1][]] for box in boxes])
+        @test allequal(round.(last.(spans); digits = 3))
+        @test length(unique(round.(first.(spans); digits = 3))) == 2
+    end
+end
+
+@testset "Points and error bars stand on the dodged bars" begin
+    rows = (site = ["north", "north", "south", "south"], count = [1.0, 2.0, 3.0, 4.0], error = [0.1, 0.2, 0.1, 0.2],
+        year = [2001, 2002, 2001, 2002])
+    bars = data(rows) * mapping(binned(:site), :count; dodge = :year) * visual(BarPlot)
+    on_bars = data(rows) * mapping(binned(:site), :count; dodge_x = :year) * visual(Scatter) +
+        data(rows) * mapping(binned(:site), :count, :error; dodge_x = :year) * visual(Errorbars)
+    fig = figure(bars + on_bars)
+    centers = sort([minimum(rect)[1] + widths(rect)[1] / 2 for bar in plots_of(fig, BarPlot) for rect in bar.plots[1][1][]])
+    for plottype in (Scatter, Errorbars)
+        drawn = filter(plot -> plot isa plottype, only(axes_of(fig)).scene.plots)
+        @test sort([point[1] for plot in drawn for point in plot[1][]]) ≈ centers
+    end
+end
+
+@testset "Rain clouds and meshes have a legend" begin
+    rows = (site = repeat(["north", "south"], 10), count = 1.0:20.0, height = 20.0:-1:1, species = repeat(["oak", "birch"], inner = 10))
+    colors = mapping(color = binned(:species))
+    clouds = figure(data(rows) * mapping(binned(:species), :count) * colors * visual(RainClouds))
+    meshes = figure(data(rows) * mapping(:count, :height, :count) * colors * visual(MeshScatter))
+    for fig in (clouds, meshes)
+        legend = only(filter(block -> block isa Legend, fig.content))
+        @test [entry.label[] for entry in only(legend.entrygroups[])[2]] == ["birch", "oak"]
+    end
+    ## A click on an entry hides the parts of a cloud, which has no `visible` of its own.
+    legend = only(filter(block -> block isa Legend, clouds.content))
+    entry = first(only(legend.entrygroups[])[2])
+    @test !isempty(first(entry.elements).plots)
+end
+
+@testset "An inset zooms on dates" begin
+    rows = (day = Date(2024, 1, 1):Day(1):Date(2024, 1, 20), count = 1.0:20.0)
+    limits = (Date(2024, 1, 2), Date(2024, 1, 6))
+    fig = figure(data(rows) * mapping(:day, :count) * visual(Lines) * inset(xlimits = limits, ylimits = (0, 8)))
+    panel, zoomed = filter(block -> block isa Axis, fig.content)
+    @test widths(zoomed.finallimits[])[1] < widths(panel.finallimits[])[1] / 3
+    @test widths(zoomed.finallimits[])[2] ≈ 8
+end
+
+@testset "A choropleth takes polygons and the shapes of packages for maps" begin
+    square(x) = [(x, 0.0), (x + 1, 0.0), (x + 1, 1.0), (x, 1.0), (x, 0.0)]
+    polygons = [Makie.Polygon(Point2f.(square(x))) for x in (0.0, 2.0)]
+    shapes = [GeoInterface.Polygon([square(x)]) for x in (0.0, 2.0)]
+    drawn(geometry) = only(plots_of(figure(data((; geometry, value = [1.0, 2.0])) *
+        mapping(:geometry; color = :value) * visual(Grafico.Choropleth)), Makie.Poly))[1][]
+    @test drawn(polygons) == drawn(shapes) == polygons
+    ## A region of several parts, such as a country with islands, and one with a hole.
+    parts = [Makie.GeometryBasics.MultiPolygon(polygons), Makie.GeometryBasics.MultiPolygon(polygons[1:1])]
+    @test drawn(parts) == drawn([GeoInterface.MultiPolygon([[square(0.0)], [square(2.0)]]), GeoInterface.MultiPolygon([[square(0.0)]])]) == parts
+    hole = [(0.2, 0.2), (0.8, 0.2), (0.8, 0.8), (0.2, 0.2)]
+    with_hole = [Makie.Polygon(Point2f.(square(x)), [[Point2f(x + a, b) for (a, b) in hole]]) for x in (0.0, 2.0)]
+    @test drawn(with_hole) == with_hole
+end
+
+@testset "An inset takes one limit of an axis and leaves the other to its plots" begin
+    rows = (x = 1.0:20.0, y = 1.0:20.0)
+    fig = figure(data(rows) * mapping(:x, :y) * visual(Lines) * inset(xlimits = (5, nothing)))
+    _, zoomed = filter(block -> block isa Axis, fig.content)
+    @test minimum(zoomed.finallimits[])[1] == 5
+    @test maximum(zoomed.finallimits[])[1] >= 20
+end
+
+@testset "Added plots join their settings of the layout" begin
+    rows = (x = [1.0, 2.0], y = [1.0, 2.0], site = ["north", "south"])
+    points = data(rows) * mapping(:x, :y; col = :site) * visual(Scatter)
+    plot = points * Layout(colgaps = 10) + points * Layout(col = (; show_labels = false))
+    @test plot.layout.settings[:colgaps] == 10
+    @test isempty(filter(block -> block isa Label && block.text[] in ("north", "south"), figure(plot).content))
+    @test_throws "`colgaps` is both 10 and 5" points * Layout(colgaps = 10) + points * Layout(colgaps = 5)
+end
+
+@testset "A layer without rows keeps the axes and the scales of the others" begin
+    rows = (x = [1.0, 2.0], y = [1.0, 2.0], site = ["north", "south"])
+    none = (x = Float64[], y = Float64[], site = String[])
+    layer(table) = data(table) * mapping(:x, :y; color = binned(:site)) * visual(Scatter)
+    fig = figure(layer(none) + layer(rows))
+    @test length(plots_of(fig, Scatter)) == 2
+    @test only(axes_of(fig)).xlabel[] == "x"
+    @test isempty(plots_of(figure(layer(none)), Scatter))
+end
+
+@testset "The facets of a grid of columns have the names of the columns" begin
+    rows = (a = [1.0, 2.0], b = [2.0, 1.0], c = [1.0, 3.0], d = [3.0, 1.0])
+    fig = figure(data(rows) * mapping([:a, :b], [:c :d]; row = dims(1), col = dims(2)) * visual(Scatter))
+    texts = [label.text[] for label in fig.content if label isa Label]
+    @test all(in(texts), ["a", "b", "c", "d"])
+end
+
+@testset "Two equal columns share their name in the legend" begin
+    rows = (a = [1.0, 2.0], b = [2.0, 1.0], c = [1.0, 3.0])
+    fig = figure(data(rows) * mapping([:a, :a], [:b, :c]; color = dims(1)) * visual(Lines))
+    legend = only(block for block in fig.content if block isa Legend)
+    @test [entry.label[] for (_, entries) in legend.entrygroups[] for entry in entries] == ["a", "a"]
+end
+
+@testset "Two presorted values with the same content are the same value" begin
+    first, second = Grafico.Presorted("a", 0x0001), Grafico.Presorted("a", 0x0002)
+    @test isequal((first,), (second,))
+    @test hash((first,)) == hash((second,))
 end

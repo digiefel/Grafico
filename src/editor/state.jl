@@ -57,7 +57,7 @@ end
 # after them come the named lines, such as `f = fit(...)`.
 function _layer_entry(id::Int, name, line, visible::Bool, header)
     layer = line.layer
-    found = layer isa Grafico.Layer ? Grafico.steps(layer.transformation) : Any[]
+    found = layer isa Grafico.Layer ? layer.steps : Any[]
     visual = findlast(step -> step isa Grafico.Visual, found)
     analyses = layer isa Grafico.Layer ? filter(step -> !(step isa Grafico.Visual), found) : Any[layer]
     ## A line that draws a named result, such as `f * visual(Lines)`, starts with its name.
