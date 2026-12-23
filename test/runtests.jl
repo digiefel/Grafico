@@ -831,6 +831,36 @@ end
     @test all(in(texts), ["a", "b", "c", "d"])
 end
 
+@testset "The parts of a figure keep their names when the plot changes around them" begin
+    rows = (x = [1.0, 2.0, 1.0, 2.0], y = [1.0, 2.0, 3.0, 4.0], site = ["north", "north", "south", "south"], parity = ["odd", "even", "odd", "even"])
+    blocks(fig) = Set(filter(!isnothing, Grafico.part_name.(fig.content)))
+    drawn(fig) = [Grafico.part_name.(axis.scene.plots) for axis in axes_of(fig)]
+    line(x, y) = (; x = [0.0, 2.0], y = [0.0, 3.0])
+    points = @plot data(rows) * mapping(:x, :y) begin
+        visual(Scatter)
+    end
+    fitted = @plot data(rows) * mapping(:x, :y) begin
+        visual(Scatter)
+        f = apply([:x, :y] => line)
+        mapping(f.x, f.y) * visual(Lines)
+    end
+    @test blocks(figure(points)) == blocks(figure(fitted)) == Set(["axis"])
+    @test only(drawn(figure(points))) == ["line 1"]
+    @test only(drawn(figure(fitted)))[[1, end]] == ["line 1", "f"]
+
+    colored = figure(data(rows) * mapping(:x, :y; color = binned(:parity), col = :site) * visual(Scatter))
+    @test blocks(colored) ⊇ Set(["axis north", "axis south", "label of north", "label of south", "legend"])
+    @test all(names -> sort(names) == ["line 1/even", "line 1/odd"], drawn(colored))
+
+    ## The same panel has the same name in a figure with fewer of them.
+    south = (; (key => values[3:4] for (key, values) in pairs(rows))...)
+    @test "axis south" in blocks(figure(data(south) * mapping(:x, :y; col = :site) * visual(Scatter)))
+    changing = Observable{Any}(points)
+    pair = figure(Graphic([points changing]))
+    changing[] = fitted
+    @test blocks(pair) == Set(["plot 1 1/axis", "plot 1 2/axis"])
+end
+
 @testset "Two presorted values with the same content are the same value" begin
     first, second = Grafico.Presorted("a", 0x0001), Grafico.Presorted("a", 0x0002)
     @test isequal((first,), (second,))

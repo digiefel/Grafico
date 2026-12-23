@@ -53,6 +53,7 @@ include("inspector.jl")
 include("annotations.jl")
 include("declaration.jl")
 include("expansion.jl")
+include("names.jl")
 include("figure.jl")
 include("compose.jl")
 include("layout.jl")
@@ -121,6 +122,8 @@ include("save.jl")
         figure(edited)
         repr(edited)
     end
+    ## Julia saves what these hold with the compiled code, and that would be every figure above.
+    foreach(empty!, (AXIS_ATTRIBUTES, DRAWN_LINES, PART_NAMES))
 end
 
 end
