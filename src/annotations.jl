@@ -61,8 +61,9 @@ struct InsetSpec
     id::Int
     visible::Bool
     bbox::NTuple{4,Float64}
-    xlimits::Union{Nothing,Tuple{Float64,Float64}}
-    ylimits::Union{Nothing,Tuple{Float64,Float64}}
+    ## A limit that is `nothing` follows the plots of the inset.
+    xlimits::Union{Nothing,NTuple{2,Union{Nothing,Float64}}}
+    ylimits::Union{Nothing,NTuple{2,Union{Nothing,Float64}}}
     show_box::Bool
     kwargs::NamedArguments
 end
@@ -93,8 +94,9 @@ function inset(;
     kwargs...,
 )::InsetSpec
     b = (Float64(bbox[1]), Float64(bbox[2]), Float64(bbox[3]), Float64(bbox[4]))
-    xl = xlimits === nothing ? nothing : Float64.(_axis_limit(xlimits))
-    yl = ylimits === nothing ? nothing : Float64.(_axis_limit(ylimits))
+    number(limit) = limit === nothing ? nothing : Float64(_axis_limit_val(limit))
+    xl = xlimits === nothing ? nothing : (number(xlimits[1]), number(xlimits[2]))
+    yl = ylimits === nothing ? nothing : (number(ylimits[1]), number(ylimits[2]))
     return InsetSpec(id, visible, b, xl, yl, show_box, NamedArguments(kwargs))
 end
 

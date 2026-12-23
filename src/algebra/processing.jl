@@ -86,7 +86,9 @@ function group(p::ProcessedLayer; pregrouped::Bool = false)::ProcessedLayer
             v = getnewindex(vs, c)
             push!(found, ndims(v) == 0 || rg === (:) ? v : v[perm[rg]])
         end
-        return map(identity, found)
+        isempty(found) || return map(identity, found)
+        ## Without rows, the type of the values still tells categories from numbers.
+        return typeof(getnewindex(vs, first(cells)))[]
     end
     primary, named, labels = NamedArguments(), NamedArguments(), MixedArguments()
     for (k, vs) in pairs(p.primary)
@@ -96,10 +98,11 @@ function group(p::ProcessedLayer; pregrouped::Bool = false)::ProcessedLayer
     for (k, vs) in pairs(p.named)
         store!(named, k, pieces(vs))
     end
-    ## A label belongs to a cell, so each group of the cell takes it.
+    ## A label belongs to a cell, so each group of the cell takes it. Without rows there are no groups, and
+    ## the labels stay for the scales of the categories.
     for (k, v) in pairs(p.labels)
         found = Any[]
-        for c in cells, _ in rgs
+        for c in cells, _ in 1:max(length(rgs), 1)
             push!(found, getnewindex(v, c))
         end
         store!(labels, k, map(identity, found))

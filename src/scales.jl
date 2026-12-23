@@ -199,7 +199,7 @@ Pass a `NamedTuple` (or dictionary) to combine options for a role:
 - `categories`: Explicit category order or subset.
 - `ticks`, `tickformat`: Custom ticks and tick formatting for continuous colorbars.
 - `lowclip`, `highclip`, `nan_color`: Colors for out-of-range and `NaN` values.
-- `legend`: Legend-specific overrides for this role (e.g. `(; titlevisible = false)`).
+- `legend`: Whether the legend shows the scale (default `true`).
 
 Axis settings (`x`, `y`, `y2`, `z`, ...) belong in [`Axes`](@ref), and facet grid settings
 (`col`, `row`, `wrap`) belong in [`Layout`](@ref).

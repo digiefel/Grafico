@@ -780,6 +780,7 @@ end
     panel, zoomed = filter(block -> block isa Axis, fig.content)
     @test widths(zoomed.finallimits[])[1] < widths(panel.finallimits[])[1] / 3
     @test widths(zoomed.finallimits[])[2] ≈ 8
+end
 
 @testset "A choropleth takes polygons and the shapes of packages for maps" begin
     square(x) = [(x, 0.0), (x + 1, 0.0), (x + 1, 1.0), (x, 1.0), (x, 0.0)]
@@ -794,6 +795,40 @@ end
     hole = [(0.2, 0.2), (0.8, 0.2), (0.8, 0.8), (0.2, 0.2)]
     with_hole = [Makie.Polygon(Point2f.(square(x)), [[Point2f(x + a, b) for (a, b) in hole]]) for x in (0.0, 2.0)]
     @test drawn(with_hole) == with_hole
+end
+
+@testset "An inset takes one limit of an axis and leaves the other to its plots" begin
+    rows = (x = 1.0:20.0, y = 1.0:20.0)
+    fig = figure(data(rows) * mapping(:x, :y) * visual(Lines) * inset(xlimits = (5, nothing)))
+    _, zoomed = filter(block -> block isa Axis, fig.content)
+    @test minimum(zoomed.finallimits[])[1] == 5
+    @test maximum(zoomed.finallimits[])[1] >= 20
+end
+
+@testset "Added plots join their settings of the layout" begin
+    rows = (x = [1.0, 2.0], y = [1.0, 2.0], site = ["north", "south"])
+    points = data(rows) * mapping(:x, :y; col = :site) * visual(Scatter)
+    plot = points * Layout(colgaps = 10) + points * Layout(col = (; show_labels = false))
+    @test plot.layout.settings[:colgaps] == 10
+    @test isempty(filter(block -> block isa Label && block.text[] in ("north", "south"), figure(plot).content))
+    @test_throws "`colgaps` is both 10 and 5" points * Layout(colgaps = 10) + points * Layout(colgaps = 5)
+end
+
+@testset "A layer without rows keeps the axes and the scales of the others" begin
+    rows = (x = [1.0, 2.0], y = [1.0, 2.0], site = ["north", "south"])
+    none = (x = Float64[], y = Float64[], site = String[])
+    layer(table) = data(table) * mapping(:x, :y; color = binned(:site)) * visual(Scatter)
+    fig = figure(layer(none) + layer(rows))
+    @test length(plots_of(fig, Scatter)) == 2
+    @test only(axes_of(fig)).xlabel[] == "x"
+    @test isempty(plots_of(figure(layer(none)), Scatter))
+end
+
+@testset "The facets of a grid of columns have the names of the columns" begin
+    rows = (a = [1.0, 2.0], b = [2.0, 1.0], c = [1.0, 3.0], d = [3.0, 1.0])
+    fig = figure(data(rows) * mapping([:a, :b], [:c :d]; row = dims(1), col = dims(2)) * visual(Scatter))
+    texts = [label.text[] for label in fig.content if label isa Label]
+    @test all(in(texts), ["a", "b", "c", "d"])
 end
 
 @testset "Two presorted values with the same content are the same value" begin

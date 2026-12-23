@@ -746,7 +746,7 @@ rm("cooling.svg"; force = true) #hide
 #
 # Grafico began from [AlgebraOfGraphics.jl](https://github.com/MakieOrg/AlgebraOfGraphics.jl) by
 # Pietro Vertechi and Julius Krumbiegel, and includes a modified copy of AlgebraOfGraphics 0.13.2
-# (`src/algebra`, scales, guides, facets, pagination, and `draw`). AlgebraOfGraphics is released
+# (`src/algebra`, scales, guides and facets). AlgebraOfGraphics is released
 # under the MIT license; see [LICENSE.AlgebraOfGraphics](LICENSE.AlgebraOfGraphics).
 #
 # Shapes, layout combinators, and marks follow the diagram algebra of

@@ -2,7 +2,7 @@ using Makie: Makie, Colorbar, RGBAf, cgrad
 
 function should_use_colorbar(colorscale::CategoricalScale)::Bool
     colorbar = colorscale.settings[:colorbar]::Union{Makie.Automatic, Bool}
-    return colorbar === Makie.automatic ? is_binned(colorscale) : colorbar
+    return colorbar === Makie.automatic ? !isempty(colorscale.data) && is_binned(colorscale) : colorbar
 end
 
 function compute_colorbars(grid::Matrix{AxisSpecEntries})::Vector{Any}

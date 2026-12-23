@@ -40,6 +40,8 @@ function agree(owner::String, name, a, b)
 end
 agree(owner::String, name, a::NamedTuple, b::NamedTuple) =
     merge(a, (; (key => agree(owner, key, get(a, key, nothing), value) for (key, value) in pairs(b))...))
+agree(owner::String, name, a::NamedArguments, b::NamedArguments) =
+    merge(a, NamedArguments(key => agree(owner, key, get(a, key, nothing), value) for (key, value) in b))
 agree(owner::String, name, a::PlotTheme, b::PlotTheme) =
     PlotTheme(agree(owner, "base", a.base, b.base), agree(owner, "", a.settings, b.settings))
 agree(owner::String, name, a::Layout, b::Layout) = Layout(agree(owner, "", a.settings, b.settings))

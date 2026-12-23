@@ -19,7 +19,8 @@ function _inset_box_plotspecs(insets::AbstractVector{InsetSpec})::Vector{Makie.P
     specs = Makie.PlotSpec[]
     for ins in insets
         ins.visible || continue
-        (ins.show_box && ins.xlimits !== nothing && ins.ylimits !== nothing) || continue
+        ins.show_box && ins.xlimits !== nothing && ins.ylimits !== nothing || continue
+        any(isnothing, (ins.xlimits..., ins.ylimits...)) && continue
         x0, x1 = Float32(ins.xlimits[1]), Float32(ins.xlimits[2])
         y0, y1 = Float32(ins.ylimits[1]), Float32(ins.ylimits[2])
         rect = Rect2f(min(x0, x1), min(y0, y1), max(abs(x1 - x0), 1.0f-6), max(abs(y1 - y0), 1.0f-6))

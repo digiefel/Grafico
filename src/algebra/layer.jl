@@ -492,18 +492,23 @@ get_scale_props(scale_props::Dict{ScaleKey, Any}, channel::Symbol, scale_id::Uni
     get(scale_props, ScaleKey(channel, scale_id), OrderedDict{Symbol, Any}())
 
 # The label of each `DimsIndex` among `values`, the values of a role for each piece of `p`: the labels of
-# the positional arguments that differ between the pieces, such as "a" and "b" for
-# `mapping([:a, :b]; color = dims(1))`.
+# the positional arguments that change with the index only, such as "a" and "b" for
+# `mapping([:a, :b]; color = dims(1))`, or for `mapping([:a, :b], [:c :d]; row = dims(1), col = dims(2))`,
+# whose columns are "c" and "d".
 function build_dims_labels_dict(values, p::ProcessedLayer)
-    varying = Any[]
-    for (k, labels) in pairs(p.labels)
-        k isa Integer && labels isa AbstractVector && !allequal(labels) && push!(varying, k)
+    ## The pieces that have each index.
+    pieces_of = OrderedDict{DimsIndex, Vector{Int}}()
+    for (j, v) in enumerate(values), di in (v isa AbstractArray ? v : (v,))
+        di isa DimsIndex && push!(get!(Vector{Int}, pieces_of, di), j)
     end
     found = Dict{DimsIndex, Any}()
-    for (j, v) in enumerate(values), di in (v isa AbstractArray ? v : (v,))
-        di isa DimsIndex && !haskey(found, di) && !isempty(varying) || continue
-        labels = Any[p.labels[k][j] for k in varying]
-        found[di] = length(labels) == 1 ? only(labels) : labeljoin(labels, ", ")
+    for (di, pieces) in pieces_of
+        texts = Any[]
+        for (k, labels) in pairs(p.labels)
+            k isa Integer && labels isa AbstractVector && !allequal(labels) || continue
+            all(js -> allequal(view(labels, js)), Base.values(pieces_of)) && push!(texts, labels[first(pieces)])
+        end
+        isempty(texts) || (found[di] = length(texts) == 1 ? only(texts) : labeljoin(texts, ", "))
     end
     return found
 end
