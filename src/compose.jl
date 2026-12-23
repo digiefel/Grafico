@@ -324,14 +324,19 @@ Marks can be combined with `+`, positioned with [`anchor`](@ref), [`above`](@ref
 abstract type AbstractMark end
 abstract type _SpatialPlot end
 
-const WholePlot = Union{_SpatialPlot, AbstractAlgebraic, Result, Graphic, Makie.GridLayoutSpec}
+const WholePlot = Union{_SpatialPlot, AbstractAlgebraic, Result, Graphic}
+
+"""
+Every kind of plot that Grafico draws. `Observable{Grafico.ComposablePlot}(plot)` can hold any of them, so
+the plot that it holds can change to one of another type.
+"""
 const ComposablePlot = Union{AbstractMark, WholePlot}
 
 Graphic(plots::AbstractMatrix) = Graphic(vec([Tuple(index) => plots[index] for index in CartesianIndices(plots)]))
 Graphic(plots::AbstractVector) = Graphic(reshape(plots, :, 1))
 function Graphic(cells::AbstractVector{<:Pair})
     for (_, plot) in cells
-        plot isa Union{ComposablePlot,Makie.Observable,Nothing} || throw(ArgumentError(
+        plot isa Union{ComposablePlot,Makie.GridLayoutSpec,Makie.Observable,Nothing} || throw(ArgumentError(
             "A grid holds plots, shapes, Observables of plots, and `nothing`, not a $(typeof(plot))."))
     end
     return Graphic(PlotLine[]; cells=Pair{Any,Any}[cell for cell in cells])
@@ -377,7 +382,7 @@ draws_alone(_) = true
 
 Base.showable(mime::MIME, plot::DisplayedPlot) = draws_alone(plot) && showable(mime, Makie.Figure())
 Base.showable(::MIME"text/plain", ::DisplayedPlot) = true
-Base.show(io::IO, mime::MIME, plot::DisplayedPlot) = show(io, mime, figure(plot))
+Base.show(io::IO, mime::MIME, plot::DisplayedPlot) = show(io, mime, Figure(plot))
 Base.show(io::IO, ::MIME"text/plain", plot::DisplayedPlot) = show(io, plot)
 Base.display(plot::DisplayedPlot; options...) =
-    draws_alone(plot) ? display(figure(plot); options...) : invoke(display, Tuple{Any}, plot)
+    draws_alone(plot) ? display(Figure(plot); options...) : invoke(display, Tuple{Any}, plot)

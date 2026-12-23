@@ -67,7 +67,7 @@ Base.show(io::IO, editor::FigureEditor) = print(io, "FigureEditor(", editor.time
 """
     editor(fig::Makie.Figure) -> FigureEditor
 
-The editor of `fig`, a new one the first time. `figure(plot)` makes one for each figure that it draws.
+The editor of `fig`, a new one the first time. `Figure(plot)` makes one for each figure that it draws.
 Call this once for any other Makie figure to edit it in the window of WgpuMakie, which finds the editor
 in `fig.attributes[:figure_editor]`.
 """
@@ -84,7 +84,7 @@ The edits of a figure, each one a step of one second. The edits that a plot edit
 so are the plots that code sets, also those of other data:
 
 ```julia
-fig = figure(plot)
+fig = Figure(plot)
 source = Grafico.graphic(fig)
 source[] = Grafico.set_visual(source[], 1, :markersize, 20)
 

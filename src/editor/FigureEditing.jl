@@ -12,7 +12,7 @@ edits. A panel made of Makie blocks and the editor in WgpuMakie's window use the
                                                                  └──────────────────────────┘
 ```
 
-For a figure that `figure(plot)` made, an edit makes a new plot and draws it, so the code of the plot
+For a figure that `Figure(plot)` made, an edit makes a new plot and draws it, so the code of the plot
 always matches the figure. For any other Makie figure, an edit sets attributes of its axes and plots.
 """
 module FigureEditing

@@ -31,8 +31,8 @@ end
 function _derive_motion(changes, source, seconds, ease, route)
     for (observable, destination) in changes
         _DerivedPlot <: eltype(observable) || throw(ArgumentError(
-            "A view that derives a new plot needs Observable{Any}, so it can hold intermediate drawable states."))
-        destination isa Union{ComposablePlot,Makie.Observable} || throw(ArgumentError(
+            "A view that derives a new plot needs an Observable that can hold any plot, such as Observable{Any}(nothing)."))
+        destination isa Union{ComposablePlot,Makie.GridLayoutSpec,Makie.Observable} || throw(ArgumentError(
             "to(...; from=plot) derives Grafico plot views. Use along for numerical trajectories."))
     end
     _DeriveMotion(changes, source, seconds, ease, route)

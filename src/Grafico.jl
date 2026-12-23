@@ -7,10 +7,10 @@ using Makie: Lines, Scatter, boundingbox
 using PrecompileTools: @compile_workload, @setup_workload
 
 export Smooth
-export @plot, @invisible, @manipulate, manipulate, figure, spec, ydims, apply, scaled, pixels, results
+export @plot, @invisible, @manipulate, manipulate, spec, ydims, apply, scaled, pixels, results
 export Graphic, Axes, Scales, Layout, Inspector
 export annotate, Callout, LabelBox, inset
-public mark_handles
+public mark_handles, ComposablePlot
 public graphic, evaluate_code, graphic_input, sample_columns, has_data, set_line, set_visual, set_plottype, set_visible, add_line, remove_line, move_line
 public set_mapping, set_analysis, set_scale, set_axes, set_theme, set_inspector
 public editor, timeline, FigureEditor, plot_editor, PlotEditor
@@ -101,17 +101,17 @@ include("save.jl")
             visual(Lines)
             Scales(color = (; labels = "chip $(:chip)"))
         end
-        figure(ordinary)
+        Figure(ordinary)
         edited = set_visual(ordinary, 1, :markersize, 10)
         edited = set_visible(set_visual(edited, 1, :color, :crimson), 2, false)
         edited = set_theme(set_theme(edited, :Legend, :position, :inside), :Legend, :halign, 0.9)
         edited = set_theme(edited; base = :dark, key = :fontsize, value = 16)
         edited = set_axes(set_mapping(edited, nothing, :x, binned(:chip)), :yscale, log10)
         edited = set_inspector(edited, Inspector(:chip; title = "T", digits = 3))
-        figure(edited)
+        Figure(edited)
         repr(edited)
         ## The edits of a plot editor, in this plot and then in a figure of Makie alone.
-        fig = figure(ordinary)
+        fig = Figure(ordinary)
         FigureEditing.read_state(editor(fig))
         editor(fig)(Dict("cmd" => "set_visual", "layer_id" => 1, "key" => "markersize", "expr" => "12"))
         editor(fig)(Dict("cmd" => "layout_handles"))

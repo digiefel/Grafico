@@ -20,7 +20,7 @@ end
         Theme(size = (321, 234), Axis3 = (; azimuth = 0.3))
     end
     @test plot isa Observable
-    fig = figure(plot)
+    fig = Figure(plot)
     @test size(fig.scene) == (321, 234)
     @test only(filter(block -> block isa Axis3, fig.content)).azimuth[] == 0.3
 end
@@ -32,7 +32,7 @@ end
     declaration=data(rows)*mapping(:x,selected)*visual(Lines;color=colour)
     @test declaration isa Observable
     @test spec(declaration) isa Makie.GridLayoutSpec
-    fig=figure(declaration)
+    fig=Figure(declaration)
     axis=only(axes_of(fig))
     line=only(plots_of(fig,Lines))
     @test last.(line[1][]) ≈ [2,4,6]
@@ -48,13 +48,13 @@ end
     @test only(plots_of(fig,Lines)).color[] == Makie.to_color(:green)
 
     column=Observable([1.,3.,2.])
-    fig=figure(data((x=[1.,2.,3.],y=column))*mapping(:x,:y)*visual(Scatter))
+    fig=Figure(data((x=[1.,2.,3.],y=column))*mapping(:x,:y)*visual(Scatter))
     points=only(plots_of(fig,Scatter))
     column[]=[2.,6.,4.]
     @test last.(points[1][]) ≈ [2,6,4]
 
     transform=Observable{Function}(identity)
-    fig=figure(data((x=[1.,2.],y=[2.,3.]))*mapping(:x,:y=>transform)*visual(Lines))
+    fig=Figure(data((x=[1.,2.],y=[2.,3.]))*mapping(:x,:y=>transform)*visual(Lines))
     transform[]=x->x^2
     @test last.(only(plots_of(fig,Lines))[1][]) ≈ [4,9]
 end
@@ -65,7 +65,7 @@ end
         visual(Lines)
         visual(Scatter)
     end
-    fig=figure(declaration)
+    fig=Figure(declaration)
     rows[]=(x=[1.,2.],y=[5.,8.])
     @test last.(only(plots_of(fig,Lines))[1][]) ≈ [5,8]
     @test last.(only(plots_of(fig,Scatter))[1][]) ≈ [5,8]
@@ -78,7 +78,7 @@ end
     window=Observable((0.,4.))
     graph=data((x=[1.,2.,3.],y=[2.,3.,4.]))*mapping(:x,:y)*counted*visual(Lines;color=colour)
     graph=graph*Axes(x=(;limits=window))
-    fig=figure([graph graph])
+    fig=Figure(Graphic([graph graph]))
     before=calls[]
     original=plots_of(fig,Lines)
     window[]=(.5,2.5)
@@ -96,7 +96,7 @@ end
     calls=Ref(0)
     sibling=data(rows)*mapping(:x,:y)*transformation(p->(calls[]+=1;p))*visual(Scatter)
     child=Observable{Any}(base)
-    fig=figure([base child; nothing sibling])
+    fig=Figure(Graphic([base child; nothing sibling]))
     @test length(axes_of(fig)) == 3
     initial=calls[]
     child[]=data((x=[1.,2.],y=[7.,9.]))*mapping(:x,:y)*visual(Lines)
@@ -119,12 +119,12 @@ end
     @test calls[] == initial
 
     live=Observable(base)
-    @test length(axes_of(figure([live base]))) == 2
-    @test length(axes_of(figure([live; base]))) == 2
-    @test length(axes_of(figure([base live; live base]))) == 4
-    @test length(axes_of(figure([nothing base]))) == 1
-    @test length(axes_of(figure([base; nothing]))) == 1
-    @test_throws ArgumentError figure([1 2;3 4])
+    @test length(axes_of(Figure(Graphic([live base])))) == 2
+    @test length(axes_of(Figure(Graphic([live; base])))) == 2
+    @test length(axes_of(Figure(Graphic([base live; live base])))) == 4
+    @test length(axes_of(Figure(Graphic([nothing base])))) == 1
+    @test length(axes_of(Figure(Graphic([base; nothing])))) == 1
+    @test_throws ArgumentError Figure(Graphic([1 2;3 4]))
     @test hcat(Observable(1),Observable(2)) isa Matrix
     @test vcat(Observable(1),Observable(2)) isa Vector
 end
@@ -135,7 +135,7 @@ end
         result=apply(:y=>sum)
         result*visual(Scatter)
     end
-    fig=figure(declaration)
+    fig=Figure(declaration)
     @test only(plots_of(fig,Scatter))[1][] ≈ Point2d[(1.,4.),(2.,6.)]
     rows[]=(x=[1.,1.,2.,2.],y=[2.,6.,4.,8.])
     @test only(plots_of(fig,Scatter))[1][] ≈ Point2d[(1.,8.),(2.,12.)]
@@ -152,12 +152,12 @@ end
         result=apply([:x,:y]=>line_fit)
         mapping(result.x,result.y)*visual(Lines)
     end
-    fig=figure(fitted)
+    fig=Figure(fitted)
     @test first(only(plots_of(fig,Lines))[1][]) ≈ Point2d(1,3)
     measurements[]=(x=[1.,2.,3.,4.],y=[4.,7.,10.,13.])
     @test last(only(plots_of(fig,Lines))[1][]) ≈ Point2d(4,13)
 
-    fig=figure(data(rows)*mapping(:x,:y)*(visual(Lines)+visual(Scatter)))
+    fig=Figure(data(rows)*mapping(:x,:y)*(visual(Lines)+visual(Scatter)))
     rows[]=(x=[1.,1.,2.,2.],y=[3.,9.,6.,12.])
     @test last.(only(plots_of(fig,Lines))[1][]) ≈ [3,9,6,12]
     @test last.(only(plots_of(fig,Scatter))[1][]) ≈ [3,9,6,12]
@@ -168,7 +168,7 @@ end
     window=Observable((0.,4.))
     sibling=data(rows)*mapping(:x,:y)*visual(Lines)*Axes(x=(limits=window,))
     child=Observable{Any}(data(rows)*mapping(:x,:y)*visual(Scatter))
-    fig=figure([child sibling])
+    fig=Figure(Graphic([child sibling]))
     axis=axes_of(fig)[2]
     line=only(plots_of(fig,Lines))
     window[]=(.5,2.5)
@@ -177,10 +177,10 @@ end
     @test axis in axes_of(fig)
     @test axis.limits[][1] == (.5,2.5)
     @test only(plots_of(fig,Lines)) === line
-    @test length(axes_of(figure([sibling Observable{Any}(nothing)]))) == 1
-    @test length(axes_of(figure([Observable{Any}(nothing); sibling]))) == 1
+    @test length(axes_of(Figure(Graphic([sibling Observable{Any}(nothing)])))) == 1
+    @test length(axes_of(Figure(Graphic([Observable{Any}(nothing); sibling])))) == 1
 
-    empty=figure([nothing sibling];figure_kw=(size=(800,400),))
+    empty=Figure(Graphic([nothing sibling]);size=(800,400))
     colorbuffer(empty)
     viewport=only(axes_of(empty)).scene.viewport[]
     @test viewport.origin[1] > 400
@@ -192,7 +192,7 @@ end
     graph = data(rows) * mapping(:x, :y) * visual(Lines; color = Cycled(2), alpha = opacity)
     palette = [Makie.to_color(:red), Makie.to_color(:green), Makie.to_color(:blue)]
     fig = Makie.with_theme(palette = (color = palette,)) do
-        figure(graph)
+        Figure(graph)
     end
     line = only(plots_of(fig, Lines))
     @test line.color[] == palette[2]
@@ -204,7 +204,7 @@ end
     @test line.alpha[] == 0.5
 
     index = Observable(Cycled(1))
-    live = figure(data(rows) * mapping(:x, :y) * visual(Lines; color = index))
+    live = Figure(data(rows) * mapping(:x, :y) * visual(Lines; color = index))
     native_palette = Makie.to_value(Makie.current_default_theme().palette.color)
     native_line = only(plots_of(live, Lines))
     @test native_line.color[] == native_palette[1]
@@ -213,18 +213,18 @@ end
     @test size(colorbuffer(live), 1) > 0
 
     flexible_color = Observable{Any}(:red)
-    flexible = figure(data(rows) * mapping(:x, :y) * visual(Lines; color = flexible_color))
+    flexible = Figure(data(rows) * mapping(:x, :y) * visual(Lines; color = flexible_color))
     flexible_color[] = Cycled(2)
     @test only(plots_of(flexible, Lines)).color[] == native_palette[2]
 
-    styled = figure(data((x = [1., 2.], y = [2., 3.])) * mapping(:x, :y) *
+    styled = Figure(data((x = [1., 2.], y = [2., 3.])) * mapping(:x, :y) *
         visual(Lines; cycle = [:color, :linestyle], color = Cycled(2)))
     @test only(plots_of(styled, Lines)).cycle[] !== nothing
 end
 
 @testset "Bars coloured by their own categories have a legend" begin
     rows = [(chip = c, I = v) for c in ("A", "B") for v in (1.0, 2.0)]
-    fig = figure(data(rows) * mapping(binned(:chip), :I; color = binned(:chip)) * apply(:I => sum) * visual(BarPlot))
+    fig = Figure(data(rows) * mapping(binned(:chip), :I; color = binned(:chip)) * apply(:I => sum) * visual(BarPlot))
     legend = only(filter(block -> block isa Legend, fig.content))
     @test length(only(legend.entrygroups[])[2]) == 2
 end
@@ -234,17 +234,17 @@ end
     two = @plot data(rows) * mapping(; x = :x, y = :I => "I", y2 = (:I => v -> 10v) => "10 I", color = ydims()) begin
         visual(Lines)
     end
-    @test sort([maximum(last.(line[1][])) for line in plots_of(figure(two), Lines)]) ≈ [2.0, 20.0]
+    @test sort([maximum(last.(line[1][])) for line in plots_of(Figure(two), Lines)]) ≈ [2.0, 20.0]
     scaled = @plot data(rows) * mapping(:x, :I) begin
         visual(Lines)
         mapping(:x; y2 = :I => v -> 10v) * visual(Lines) * Axes(y2 = (; scale = log10, position = :right))
     end
-    @test sort([axis.yaxisposition[] for axis in axes_of(figure(scaled))]) == [:left, :right]
+    @test sort([axis.yaxisposition[] for axis in axes_of(Figure(scaled))]) == [:left, :right]
 end
 
 @testset "Two axes linked by their places show one curve in two units" begin
     spectrum = (; nm = 400.0:50:700, intensity = [1, 3, 6, 7, 5, 2, 1])
-    curve(x2; table = spectrum, settings...) = figure(data(table) * mapping(:nm => "nm", :intensity; x2) * visual(Lines) *
+    curve(x2; table = spectrum, settings...) = Figure(data(table) * mapping(:nm => "nm", :intensity; x2) * visual(Lines) *
         Axes(link = (scaled(:x), scaled(:x2)), x2 = (; label = "eV", position = :top)) * Axes(; settings...))
     eV = :nm => (λ -> 1240 / λ)
     axis_with(fig, label) = only(axis for axis in axes_of(fig) if axis.xlabel[] == label)
@@ -273,12 +273,12 @@ end
     ## Values on x2 alone are at the places of their energies, and a computation on them is in eV.
     lamps(eV) = data((; eV, height = fill(1.0, length(eV)))) * mapping(; x2 = :eV, y = :height)
     linked = data(spectrum) * mapping(:nm, :intensity; x2 = eV) * visual(Lines) * Axes(link = (scaled(:x), scaled(:x2)))
-    drawn(added) = first.(only(plots_of(figure(added + linked), Scatter))[1][])
+    drawn(added) = first.(only(plots_of(Figure(added + linked), Scatter))[1][])
     average(v) = sum(v) / length(v)
     @test drawn(lamps([2.0, 2.5]) * visual(Scatter)) ≈ [620, 496]
     @test drawn(lamps([2.0, 3.0]) * apply([:eV, :height] => ((e, h) -> (; eV = average(e), height = average(h)))) * visual(Scatter)) ≈ [496]
-    @test_throws ArgumentError figure(linked + lamps([0.0, 2.0]) * visual(Scatter))
-    @test_throws ArgumentError figure(linked + lamps([2.0, 2.5]) * visual(Hist))
+    @test_throws ArgumentError Figure(linked + lamps([0.0, 2.0]) * visual(Scatter))
+    @test_throws ArgumentError Figure(linked + lamps([2.0, 2.5]) * visual(Hist))
 
     ## Values that cannot be lined up are an error, instead of an axis with wrong numbers.
     @test_throws ArgumentError curve(:nm => (λ -> abs(λ - 550)))
@@ -288,14 +288,14 @@ end
 
 @testset "Marks with units drawn per row have a legend" begin
     rows = (x = [1.0, 2.0], y = [1.0, 2.0], group = ["a", "b"])
-    fig = figure(data(rows) * mapping(:x, :y; color = binned(:group)) * visual(CircleMark; r = Grafico.pixels(10)))
+    fig = Figure(data(rows) * mapping(:x, :y; color = binned(:group)) * visual(CircleMark; r = Grafico.pixels(10)))
     legend = only(filter(block -> block isa Legend, fig.content))
     @test length(only(legend.entrygroups[])[2]) == 2
 end
 
 @testset "Marks drawn per row take colours from a continuous scale" begin
     rows = (x = [1.0, 2.0], y = [1.0, 2.0], v = [0.0, 1.0])
-    fig = figure(data(rows) * mapping(:x, :y; color = :v) * visual(CircleMark; r = Grafico.pixels(10)))
+    fig = Figure(data(rows) * mapping(:x, :y; color = :v) * visual(CircleMark; r = Grafico.pixels(10)))
     ## One plot draws both disks, with a colour for each.
     disks = only(only(plots_of(fig, Grafico.PlacedMark)).plots)
     @test length(disks.color[]) == 2 && disks.color[][1] != disks.color[][2]
@@ -305,7 +305,7 @@ end
 @testset "A morph ends on a palette index" begin
     x = collect(0.0:0.5:3.0)
     palette = [:navy, :teal, :plum, :tomato]
-    fig = figure(data((; x, y = x)) * mapping(:x, :y) * visual(Lines); figure_kw = (palette = (color = palette,),))
+    fig = Figure(data((; x, y = x)) * mapping(:x, :y) * visual(Lines); palette = (color = palette,))
     target = data((; x, y = 2x)) * mapping(:x, :y) * visual(Lines; color = Cycled(4))
     Grafico.seek!(Grafico.plan(to(fig => target; duration = 1)), 1)
     @test only(plots_of(fig, Lines)).color[] == Makie.to_color(:tomato)
@@ -315,22 +315,22 @@ end
 @testset "Axes chooses the axis type and accepts axis attributes" begin
     rows = (angle = [0.0, 1.0, 2.0], radius = [1.0, 2.0, 3.0])
     graph = data(rows) * mapping(:angle, :radius) * visual(Lines)
-    polar = only(filter(block -> block isa PolarAxis, figure(graph * Axes(PolarAxis; rlimits = (0, 4), direction = -1)).content))
+    polar = only(filter(block -> block isa PolarAxis, Figure(graph * Axes(PolarAxis; rlimits = (0, 4), direction = -1)).content))
     @test polar.rlimits[] == (0, 4) && polar.direction[] == -1
     macro_form = @plot data(rows) * mapping(:angle, :radius) begin
         visual(Lines)
         Axes(PolarAxis; theta_0 = π / 2)
     end
-    @test only(filter(block -> block isa PolarAxis, figure(macro_form).content)).theta_0[] ≈ π / 2
+    @test only(filter(block -> block isa PolarAxis, Figure(macro_form).content)).theta_0[] ≈ π / 2
     @test occursin("Axes(PolarAxis; theta_0", sprint(show, macro_form))
     turned = data((x = [1., 2.], y = [1., 2.], z = [1., 2.])) * mapping(:x, :y, :z) * visual(Scatter) * Axes(Axis3; azimuth = 1.0)
-    @test only(filter(block -> block isa Axis3, figure(turned).content)).azimuth[] == 1.0
+    @test only(filter(block -> block isa Axis3, Figure(turned).content)).azimuth[] == 1.0
     ## Valid PolarAxis attributes such as rgridcolor are accepted; wrong-axis attributes fail.
-    @test Makie.to_color(only(filter(block -> block isa PolarAxis, figure(graph * Axes(PolarAxis; rgridcolor = :grey)).content)).rgridcolor[]) == Makie.to_color(:grey)
+    @test Makie.to_color(only(filter(block -> block isa PolarAxis, Figure(graph * Axes(PolarAxis; rgridcolor = :grey)).content)).rgridcolor[]) == Makie.to_color(:grey)
     @test_throws ArgumentError Axes(Axis; azimuth = 1.0)
-    @test_throws ArgumentError figure(graph * Axes(PolarAxis) * Axes(Axis3))
+    @test_throws ArgumentError Figure(graph * Axes(PolarAxis) * Axes(Axis3))
     ## `Axes(Axis)` is the default axis, with its limits, title, and labels.
-    flat = only(filter(block -> block isa Axis, figure(graph * Axes(Axis; title = "Signal", x = (; label = "Time", limits = (-1, 5)))).content))
+    flat = only(filter(block -> block isa Axis, Figure(graph * Axes(Axis; title = "Signal", x = (; label = "Time", limits = (-1, 5)))).content))
     @test flat.limits[][1] == (-1, 5)
     @test flat.title[] == "Signal"
     @test flat.xlabel[] == "Time"
@@ -349,19 +349,19 @@ end
     p_cat = data(rows) * mapping(:month, :temp; color = binned(:city)) * visual(Scatter) *
         Scales(color = [:seagreen, :darkorange, :purple]) *
         Theme(Legend = (; position = :bottom))
-    fig_cat = figure(p_cat)
+    fig_cat = Figure(p_cat)
     @test length(filter(b -> b isa Legend, fig_cat.content)) == 1
 
     ## Continuous colormap symbol sampled cleanly for binned categorical color.
     p_vir = data(rows) * mapping(:month, :temp; color = binned(:city)) * visual(Scatter) *
         Scales(color = :viridis)
-    pts_vir = plots_of(figure(p_vir), Scatter)
+    pts_vir = plots_of(Figure(p_vir), Scatter)
     @test length(unique(Makie.to_color(p.color[]) for p in pts_vir)) == 3
 
     ## Continuous color with `palette` and `range` and `title`, plus `size` range shorthand.
     p_cont = data(rows) * mapping(:month, :temp; color = :rain, markersize = :rain) * visual(Scatter) *
         Scales(color = (; palette = :batlow, range = (0, 50), title = "Rain"), size = (8, 24))
-    fig_cont = figure(p_cont)
+    fig_cont = Figure(p_cont)
     cb = only(filter(b -> b isa Colorbar, fig_cont.content))
     @test cb.label[] == "Rain"
     @test Tuple(cb.limits[]) == (0, 50)
@@ -371,7 +371,7 @@ end
         visual(Scatter)
         Scales(color = (; title = "City", labels = "City: $(:city)"))
     end
-    leg_t = only(filter(b -> b isa Legend, figure(templated).content))
+    leg_t = only(filter(b -> b isa Legend, Figure(templated).content))
     @test only(leg_t.entrygroups[])[1] == "City"
     @test all(e -> startswith(e.label[], "City: "), only(leg_t.entrygroups[])[2])
     @test occursin("Scales(color = (; title = \"City\", labels = ", repr(templated))
@@ -387,17 +387,17 @@ end
 
     ## Layout handles facet wrap options cleanly.
     faceted = data(rows) * mapping(:month, :temp; wrap = :city) * visual(Lines) * Layout(cols = 3)
-    @test length(axes_of(figure(faceted))) == 3
+    @test length(axes_of(Figure(faceted))) == 3
 
     ## Several plots draw one legend with Layout(sharelegend = true).
     p1 = data(rows) * mapping(:month, :temp; color = binned(:city)) * visual(Lines)
     p2 = data(rows) * mapping(:month, :rain; color = binned(:city)) * visual(Lines)
     p3 = data(rows) * mapping(binned(:city), :rain; color = binned(:city)) * apply(:rain => sum) * visual(BarPlot)
-    unmerged = figure(Graphic([Graphic([p1 p2]); p3]))
+    unmerged = Figure(Graphic([Graphic([p1 p2]); p3]))
     @test count(b -> b isa Legend, unmerged.content) == 3
-    merged = figure(Graphic([Graphic([p1 p2]); p3]) * Layout(sharelegend = true) * Theme(Legend = (; position = :bottom)))
+    merged = Figure(Graphic([Graphic([p1 p2]); p3]) * Layout(sharelegend = true) * Theme(Legend = (; position = :bottom)))
     ## The shared legend stands beside the plots, which alone have sizes, and `Layout` places it over `Theme`.
-    beside = figure(Graphic([p1 p2]) * Layout(sharelegend = true, colsizes = [200, Auto()], legendposition = :top) * Theme(Legend = (; position = :bottom)))
+    beside = Figure(Graphic([p1 p2]) * Layout(sharelegend = true, colsizes = [200, Auto()], legendposition = :top) * Theme(Legend = (; position = :bottom)))
     Makie.update_state_before_display!(beside)
     box(block) = block.layoutobservables.computedbbox[]
     first_axis, legend_box = box(first(filter(b -> b isa Axis, beside.content))), box(only(filter(b -> b isa Legend, beside.content)))
@@ -408,7 +408,7 @@ end
     @test length(only(leg_m.entrygroups[])[2]) == 3
 
     ## Multiple Themes deep-merge rather than overwriting each other.
-    th_merged = figure(p1 * Theme(Legend = (; position = :bottom)) * Theme(Legend = (; framevisible = false)))
+    th_merged = Figure(p1 * Theme(Legend = (; position = :bottom)) * Theme(Legend = (; framevisible = false)))
     @test only(filter(b -> b isa Legend, th_merged.content)).framevisible[] == false
 end
 
@@ -419,7 +419,7 @@ end
     grid = Graphic([panel panel; panel panel]) * Layout(linkyaxes = :all)
     ## The number of panels with a y label and with numbers on y, and of labels that several panels share.
     function drawn(plot; settings...)
-        fig = figure(plot * Layout(; settings...))
+        fig = Figure(plot * Layout(; settings...))
         axes = axes_of(fig)
         return count(a -> a.ylabelvisible[], axes), count(a -> a.yticklabelsvisible[], axes), count(b -> b isa Label && b.text[] == "Y", fig.content)
     end
@@ -435,7 +435,7 @@ end
     @test drawn(Graphic([facets; facets]); shareylabel = true)[[1, 3]] == (0, 1)
     other = data(rows) * mapping(:x => "X", :y => "Z") * visual(Scatter)
     @test drawn(Graphic([panel other]); linkyaxes = :all) == (2, 1, 0)
-    @test_throws ArgumentError figure(Graphic([panel; other]) * Layout(shareylabel = true))
+    @test_throws ArgumentError Figure(Graphic([panel; other]) * Layout(shareylabel = true))
     @test_throws ArgumentError Layout(shareylabels = true)
 end
 
@@ -446,7 +446,7 @@ end
     q_ticks = Date(2025, 1, 1):Month(3):Date(2025, 10, 1)
 
     function tick_labels(plt)
-        ax = only(axes_of(figure(plt)))
+        ax = only(axes_of(Figure(plt)))
         lims = ax.finallimits[]
         _, lbls = Makie.get_ticks(ax.xticks[], ax.xscale[], ax.xtickformat[], lims.origin[1], lims.origin[1] + lims.widths[1])
         return lbls
@@ -460,7 +460,7 @@ end
     ## Automatic ticks + custom format string.
     @test all(l -> occursin("202", l), tick_labels(base * Axes(x = (; tickformat = "u yyyy"))))
     ## Date limits work directly in Axes.
-    ax_lim = only(axes_of(figure(base * Axes(x = (; limits = (Date(2025, 1, 1), Date(2025, 6, 30)))))))
+    ax_lim = only(axes_of(Figure(base * Axes(x = (; limits = (Date(2025, 1, 1), Date(2025, 6, 30)))))))
     @test ax_lim.limits[][1][1] == Grafico.datetime2float(Date(2025, 1, 1))
 
     ## Colliding labels across layers produce an empty axis label unless overridden by Axes.
@@ -469,8 +469,8 @@ end
         mapping(lower = :lo, upper = :hi) * visual(Band)
         mapping(y = :y) * visual(Lines)
     end
-    @test only(axes_of(figure(p_collide))).ylabel[] == ""
-    @test only(axes_of(figure(p_collide * Axes(y = (; label = "Response"))))).ylabel[] == "Response"
+    @test only(axes_of(Figure(p_collide))).ylabel[] == ""
+    @test only(axes_of(Figure(p_collide * Axes(y = (; label = "Response"))))).ylabel[] == "Response"
 
     ## A @plot header's labels are authoritative over sub-line column names, and Axes overrides them.
     trows = [(diameter = Float64(d), height = 2.0d, species = s) for s in ("oak", "pine") for d in (5, 15, 25)]
@@ -485,21 +485,21 @@ end
         s * visual(Scatter)
         mapping(s.diameter, s.height, s.sd) * visual(Errorbars)
     end
-    fig_hdr = figure(p_hdr)
+    fig_hdr = Figure(p_hdr)
     ax_hdr = only(axes_of(fig_hdr))
     @test ax_hdr.xlabel[] == "Diameter (cm)"
     @test ax_hdr.ylabel[] == "Height (m)"
     @test only(only(filter(b -> b isa Legend, fig_hdr.content)).entrygroups[])[1] == "Species"
-    @test only(axes_of(figure(p_hdr * Axes(x = (; label = "Custom X"))))).xlabel[] == "Custom X"
+    @test only(axes_of(Figure(p_hdr * Axes(x = (; label = "Custom X"))))).xlabel[] == "Custom X"
 end
 
 @testset "The weights role reaches visual(Hist)" begin
     rows = (current = [0., 1., 2., 3.], weight = [1., 2., 4., 8.])
     edges = [0., 1., 2., 3.5]
     plain = data(rows) * mapping(:current) * visual(Hist; bins = edges)
-    @test last.(only(plots_of(figure(plain), Hist)).points[])[1:3] == [1, 1, 2]
+    @test last.(only(plots_of(Figure(plain), Hist)).points[])[1:3] == [1, 1, 2]
     weighted = data(rows) * mapping(:current; weights = :weight) * visual(Hist; bins = edges)
-    @test last.(only(plots_of(figure(weighted), Hist)).points[])[1:3] == [1, 2, 12]
+    @test last.(only(plots_of(Figure(weighted), Hist)).points[])[1:3] == [1, 2, 12]
 end
 
 include("test_motion.jl")
@@ -511,7 +511,7 @@ include("test_morph.jl")
     graph = @plot data(rows) * mapping(; x = :x, y = :a, y2 = :b, color = ydims()) begin
         visual(Lines)
     end
-    fig = figure(graph)
+    fig = Figure(graph)
     lines = plots_of(fig, Lines)
     @test length(lines) == 2
     @test [last.(line[1][]) for line in lines] == [[1., 2., 3.], [4., 5., 6.]]
@@ -543,14 +543,14 @@ include("test_editor_panel.jl")
     @test !showable(png, visual(Lines))
     bound = data(items) * growth
     @test showable(png, bound)
-    @test length(plots_of(figure(bound), Lines)) == 2
+    @test length(plots_of(Figure(bound), Lines)) == 2
     @test !isempty(sprint(show, png, bound))
     @test showable(png, data((x = [1, 2], y = [3, 4])) * mapping(:x, :y) * visual(Lines))
 end
 
 @testset "Settings multiply a plot in any order" begin
     graph = data((x = [1., 2.], y = [2., 3.])) * mapping(:x, :y) * visual(Lines)
-    limits(plot) = only(axes_of(figure(plot))).finallimits[]
+    limits(plot) = only(axes_of(Figure(plot))).finallimits[]
     a = graph * Axes(x = (limits = (0., 4.),)) * Theme(Legend = (; position = :bottom))
     b = Theme(Legend = (; position = :bottom)) * (Axes(x = (limits = (0., 4.),)) * graph)
     @test limits(a) == limits(b)
@@ -603,7 +603,7 @@ end
     @test length(ax_specs) == 2
     @test all(ax -> get(ax.kwargs, :xlabelvisible, true) === false, ax_specs)
     @test all(ax -> !haskey(ax.kwargs, :alignmode), ax_specs)
-    fig_col = figure(p_col)
+    fig_col = Figure(p_col)
     xlabels = [b for b in fig_col.content if b isa Label && b.text[] == "Diameter (cm)"]
     @test length(xlabels) == 1
     @test xlabels[1].padding[][4] > 0
@@ -611,8 +611,8 @@ end
     ## Top and left legend positions shift cells cleanly (including spanning labels).
     sp_top = spec(p_col * Theme(Legend = (; position = :top)))
     @test only([pos for (pos, c) in sp_top.content if c isa Makie.BlockSpec && c.type === :Legend])[1:2] == (1:1, 1:2)
-    @test length(axes_of(figure(p_col * Theme(Legend = (; position = :top))))) == 2
-    @test length(axes_of(figure(p_col * Theme(Legend = (; position = :left))))) == 2
+    @test length(axes_of(Figure(p_col * Theme(Legend = (; position = :top))))) == 2
+    @test length(axes_of(Figure(p_col * Theme(Legend = (; position = :left))))) == 2
 
     ## Row facets with shareylabel and left legend:
     p_row = data(rows) *
@@ -622,7 +622,7 @@ end
         Theme(Legend = (; position = :left))
     sp_row = spec(p_row)
     @test only([pos for (pos, c) in sp_row.content if c isa Makie.BlockSpec && c.type === :Legend])[1:2] == (1:2, 1:1)
-    fig_row = figure(p_row)
+    fig_row = Figure(p_row)
     ylabels = [b for b in fig_row.content if b isa Label && b.text[] == "Height (m)"]
     @test length(ylabels) == 1
     @test ylabels[1].padding[][2] > 0
@@ -633,7 +633,7 @@ end
         visual(Scatter) *
         Layout(cols = 2, sharexlabel = true, shareylabel = true) *
         Theme(Legend = (; position = :bottom))
-    fig_wrap = figure(p_wrap)
+    fig_wrap = Figure(p_wrap)
     @test length(axes_of(fig_wrap)) == 3
     @test any(b -> b isa Label && b.text[] == "Diameter (cm)", fig_wrap.content)
     @test any(b -> b isa Label && b.text[] == "Height (m)", fig_wrap.content)
@@ -651,7 +651,7 @@ end
     @test leg_hole.kwargs[:tellwidth] === false && leg_hole.kwargs[:tellheight] === false
     oak_ax = only([c for (pos, c) in sp_hole.content if c isa Makie.BlockSpec && c.type === :Axis && pos[1:2] == (1:1, 2:2)])
     @test !haskey(oak_ax.kwargs, :alignmode)
-    @test length(axes_of(figure(p_hole))) == 3
+    @test length(axes_of(Figure(p_hole))) == 3
 
     ## Grid-cell Legend position = (1, 2) on a filled facet panel: overlays inside that panel.
     p_panel_inside = data(rows) *
@@ -663,7 +663,7 @@ end
     @test leg_pi_pos[1:2] == (1:1, 2:2)
     @test leg_pi.kwargs[:halign] == 0.95 && leg_pi.kwargs[:valign] == 0.95
     @test leg_pi.kwargs[:backgroundcolor] == (:white, 0.92)
-    @test length(axes_of(figure(p_panel_inside))) == 2
+    @test length(axes_of(Figure(p_panel_inside))) == 2
 
     ## `scale` is no longer exported.
     @test !isdefined(Grafico, :scale)

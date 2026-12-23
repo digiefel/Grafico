@@ -51,8 +51,8 @@ keeps its theme and text size.
 A plot can be moved and resized by positive factors, and only when its axes are 2D: rotating or
 reflecting a plot, and placing 3D axes, raise an error.
 """
-Base.:*(placement::MarkTransform, plot::Union{WholePlot,Makie.Observable}) = _PlotMark(plot, placement)
-Base.:*(placement::Makie.Observable{<:MarkTransform}, plot::Union{WholePlot,Makie.Observable}) =
+Base.:*(placement::MarkTransform, plot::Union{WholePlot,Makie.GridLayoutSpec,Makie.Observable}) = _PlotMark(plot, placement)
+Base.:*(placement::Makie.Observable{<:MarkTransform}, plot::Union{WholePlot,Makie.GridLayoutSpec,Makie.Observable}) =
     _MovingMark(placement, MarkTransform() * plot)
 
 primitives(m::_MovingMark) = primitives(_unobserve(m.placement) * m.child)
@@ -171,8 +171,6 @@ function _compile_plot(overlay::_PlotOverlay, args...; options...)
 end
 
 spec(overlay::_PlotOverlay, args...; options...) = _compile_plot(overlay, args...; options...).specification[]
-figure(overlay::_PlotOverlay, args...; figure_kw=(;), options...) =
-    _reactive_figure(overlay, args...; figure_kw, options...)
 
 function _motion_mix(a::MarkTransform, b::MarkTransform, u)
     MarkTransform(_motion_mix(a.a, b.a, u), _motion_mix(a.b, b.b, u),

@@ -61,7 +61,7 @@ field(blocks) = only(b for b in blocks if b isa EditorPanel.Field)
 
 # `lines(ys)` takes its only column as y, so the panel shows the column as y and offers to add x.
 @testset "The panel adds x to a mapping of one column" begin
-    user = PanelUser(Grafico.figure(@plot data((; a = 1:5, b = 5:-1:1)) * mapping(:b) * visual(Lines)))
+    user = PanelUser(Figure(@plot data((; a = 1:5, b = 5:-1:1)) * mapping(:b) * visual(Lines)))
     source = Grafico.graphic(user.figure)
     @test any(b -> b isa Makie.Label && b.text[] == "y", controls(user))
     new = first(row for row in rows(user) if row.line isa EditorPanel.NewMapping)
@@ -75,7 +75,7 @@ end
 
 @testset "The panel edits the layers of a Grafico plot and shows its changes" begin
     table = [(x = Float64(i), y = Float64(i)^2) for i in 1:5]
-    user = PanelUser(Grafico.figure(@plot data(table) * mapping(:x, :y) begin
+    user = PanelUser(Figure(@plot data(table) * mapping(:x, :y) begin
         visual(Scatter; marker = :circle, markersize = 9, rotation = 0.1)
         visual(Lines)
     end))
@@ -120,7 +120,7 @@ end
 end
 
 @testset "The other tabs edit a Grafico plot" begin
-    user = PanelUser(Grafico.figure(@plot data((; x = 1:5, y = 1:5, c = ["a", "b", "a", "b", "a"])) * mapping(:x, :y; color = binned(:c)) * visual(Scatter)))
+    user = PanelUser(Figure(@plot data((; x = 1:5, y = 1:5, c = ["a", "b", "a", "b", "a"])) * mapping(:x, :y; color = binned(:c)) * visual(Scatter)))
     (; panel) = user
     source = Grafico.graphic(user.figure)
     code() = repr(source[])

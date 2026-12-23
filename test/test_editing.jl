@@ -8,7 +8,7 @@ mapped(code) = only(Grafico.evaluate_code("@plot mapping($code)").lines).layers.
 
 @testset "A line without a mapping draws nothing until it has one" begin
     plot = Grafico.add_line(Graphic(Grafico.PlotLine[]; header=mapping()), visual(Scatter))
-    fig = figure(plot, editing_items)
+    fig = Figure(plot, editing_items)
     @test isempty(plots_of(fig, Scatter))
     source = Grafico.graphic(fig)
     source[] = Grafico.set_mapping(Grafico.set_mapping(plot, nothing, :x, mapped(":data.x")), nothing, :y, mapped(":data.y"))
@@ -17,7 +17,7 @@ end
 
 @testset "A drawn line takes a second position" begin
     plot = Grafico.add_line(Graphic(Grafico.PlotLine[]; header=mapping(mapped(":data.x"))), visual(Scatter))
-    fig = figure(plot, editing_items)
+    fig = Figure(plot, editing_items)
     source = Grafico.graphic(fig)
     source[] = Grafico.set_mapping(plot, 1, :y, mapped(":data.y"))
     points = only(plots_of(fig, Scatter))[1][]

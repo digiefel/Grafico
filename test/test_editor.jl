@@ -16,7 +16,7 @@ redo!(fig) = step_to!(fig, "next_step")
 
 @testset "An edit changes the plot and its code, and one that fails leaves both" begin
     rows = [(x = Float64(i), y = Float64(i)^1.5, grp = iseven(i) ? "even" : "odd") for i in 1:8]
-    fig = figure(@plot data(rows) * mapping(:x, :y; color = binned(:grp)) begin
+    fig = Figure(@plot data(rows) * mapping(:x, :y; color = binned(:grp)) begin
         visual(Scatter; markersize = 8, color = :steelblue)
     end)
     source = Grafico.graphic(fig)
@@ -43,11 +43,11 @@ redo!(fig) = step_to!(fig, "next_step")
 
     code = Grafico.editor(fig)(Dict("cmd" => "request_code", "include_imports" => true, "include_figure" => true))
     @test startswith(code, "using Makie, Grafico")
-    @test occursin("fig = figure(plot)", code)
+    @test occursin("fig = Figure(plot)", code)
 end
 
 @testset "The state follows the edits and the code" begin
-    fig = figure(@plot data((; x = 1:3, y = 1:3)) * mapping(:x, :y) * visual(Scatter; markersize = 9))
+    fig = Figure(@plot data((; x = 1:3, y = 1:3)) * mapping(:x, :y) * visual(Scatter; markersize = 9))
     states = Any[]
     Makie.on(state -> push!(states, state), Grafico.editor(fig).state)
     run_edit(fig, "set_visual"; layer_id = 1, key = "markersize", expr = "20")
@@ -99,7 +99,7 @@ end
 end
 
 @testset "Undo and redo edits of a plot" begin
-    fig = figure(@plot data((; x = 1:3, y = 1:3)) * mapping(:x, :y) * visual(Scatter; markersize = 9))
+    fig = Figure(@plot data((; x = 1:3, y = 1:3)) * mapping(:x, :y) * visual(Scatter; markersize = 9))
     source = Grafico.graphic(fig)
     first_plot = source[]
     run_edit(fig, "set_visual"; layer_id = 1, key = "markersize", expr = "20")
@@ -119,7 +119,7 @@ end
 
 @testset "A plot of other data is a step, which morphs from the plot before" begin
     plot_of(y) = @plot data((; x = 1:3, y)) * mapping(:x, :y) * visual(Scatter)
-    fig = figure(plot_of([1, 2, 3]))
+    fig = Figure(plot_of([1, 2, 3]))
     source = Grafico.graphic(fig)
     points() = only(p for p in Makie.collect_atomic_plots(only(axes_of(fig)).scene) if p isa Scatter && p.visible[])[1][]
     run_edit(fig, "set_visual"; layer_id = 1, key = "markersize", expr = "20")
@@ -149,7 +149,7 @@ Base.show(io::IO, ::CountedCell) = (PRINTED_CELLS[] += 1; print(io, "cell"))
 
 @testset "The editor reads the columns of a table once" begin
     table = (; x = 1:3, y = 1:3, other = fill(CountedCell(), 3))
-    fig = figure(@plot data(table) * mapping(:x, :y) * visual(Scatter))
+    fig = Figure(@plot data(table) * mapping(:x, :y) * visual(Scatter))
     columns() = [c["name"] => c["samples"] for c in shown_state(fig)["columns"]]
     @test columns() == ["other" => ["cell"], "x" => ["1", "2", "3"], "y" => ["1", "2", "3"]]
     printed = PRINTED_CELLS[]
@@ -164,7 +164,7 @@ end
     ## Each table has a column of 100 MB that the plot doesn't draw.
     plot_of(y) = @plot data((; x = 1:10, y = fill(y, 10), spectrum = [zeros(UInt8, 10^7) for _ in 1:10])) * mapping(:x, :y) * visual(Scatter)
     plots = map(plot_of, 1:5)
-    fig = figure(plots[1])
+    fig = Figure(plots[1])
     source = Grafico.graphic(fig)
     for plot in plots[2:end]
         source[] = plot
@@ -177,7 +177,7 @@ end
 end
 
 @testset "A mark of a plot moves, hides and goes" begin
-    fig = figure(@plot data((; x = 1:5, y = 1:5)) * mapping(:x, :y) * visual(Scatter))
+    fig = Figure(@plot data((; x = 1:5, y = 1:5)) * mapping(:x, :y) * visual(Scatter))
     source = Grafico.graphic(fig)
     run_edit(fig, "add_mark"; code = "T(2, 5) * visual(RectMark; w = 2, h = 6)")
     mark = only(shown_state(fig)["marks"])
@@ -191,7 +191,7 @@ end
 end
 
 @testset "The user selects a point and a rectangle" begin
-    fig = figure(@plot data((; x = 1:3, y = 1:3)) * mapping(:x, :y) begin
+    fig = Figure(@plot data((; x = 1:3, y = 1:3)) * mapping(:x, :y) begin
         visual(Lines)
         visual(Scatter)
     end)
@@ -248,7 +248,7 @@ end
 
 @testset "A legend moved inside a plot and back has no alignment left" begin
     rows = [(x = x, y = x + k, series = s) for (k, s) in enumerate(["alpha", "beta"]) for x in 1.0:4.0]
-    fig = figure(@plot data(rows) * mapping(:x, :y; color = binned(:series)) begin
+    fig = Figure(@plot data(rows) * mapping(:x, :y; color = binned(:series)) begin
         visual(Scatter)
         Theme(Legend = (; position = :right))
     end)
@@ -266,7 +266,7 @@ end
 
 @testset "Each scale, theme and mapping of the plot editor draws" begin
     rows = [(x = x, y = sin(x) + 2, series = s) for s in ("alpha", "beta") for x in 0.1:0.5:6]
-    fig = figure(@plot data(rows) * mapping(:x, :y; color = binned(:series)) begin
+    fig = Figure(@plot data(rows) * mapping(:x, :y; color = binned(:series)) begin
         visual(Scatter)
         visual(Lines)
         Scales(color = (; categories = ["alpha", "beta"]))
@@ -292,7 +292,7 @@ end
 
 @testset "The timeline of the edits plays them as an animation" begin
     rows = (; x = 1:3, y = 1:3)
-    fig = figure(@plot data(rows) * mapping(:x, :y) * visual(Scatter; markersize = 10))
+    fig = Figure(@plot data(rows) * mapping(:x, :y) * visual(Scatter; markersize = 10))
     source, history = Grafico.graphic(fig), Grafico.timeline(fig)
     first_plot = source[]
     source[] = Grafico.set_visual(first_plot, 1, :markersize, 30)
@@ -378,4 +378,21 @@ end
     Grafico.seek!(timeline, 0)
     @test (x[], y[]) == (0.0, 5.0)
     @test Grafico.previous_step(timeline) === nothing
+end
+
+@testset "The Observable that holds the plot of a figure holds each edit of it" begin
+    plot = @plot data((; x = 1:3, y = 1:3)) * mapping(:x, :y) * visual(Scatter; markersize = 9)
+    sizes(fig) = [p.markersize[][1] for p in plots_of(fig, Scatter)]
+    @testset for shown in (Observable(plot), Observable{Grafico.ComposablePlot}(plot))
+        fig = Figure(shown)
+        @test run_edit(fig, "set_visual"; layer_id = 1, key = "markersize", expr = "20") === nothing
+        @test sizes(fig) == [20]
+        @test occursin("markersize = 20", repr(shown[]))
+        @test undo!(fig)
+        @test sizes(fig) == [9]
+        shown[] = Grafico.set_visual(plot, 1, :markersize, 30)
+        @test sizes(fig) == [30]
+        @test undo!(fig)
+        @test occursin("markersize = 9", repr(shown[]))
+    end
 end

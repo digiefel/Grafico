@@ -510,7 +510,7 @@ live_plot =
     mapping(:month => "Month", :temperature => "Temperature (°C)"; color = binned(:city)) *
     visual(ScatterLines) *
     Axes(x = (; ticks = month_ticks))
-fig = figure(live_plot)
+fig = Figure(live_plot)
 
 live_rows[] = weather
 fig
@@ -588,7 +588,7 @@ signal =
 window = Observable((0.0, 10.0))
 placement = Observable(T(0, 0) * U(1))
 detail = signal * Axes(x = (; limits = window))
-fig = figure(signal + placement * detail)
+fig = Figure(signal + placement * detail)
 
 story = Grafico.plan(
     sequence(
@@ -616,7 +616,7 @@ readings = Observable((t = [0.0, 1.0, 2.0, 3.0, 4.0], y = [1.0, 2.4, 1.8, 3.1, 2
 colour = Observable(:navy)
 signal_panel = data(readings) * mapping(:t => "t", :y => "y") * visual(ScatterLines; color = colour)
 side_panel = Observable{Any}(signal_panel * Axes(x = (; limits = (0.0, 2.5))))
-fig = figure([signal_panel side_panel])
+fig = Figure(Graphic([signal_panel side_panel]))
 
 readings[] = (t = [0.0, 1.0, 2.0, 3.0, 4.0], y = [1.5, 3.6, 2.1, 4.0, 2.9])
 colour[] = :crimson
@@ -625,7 +625,7 @@ fig
 #-
 #
 # Note that `spec(plot)` snapshots data and mapping observables at their current values while
-# keeping visual and axis observables live; `figure(plot)` keeps every observable connected.
+# keeping visual and axis observables live; `Figure(plot)` keeps every observable connected.
 #
 # ## Composed Motion
 #
@@ -656,7 +656,7 @@ Grafico.seek!(playback, 2.13)
 #
 # ## Morphing Complete Charts
 #
-# A `Makie.Figure` created by `figure(plot)` can itself be a motion target. `to(fig => next_plot)`
+# A `Makie.Figure` created by `Figure(plot)` can itself be a motion target. `to(fig => next_plot)`
 # matches panels by plot kind, data, and attributes, interpolating compatible data, styles, and axis
 # limits in place. Unmatched panels or incompatible plot types crossfade smoothly, and `nothing`
 # fades a figure in or out:
@@ -668,7 +668,7 @@ next_plot =
     data((; x, y = cos.(x))) *
     mapping(:x, :y) *
     visual(Lines; color = Cycled(4), linewidth = 5)
-fig = figure(first_plot)
+fig = Figure(first_plot)
 playback = Grafico.plan(to(fig => next_plot; duration = 2))
 animation(fig, playback, "morph.gif") #hide
 # ![The sine curve morphs into a thick cosine curve](docs/readme/morph.gif)
@@ -679,7 +679,7 @@ animation(fig, playback, "morph.gif") #hide
 #
 #-
 child = Observable{Any}(first_plot)
-fig = figure([child signal_panel])
+fig = Figure(Graphic([child signal_panel]))
 playback = Grafico.plan(to(child => next_plot))
 animation(fig, playback, "child.gif") #hide
 # ![The left panel morphs while the right panel stays fixed](docs/readme/child.gif)
@@ -697,7 +697,7 @@ tide = data((; time, level))
 tide_signal = tide * mapping(:time => "Time", :level => "Level") * visual(Lines)
 distribution = tide * mapping(:level => "Level") * visual(Hist; direction = :x)
 view = Observable{Any}(nothing)
-fig = figure([view tide_signal])
+fig = Figure(Graphic([view tide_signal]))
 
 playback = Grafico.plan(to(view => distribution; from = tide_signal))
 animation(fig, playback, "histogram.gif") #hide
@@ -713,7 +713,7 @@ pairs =
     mapping(:now => "Level(t)", :later => "Level(t + Δt)") *
     visual(Scatter)
 lag_view = Observable{Any}(nothing)
-fig = figure([tide_signal lag_view])
+fig = Figure(Graphic([tide_signal lag_view]))
 playback = Grafico.plan(to(lag_view => pairs; from = tide_signal, duration = 16))
 animation(fig, playback, "lag.gif"; fps = 5) #hide
 # ![Pairs of readings meet to form points in the lag plot](docs/readme/lag.gif)

@@ -2,29 +2,6 @@ using Makie: Makie, Axis, Axis3, Figure, Legend, Lines, Scatter
 import Makie.SpecApi as S
 using Tables: Tables
 
-"""
-    figure(plot, [input]; figure_kw=(;), options...) -> Makie.Figure
-
-Display a Grafico plot and keep its Observable inputs connected. A plot that `@plot` writes without
-`data(...)` takes `input` as the items its paths read. `figure_kw` forwards settings such as `size`
-to Makie's Figure constructor; the other options customize plot compilation.
-
-The returned Makie figure is also a motion target: `to(fig => next_plot)` describes
-an animation of its contents. Use an Observable child inside a composition to
-replace or animate that child independently.
-
-`plot` can be an Observable that holds a plot. The figure then shows each plot that you set in it, and
-the edits of the plot editor set it too. An animation needs an `Observable{Any}`, because it also sets
-the states between two plots:
-
-```julia
-shown = Observable{Any}(plot)
-fig = figure(shown)
-shown[] = other_plot
-```
-"""
-figure(plot::Union{Layer,Layers}, args...; options...) = _reactive_figure(plot, args...; options...)
-
 function _inset_box_plotspecs(insets::AbstractVector{InsetSpec})::Vector{Makie.PlotSpec}
     specs = Makie.PlotSpec[]
     for ins in insets
@@ -174,14 +151,14 @@ end
 Compile `plot`, over `input` when it takes one, into a declarative
 `Makie.SpecApi.GridLayout` without creating a `Figure` or `Scene`. Observable data and mappings
 are read at their current values; visual and axis settings keep their live connections. Use
-`figure(plot)` to connect future data and mapping updates.
+`Figure(plot)` to connect future data and mapping updates.
 """
 spec(plot::Union{Layer,Layers}, args...; options...) = spec(Graphic(plot), args...; options...)
 
 function spec(plot::Graphic, args...; options...)
     is_grid(plot) && return spec_of_grid(plot, args...; options...)
     if takes_input(plot)
-        isempty(args) && throw(ArgumentError("The plot reads paths of its input, such as `:data.V`; draw it with `figure(plot, input)`"))
+        isempty(args) && throw(ArgumentError("The plot reads paths of its input, such as `:data.V`; draw it with `Figure(plot, input)`"))
         ## The latest world: code that the browser runs defines the plot after the caller started.
         return spec(Base.invokelatest(resolve, plot, first(args)), Base.tail(args)...; options...)
     end
@@ -944,11 +921,6 @@ _axis_limit_val(v) = v
 _axis_limit(lim::Tuple) = map(_axis_limit_val, lim)
 _axis_limit(lim) = lim
 
-function figure(plot::Graphic, args...; options...)
-    draw_fig() = _reactive_figure(plot, args...; options...)
-    plot.theme === nothing ? draw_fig() : Makie.with_theme(draw_fig, makie_theme(plot.theme))
-end
-
 const _HEADER_NAMED_CHANNELS = Dict{Symbol, Type{<:VisualChannel}}(
     :x => XChannel, :y => YChannel, :z => ZChannel,
     :color => ColorChannel, :marker => MarkerChannel, :linestyle => LineStyleChannel,
@@ -988,15 +960,6 @@ function _header_labels(header)
         lbl === nothing || (labels[_HEADER_NAMED_CHANNELS[role]] = lbl)
     end
     return labels
-end
-
-# The theme of the plot that the Observable holds first builds the figure, as for a plot itself, so
-# that settings read only when Makie builds a figure or block, such as `size` or the camera of an
-# `Axis3`, take effect.
-function figure(plot::Makie.Observable, args...; options...)
-    draw_fig() = _reactive_figure(plot, args...; options...)
-    theme = plot[] isa Graphic ? plot[].theme : nothing
-    theme === nothing ? draw_fig() : Makie.with_theme(draw_fig, makie_theme(theme))
 end
 
 # A theme from elsewhere, such as Makie's own, can also change what the plot shows, such as the bins
@@ -1398,5 +1361,4 @@ drawable(layers) = layers
 Base.:+(a::Result, b::Union{Result,AbstractAlgebraic}) = drawable(a) + drawable(b)
 Base.:+(a::AbstractAlgebraic, b::Result) = a + drawable(b)
 
-figure(result::Result, args...; options...) = figure(drawable(result), args...; options...)
 spec(result::Result, args...; options...) = spec(drawable(result), args...; options...)

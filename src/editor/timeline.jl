@@ -12,7 +12,7 @@
 # `Setting` holds the Observable of each attribute that the editor has changed.
 
 """
-Something that the editor changes in a figure that `figure(plot)` did not draw, such as the color of a
+Something that the editor changes in a figure that `Figure(plot)` did not draw, such as the color of a
 plot: `observable` sets it, `present()` reads it from the figure, and `exists()` tells whether the
 figure still has it.
 """

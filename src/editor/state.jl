@@ -155,7 +155,7 @@ end
 # The code of the plot, with `using` and the drawing of the figure when the editor asks for them.
 function _editor_code(editor::FigureEditor, plot)
     code = repr(plot)
-    editor.include_figure && (code = "plot = $code\nfig = figure(plot)")
+    editor.include_figure && (code = "plot = $code\nfig = Figure(plot)")
     editor.include_imports && (code = "using Makie, Grafico\n\n$code")
     return code
 end

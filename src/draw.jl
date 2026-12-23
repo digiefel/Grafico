@@ -59,7 +59,7 @@ end
 
 Low-level rendering entry point from AlgebraOfGraphics.jl for drawing an `AbstractDrawable`
 (`Layer` or `Layers`) directly to a [`FigureGrid`](@ref). For standard Grafico workflows, use
-[`figure`](@ref) or display a [`Graphic`](@ref) directly.
+`Figure(plot)` or display a [`Graphic`](@ref) directly.
 
 ## Figure options
 
@@ -255,7 +255,7 @@ end
     draw!(fig, d::AbstractDrawable, scales::Scales = _internal_scales(); [axis, facet])
 
 Draw an `AbstractDrawable` (`Layer` or `Layers`) onto an existing Makie `fig`, grid position, or
-axis. For reactive plots and grids of plots, prefer [`figure`](@ref).
+axis. For reactive plots and grids of plots, prefer `Figure(plot)`.
 """
 function draw!(
         fig, d::AbstractDrawable, scales::Scales = _internal_scales();

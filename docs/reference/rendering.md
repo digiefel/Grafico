@@ -3,7 +3,7 @@
 ## Rendering & Reactive Figures
 
 ```@docs
-figure
+Makie.Figure(::Union{Grafico.ComposablePlot, Grafico.ObservablePlot}, ::Any...)
 spec
 @manipulate
 manipulate

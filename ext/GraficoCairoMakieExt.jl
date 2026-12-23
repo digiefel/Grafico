@@ -13,7 +13,7 @@ function Grafico._write_states(path, states; size)
     io = IOBuffer()
     println(io, """<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="$w" height="$h" viewBox="0 0 $w $h">""")
     for (i, (state, plot)) in enumerate(states)
-        fig = Grafico.figure(plot)
+        fig = Makie.Figure(plot)
         Makie.resize!(fig.scene, w, h)
         Makie.update_state_before_display!(fig)
         # A browser that opens the file shows the first state.
