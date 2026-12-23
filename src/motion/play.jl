@@ -83,13 +83,13 @@ mutable struct Playing
     # When the last step was, and whether one is under way.
     stepped::Float64
     is_stepping::Bool
-    # Until this time of the timeline, a viewer plays the change (`is_shown`), or no viewer can.
+    # Until this time of the timeline, a viewer plays the change, and `finish` ends it: see `VIEWER`. If no viewer can play it, that is `nothing`.
     until::Float64
-    is_shown::Bool
+    finish::Any
     ticks::Any
     timer::Any
 end
-Playing(timeline::Timeline) = Playing(timeline, timeline.time[], NaN, 0.0, false, -Inf, false, nothing, nothing)
+Playing(timeline::Timeline) = Playing(timeline, timeline.time[], NaN, 0.0, false, -Inf, nothing, nothing, nothing)
 
 function stop_playing!(timeline::Timeline)
     playing = timeline.playing
@@ -97,6 +97,9 @@ function stop_playing!(timeline::Timeline)
     timeline.playing = nothing
     playing.ticks === nothing || Makie.Observables.off(playing.ticks)
     playing.timer === nothing || close(playing.timer)
+    ## The viewer has the end of the change already, and the Observables too. Now both get what shows at the present time.
+    now = timeline.time[]
+    playing.finish === nothing || now >= playing.until || playing.finish(() -> publish!(timeline, now, now))
     return
 end
 
@@ -127,27 +130,26 @@ compiling(measured) = min(measured.compile_time, measured.time)
 # Show the timeline at the time `now`.
 function show!(playing, now)
     now < playing.until || show_change!(playing, now)
-    is_in_viewer = playing.is_shown && now < playing.until
+    is_in_viewer = playing.finish !== nothing && now < playing.until
     return publish!(playing.timeline, is_in_viewer ? nothing : now, now)
 end
 
 # If the next change is that of a whole plot, let a viewer play it.
 function show_change!(playing, now)
     timeline = playing.timeline
-    playing.is_shown = false
+    playing.finish = nothing
     change = change_of_a_plot(timeline, now)
     change === nothing && return
     (; observable, segment) = change
-    ## The part of the change that has happened already, if it begins in the middle.
-    at(time) = segment.curve.ease(clamp((time - segment.start) / (segment.stop - segment.start), 0, 1))
-    begins = at(now)
-    ease(share) = begins == 1 ? share : (at(now + share * (segment.stop - now)) - begins) / (1 - begins)
     playing.until = segment.stop
+    ## If the timeline goes on from between two plots, the viewer can't tell which parts of the figure belong together.
+    timeline.time[] > segment.start && return
+    publish!(timeline, segment.start, now)
     change! = () -> publish!(timeline, segment.stop, now)
-    building = @timed VIEWER[](change!, observable, segment.stop - now, ease)
-    playing.is_shown = building.value
+    building = @timed VIEWER[](change!, observable, segment.stop - now, segment.curve.ease)
+    playing.finish = building.value
     ## The viewer begins when Julia has changed the figure, so the time stands still until then. `step!` adds the time of compiling.
-    playing.is_shown && (playing.began += building.time - compiling(building))
+    playing.finish === nothing || (playing.began += building.time - compiling(building))
     return
 end
 
@@ -166,9 +168,10 @@ function change_of_a_plot(timeline::Timeline, now)
     return is_alone ? found : nothing
 end
 
-# What a viewer sets when it can play the change of a plot by itself: `(change!, plot, seconds, ease) -> Bool`. If a window shows a figure of the
-# Observable `plot`, the function calls `change!()`, lets the window turn into the changed figure within `seconds`, and returns `true`.
-const VIEWER = Ref{Any}((change!, plot, seconds, ease) -> false)
+# What a viewer sets when it can play the change of a plot by itself: `(change!, plot, seconds, ease) -> finish`. If a window shows a figure of the
+# Observable `plot`, the function calls `change!()`, lets the window turn into the changed figure within `seconds`, and returns a function that
+# ends this early: `finish(change!)` calls `change!()`, and lets the window show the figure at once. If no window can play it, `finish` is `nothing`.
+const VIEWER = Ref{Any}((change!, plot, seconds, ease) -> nothing)
 
 # Whether a figure shows the plot of an Observable, whole or as a part.
 shows_plot(figure::Makie.Figure, plot) = haskey(figure.attributes, :_grafico_compilation) && shows_plot(_figure_compilation(figure), plot)

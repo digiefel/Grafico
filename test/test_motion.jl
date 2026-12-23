@@ -280,25 +280,43 @@ end
     fig, _ = figure_in_window(line([1, 2, 3]))
     markersize = Observable(1.0)
     timeline = Grafico.plan(sequence(to(markersize => 5.0; duration = 0.2), to(fig => line([3, 2, 1]); duration = 0.4, ease = u -> u^2)))
-    played = Any[]
+    played, finished = Any[], Ref(0)
+    shown() = only(plots_of(fig, Lines))[1][]
     before = Grafico.VIEWER[]
     Grafico.VIEWER[] = (change!, plot, seconds, ease) -> begin
         @test Grafico.shows_plot(fig, plot)
         push!(played, (; seconds, shares = ease.((0, 1)), times = Float64[]))
         change!()
-        on(time -> push!(last(played).times, time), timeline.time)
-        true
+        times = last(played).times
+        on(time -> push!(times, time), timeline.time)
+        change! -> (finished[] += 1; change!())
     end
     try
         display(timeline)
         @test waits_for(() -> timeline.time[] == timeline.stop)
+        change = only(played)
+        @test markersize[] == 5
+        @test 0.2 < change.seconds <= 0.4 && all(change.shares .≈ (0, 1))
+        @test length(change.times) > 2 && issorted(change.times)
+        @test shown() == Point2d[(1, 3), (2, 2), (3, 1)]
+        @test finished[] == 0
+
+        ## If the user stops it, the viewer gets the figure of that time.
+        slower = Grafico.plan(to(fig => line([1, 2, 3]); duration = 60, ease = identity))
+        display(slower)
+        @test waits_for(() -> length(played) == 2 && slower.time[] > 0)
+        @test shown() == Point2d[(1, 1), (2, 2), (3, 3)]
+        Grafico.seek!(slower, 30)
+        @test finished[] == 1 && fig isa Figure
+        @test Grafico._figure_compilation(fig).declaration[] isa Grafico._MorphedPlot
+        ## From between two plots, Julia plays it.
+        display(slower)
+        @test waits_for(() -> slower.time[] > 30)
+        @test length(played) == 2
+        Grafico.seek!(slower, 60)
+        @test finished[] == 1
     finally
         Grafico.VIEWER[] = before
         events(fig).window_open[] = false
     end
-    change = only(played)
-    @test markersize[] == 5
-    @test 0.2 < change.seconds <= 0.4 && all(change.shares .≈ (0, 1))
-    @test length(change.times) > 2 && issorted(change.times)
-    @test only(plots_of(fig, Lines))[1][] == Point2d[(1, 3), (2, 2), (3, 1)]
 end
