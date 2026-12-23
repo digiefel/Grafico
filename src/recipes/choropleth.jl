@@ -22,7 +22,7 @@ end
 # The shape as a polygon or a group of polygons of GeometryBasics, with each point changed by `transf`.
 # The extension for GeoInterface.jl converts the shapes that packages for maps read.
 to_geometry(transf, shape::Polygon) = to_polygon(transf, map(coordinates, [[shape.exterior]; shape.interiors]))
-to_geometry(transf, shape::MultiPolygon) = MultiPolygon([to_geometry(transf, polygon) for polygon in shape])
+to_geometry(transf, shape::MultiPolygon) = MultiPolygon([to_geometry(transf, polygon) for polygon in shape.polygons])
 
 """
     choropleth(geometries; transformation, attributes...)
