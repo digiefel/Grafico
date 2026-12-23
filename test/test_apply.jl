@@ -232,12 +232,12 @@ end
     @test results(ungrouped).top.max_h == [25.0]
     @test length(_plots(figure(ungrouped), HLines)) == 1
     chained = data(_trees) * mapping(binned(:species), :height) * mapping(x = nothing) * apply(:height => maximum => :max_h)
-    @test Grafico.resolve(chained, nothing, _ -> (;)).max_h == [25.0]
+    @test Grafico.resolve(chained, nothing, _ -> Dict{Symbol,Any}()).max_h == [25.0]
 end
 
 @testset "apply groups rows in the order of their first rows, and missing is a group of its own" begin
     rows = (; site = ["b", missing, "a", "b", missing], v = [1.0, 2.0, 3.0, 4.0, 5.0])
-    columns = (; site = rows.site, v = rows.v)
+    columns = Grafico.table_of((; site = rows.site, v = rows.v))
     result = Grafico.Result(apply(:v => sum => :total), columns, Any[], Pair{Symbol,Any}[:group => :site])
     @test isequal(result.site, ["b", missing, "a"])
     @test result.total == [5.0, 7.0, 3.0]
