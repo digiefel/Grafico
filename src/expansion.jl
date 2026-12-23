@@ -581,7 +581,7 @@ complete(layer) = layer
 # Whether a layer gives its arguments by name, and on one of its axes, such as `y2`, none of the forms
 # of its plot type is complete yet.
 function lacks_arguments(layer::Layer)::Bool
-    visuals = steps(layer.transformation)
+    visuals = layer.steps
     all(step -> step isa Visual, visuals) || return false
     isempty(layer.positional) && all(v -> isempty(v.arguments), visuals) || return false
     plottype = drawn_plottype(layer)
