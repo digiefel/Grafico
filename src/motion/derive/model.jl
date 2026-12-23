@@ -233,21 +233,21 @@ end
 # A derivation takes its observations at the clip's logical start, even when the
 # first requested frame is in the middle. Sampling a plan never prepares a
 # different scientific dataset merely because frames were visited out of order.
-function _capture_derivations!(planned::MotionPlan)
-    for channel in planned.channels, segment in channel.segments
+function _capture_derivations!(timeline::Timeline, segments)
+    for segment in segments
         curve = segment.curve
         if curve isa _ChartCurve
-            _capture_chart!(curve, planned, segment)
+            _capture_chart!(curve, timeline, segment)
             continue
         end
         curve isa _DeriveCurve || continue
         cache = IdDict{Any,Any}(source.observable => _motion_value(source, segment.start)
-                               for source in planned.channels)
+                               for source in timeline.channels)
         derivation = curve.derivation
         source = _derive_declaration(derivation.source, cache)
         destination = _derive_declaration(derivation.destination, cache)
         derivation.source_snapshot, derivation.destination_snapshot =
             _snapshot_derivation_data(source, destination)
     end
-    planned
+    timeline
 end

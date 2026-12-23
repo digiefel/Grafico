@@ -563,8 +563,9 @@ print(repr(edited_plot))
 # figure in place; `Grafico.mark_handles(shape)` and `Grafico.move_mark(shape, handle, x, y)` expose
 # draggable geometry handles for interactive editors.
 #
-# A plot editor, such as the one in the window of WgpuMakie, makes its edits through
-# `Grafico.editor(fig)`. `Grafico.undo!(fig)` takes back the last one.
+# The edits that a plot editor makes in a figure, and the plots that code sets in it, are the steps of
+# `Grafico.timeline(fig)`. An animation is such a timeline too, so `Grafico.seek!` goes back and forth
+# in both.
 #
 # ## Placing Complete Charts and Insets
 #

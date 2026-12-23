@@ -409,6 +409,38 @@ function apply_layout!(a::Arrangement)
     end
 end
 
+_blocks(a::Arrangement) = [c.content for g in _grids(a) for c in g.cells if !(c.content isa Union{Nothing, Arrangement})]
+
+# Two arrangements are equal if they lay out the figure in the same way.
+Base.:(==)(a::Arrangement, b::Arrangement) =
+    a.grid === b.grid && isequal(a.sizes, b.sizes) && isequal(a.gaps, b.gaps) && a.cells == b.cells
+Base.:(==)(a::Cell, b::Cell) =
+    (a.content === b.content || a.content isa Arrangement && a.content == b.content) &&
+    a.span == b.span && a.side == b.side && isequal(a.settings, b.settings)
+Base.hash(a::Arrangement, h::UInt) = hash(objectid(a.grid), h)
+Base.hash(cell::Cell, h::UInt) = hash(cell.span, h)
+
+# The boxes of the blocks between two arrangements, as in an animation.
+struct MovingBlocks
+    boxes::Vector{Pair{Any, Rect2f}}
+end
+
+show_layout!(a::Arrangement) = (apply_layout!(a); nothing)
+show_layout!(moving::MovingBlocks) =
+    foreach(((block, box),) -> block.layoutobservables.suggestedbbox[] = box, moving.boxes)
+
+# The blocks move in a straight line. They keep their settings, such as the orientation of a legend,
+# until the move ends.
+function Grafico._motion_curve(start::Arrangement, target::Arrangement, ease)
+    return function (_, u)
+        u <= 0 && return start
+        u >= 1 && return target
+        from, to = solve(start), solve(target)
+        box(stand_in) = Rect2f(stand_in.layoutobservables.suggestedbbox[])
+        return MovingBlocks([block => Grafico._motion_mix(box(stand_in), box(to[block]), ease(u)) for (block, stand_in) in from])
+    end
+end
+
 # A block of the preview, with the size of a block of the figure and nothing to draw.
 struct StandIn
     layoutobservables::GridLayoutBase.LayoutObservables{Makie.GridLayout}

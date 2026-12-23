@@ -141,6 +141,7 @@ function _prepare_chart!(transition, figure, args...;
     get!(transition.prepared, context) do
         previous = Makie.current_figure()
         endpoints = Any[]
+        _capture_live_charts!(transition)
         try
             source = _native_chart_endpoint(transition.source_snapshot, transition.start_values,
                                             figure, args...; _bounds, options...)

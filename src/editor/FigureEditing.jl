@@ -1,13 +1,15 @@
 """
-The editor of a figure: what a plot editor shows, what each of its edits does, and undo. A panel made
-of Makie blocks and the editor in WgpuMakie's window use the same [`FigureEditor`](@ref):
+The editor of a figure: what a plot editor shows, what each of its edits does, and the timeline of the
+edits. A panel made of Makie blocks and the editor in WgpuMakie's window use the same
+[`FigureEditor`](@ref):
 
 ```text
-┌────────────────┐  editor(Dict("cmd" => "set_visual", "layer_id" => 1,   ┌──────────────────┐
-│ a panel or a   │              "key" => "color", "expr" => ":red"))       │ FigureEditor     │
-│ window         ├───────────────────────────────────────────────────────▶│ edits the figure │
-│                │◀───────────────────────────────────────────────────────┤ and saves undo   │
-└────────────────┘  editor.state[]: the layers, the code, the last error  └──────────────────┘
+┌────────────────┐  the user types :red as the color of layer 1  ┌──────────────────────────┐
+│ a panel or a   ├──────────────────────────────────────────────▶│ FigureEditor             │
+│ window         │                                               │ edits the figure and     │
+│                │◀──────────────────────────────────────────────┤ adds a step to its       │
+└────────────────┘  state: the layers, the code, the last error  │ timeline                 │
+                                                                 └──────────────────────────┘
 ```
 
 For a figure that `figure(plot)` made, an edit makes a new plot and draws it, so the code of the plot
@@ -17,14 +19,14 @@ module FigureEditing
 
 using ..Grafico: Grafico
 using Colors: Colors
-using GeometryBasics: Rect2d, widths
+using GeometryBasics: Rect2d, Rect2f, widths
 using GridLayoutBase: GridLayoutBase
 using Makie: Makie, AbstractPlot, Figure, Observable, on
 
-include("history.jl")
 include("annotations.jl")
 include("layout.jl")
 include("editor.jl")
+include("timeline.jl")
 include("state.jl")
 include("edits.jl")
 

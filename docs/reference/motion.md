@@ -20,8 +20,11 @@ retime
 ## Planning & Playback (`public` API)
 
 ```@docs
-MotionPlan
 Grafico.plan
+Timeline
+Base.push!(::Timeline, ::Motion)
 Grafico.seek!
 Grafico.duration
+Grafico.previous_step
+Grafico.next_step
 ```

@@ -122,9 +122,15 @@ function _plot_table(plot, fig)
     return input === nothing ? nothing : Grafico.sample_columns(input)
 end
 
-# Each column of the plot's data with its kind and its first few distinct values, for the
-# editor's column picker. Reads at most 200 rows of each column.
-function _editor_columns(table)
+# The columns of the plot's table for the editor's menus of columns. An edit rarely changes the table, so
+# the editor reads each one once.
+function _editor_columns(editor::FigureEditor, table)
+    editor.columns.table === table || (editor.columns = (; table, columns = _describe_columns(table)))
+    return editor.columns.columns
+end
+
+# Each column of `table` with its kind and its first few distinct values. Reads at most 200 rows of each column.
+function _describe_columns(table)
     out = Any[]
     table === nothing && return out
     cols = Grafico.Tables.columns(table)
@@ -136,7 +142,8 @@ function _editor_columns(table)
             nameof(parentmodule(T)) === :Dates ? "time" : "other"
         samples = String[]
         for v in Iterators.take(col, 200)
-            s = first(string(v isa AbstractFloat ? round(v; sigdigits = 3) : v), 24)
+            ## `:limit` prints the first and the last numbers of a long list, such as a spectrum.
+            s = first(sprint(print, v isa AbstractFloat ? round(v; sigdigits = 3) : v; context = :limit => true), 24)
             s in samples || push!(samples, s)
             length(samples) == 3 && break
         end
@@ -171,6 +178,8 @@ end
 "What the editor shows of its figure at present, which `editor.state` holds after each edit."
 function read_state(editor::FigureEditor)
     (; figure, error) = editor
+    ## Where undo and redo go, or `nothing` when their buttons do nothing.
+    previous_step, next_step = Grafico.previous_step(editor.timeline), Grafico.next_step(editor.timeline)
     source = Grafico.graphic(figure)
     if source !== nothing
         plot = source[]
@@ -200,7 +209,7 @@ function read_state(editor::FigureEditor)
             "show" => ins.show, "title" => ins.title, "fields" => String[string(f) for f in ins.fields],
             "show_coords" => ins.show_coords, "digits" => UInt32(ins.digits), "has_callback" => ins.callback !== nothing)
         table = _plot_table(plot, figure)
-        columns = _editor_columns(table)
+        columns = _editor_columns(editor, table)
         return Dict{String, Any}(
             ## The revision changes with each new plot.
             "revision" => UInt64(objectid(plot)),
@@ -221,6 +230,7 @@ function read_state(editor::FigureEditor)
             "colorbar" => _entries(_theme_settings(plot, :Colorbar)),
             "code" => _editor_code(editor, plot),
             "error" => error,
+            "previous_step" => previous_step, "next_step" => next_step,
         )
     end
 
@@ -254,6 +264,8 @@ function read_state(editor::FigureEditor)
         "colorbar" => Any[],
         "code" => readonly_code,
         "error" => error,
+        "previous_step" => previous_step,
+        "next_step" => next_step,
     )
 end
 

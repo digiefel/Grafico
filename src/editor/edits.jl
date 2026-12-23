@@ -1,18 +1,17 @@
-# The edits. A command is a `Dict`, such as `{"cmd": "set_visual", "layer_id": 2, "key": "color",
-# "expr": ":red"}`, because the editor in WgpuMakie's window sends it as a message.
+# The messages of a plot editor's window, such as `{"cmd": "set_visual", "layer_id": 2, "key": "color",
+# "expr": ":red"}`. Each edit calls the function of Grafico or Makie that makes it, which code calls
+# directly, such as `set_visual(plot, 2, :color, :red)`.
 
-"""
-    editor(command::AbstractDict)
-
-Run a command. An edit changes the figure, and then `editor.state`. Other commands only answer:
-
-- `request_code` returns the code, and sets whether it has `using` and the drawing of the figure
-- `read_state` returns the state
-- `select` and `select_brush` set the selection. `select` returns the layer that drew the plot
-- `preview_layout` returns the boxes of the blocks after each of the given changes of the layout
-- `layout_handles` returns what the user can move in the figure
-- `edited_setting` returns what the given command changes, equal for two edits of the same setting
-"""
+# Run a command. An edit changes the figure, and then `editor.state`. The other commands are:
+#
+# - `seek` moves along the timeline `to` a time in seconds, or to `"previous_step"` or `"next_step"`,
+#   which are undo and redo
+# - `request_code` returns the code, and sets whether it has `using` and the drawing of the figure
+# - `read_state` returns the state
+# - `select` and `select_brush` set the selection. `select` returns the layer that drew the plot
+# - `preview_layout` returns the boxes of the blocks after each of the given changes of the layout
+# - `layout_handles` returns what the user can move in the figure
+# - `edited_setting` returns what the given command changes, equal for two edits of the same setting
 (editor::FigureEditor)(command::AbstractDict) = editor(Dict{String, Any}(string(k) => v for (k, v) in pairs(command)))
 function (editor::FigureEditor)(command::Dict{String, Any})
     kind = string(command["cmd"])
@@ -78,21 +77,33 @@ function edited_setting(command::AbstractDict)
     return parts === nothing ? nothing : (command["cmd"], (get(command, part, nothing) for part in parts)...)
 end
 
-# Run the edit, and save what undoes it. A plot that fails to draw gives way to the one before.
+# Run the edit, and save it as a step of the timeline. A plot that fails to draw gives way to the one
+# before.
 function edit!(editor::FigureEditor, kind::String, command::Dict{String, Any})
+    (; timeline) = editor
     editor.is_editing = true
     editor.error = nothing
     try
+        if kind == "seek"
+            follow_code!(editor)
+            place = command["to"]
+            seconds = place == "previous_step" ? Grafico.previous_step(timeline) :
+                place == "next_step" ? Grafico.next_step(timeline) : Float64(place)
+            seconds === nothing || seek_or_return!(timeline, seconds)
+            return
+        end
+        settle!(timeline)
+        ## What code changed in between stays a change of its own.
+        joins = !follow_code!(editor)
         source = Grafico.graphic(editor.figure)
-        if kind in ("undo", "redo")
-            (; done, undone) = editor.history
-            from, to = kind == "undo" ? (done, undone) : (undone, done)
-            isempty(from) || exchange_last!(from, to)
-        elseif source === nothing || kind in ("set_axis_attr", "set_plot_attr")
-            exchange! = plain_exchange(editor, kind, command)
-            exchange! === nothing && return
+        if source === nothing || kind in ("set_axis_attr", "set_plot_attr")
+            setting = plain_setting!(editor, kind, command)
+            setting === nothing && return
+            ## The timeline starts from the value before the edit.
+            Grafico._follow!(timeline, setting.observable)
             edit_plain!(editor, kind, command)
-            save_edit!(editor.history, edited_setting(command), exchange!)
+            setting.observable.val = setting.present()
+            save_edit!(editor, setting.observable, edited_setting(command); joins)
         else
             before = source[]
             after = _edited_graphic(editor, before, kind, command)
@@ -102,7 +113,7 @@ function edit!(editor::FigureEditor, kind::String, command::Dict{String, Any})
                 source[] = before
                 rethrow()
             end
-            save_edit!(editor.history, edited_setting(command), exchange(() -> source[], plot -> source[] = plot, before))
+            save_edit!(editor, source, edited_setting(command); joins)
         end
     catch err
         editor.error = sprint(showerror, err)
@@ -113,22 +124,16 @@ function edit!(editor::FigureEditor, kind::String, command::Dict{String, Any})
     return
 end
 
-"""
-    undo!(fig) -> Bool
-    redo!(fig) -> Bool
-
-Undo the last edit that the plot editor made in a figure, or redo the last one that was undone. Returns
-`false` if there is none. When code changes the plot of the figure, the edits before that change can no
-longer be undone.
-"""
-undo!(figure) = _run_history!(editor(figure), "undo")
-@doc (@doc undo!) redo!(figure) = _run_history!(editor(figure), "redo")
-
-function _run_history!(editor::FigureEditor, kind)
-    isempty(kind == "undo" ? editor.history.done : editor.history.undone) && return false
-    editor(Dict{String, Any}("cmd" => kind))
-    editor.error === nothing || error(editor.error)
-    return true
+# Move to `seconds`, or stay if the figure fails to draw there.
+function seek_or_return!(timeline, seconds)
+    before = timeline.time[]
+    try
+        Grafico.seek!(timeline, seconds)
+    catch
+        Grafico.seek!(timeline, before)
+        rethrow()
+    end
+    return
 end
 
 # ── Edits of a figure that `figure(plot)` did not draw ──
@@ -159,15 +164,9 @@ function edit_plain!(editor::FigureEditor, kind::String, cmd::Dict{String, Any})
     elseif kind == "change_layout"
         # TODO: a figure that combines several plots made by `@plot` has no code for its layout, so its
         # next update can undo this change.
-        editor.saved_layouts[UInt64(cmd["undo_id"])] = arrangement(editor.figure.layout)
         root = arrangement(editor.figure.layout)
         change_layout!(root, editor, cmd["change"])
         apply_layout!(root)
-    elseif kind == "restore_layout"
-        ## Undo and redo in WgpuMakie's window: exchange the layout of the figure and the saved one.
-        before = arrangement(editor.figure.layout)
-        _restore_layout!(editor, editor.saved_layouts[UInt64(cmd["undo_id"])])
-        editor.saved_layouts[UInt64(cmd["undo_id"])] = before
     else
         _edit_annotations!(editor, kind, cmd)
     end
@@ -194,34 +193,34 @@ function _set_axis_attr!(axis, key::Symbol, value)
     return
 end
 
-# What undoes the command `cmd` in a figure that `figure(plot)` did not draw, or `nothing` for a command
-# that changes nothing. The command runs after this.
-function plain_exchange(editor::FigureEditor, kind::String, cmd::Dict{String, Any})
+# The setting that the command `cmd` changes in a figure that `figure(plot)` did not draw, or `nothing`
+# if the figure no longer has its axis or plot. This runs before the command.
+function plain_setting!(editor::FigureEditor, kind::String, cmd::Dict{String, Any})
+    (; figure, settings) = editor
     if kind == "set_axis_attr"
-        axis = find_axis(editor, cmd["axis_id"])
+        axis, key = find_axis(editor, cmd["axis_id"]), Symbol(cmd["key"])
         axis === nothing && return nothing
-        key = Symbol(cmd["key"])
-        return exchange(() -> getproperty(axis, key)[], value -> _set_axis_attr!(axis, key, value), getproperty(axis, key)[])
+        return get!(settings, (axis, key)) do
+            follow_setting(value -> _set_axis_attr!(axis, key, value), () -> getproperty(axis, key)[], () -> axis in figure.content)
+        end
     elseif kind == "set_plot_attr"
-        plot = find_plot(editor, cmd["plot_id"])
+        plot, key = find_plot(editor, cmd["plot_id"]), Symbol(cmd["key"])
         plot === nothing && return nothing
-        key = Symbol(cmd["key"])
-        return exchange(() -> written_value(plot, key), value -> setproperty!(plot, key, value), written_value(plot, key))
-    elseif kind in ("change_layout", "restore_layout", "set_layout_attr")
-        root() = arrangement(editor.figure.layout)
-        return exchange(root, saved -> _restore_layout!(editor, saved), root())
+        return get!(settings, (plot, key)) do
+            follow_setting(value -> setproperty!(plot, key, value), () -> written_value(plot, key), () -> find_plot(editor, objectid(plot)) === plot)
+        end
+    elseif kind in ("change_layout", "set_layout_attr")
+        return get!(settings, :layout) do
+            blocks = Set(objectid(block) for block in _blocks(arrangement(figure.layout)))
+            ## Once code adds or deletes a block, the layouts from before no longer fit the figure.
+            follow_setting(show_layout!, () -> arrangement(figure.layout),
+                () -> Set(objectid(block) for block in _blocks(arrangement(figure.layout))) == blocks)
+        end
     end
-    lines() = [(line, line.code, line.plot !== nothing) for line in editor.annotations]
-    return exchange(lines, saved -> _restore_annotations!(editor, saved), lines())
-end
-
-# Give the figure the layout `saved`, which holds the same blocks.
-function _restore_layout!(editor::FigureEditor, saved)
-    blocks(a) = Set(objectid(c.content) for g in _grids(a) for c in g.cells if !(c.content isa Arrangement))
-    blocks(saved) == blocks(arrangement(editor.figure.layout)) ||
-        error("The figure has gained or lost blocks since this change of its layout.")
-    apply_layout!(saved)
-    return nothing
+    return get!(settings, :annotations) do
+        follow_setting(saved -> _restore_annotations!(editor, saved),
+            () -> [(line, line.code, line.plot !== nothing) for line in editor.annotations])
+    end
 end
 
 # ── Edits of a figure that `figure(plot)` drew ──
@@ -339,12 +338,7 @@ function _edited_graphic(editor::FigureEditor, plot, kind::String, cmd::Dict{Str
     elseif kind == "set_colorbar_attr"
         return Grafico.set_theme(plot, :Colorbar, key(), value("expr"))
     elseif kind == "change_layout"
-        editor.saved_layouts[UInt64(cmd["undo_id"])] = plot
         return _change_grafico_layout(editor, plot, cmd["change"])
-    elseif kind == "restore_layout"
-        saved = editor.saved_layouts[UInt64(cmd["undo_id"])]
-        editor.saved_layouts[UInt64(cmd["undo_id"])] = plot
-        return saved
     end
     return plot
 end
