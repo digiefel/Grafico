@@ -831,6 +831,13 @@ end
     @test all(in(texts), ["a", "b", "c", "d"])
 end
 
+@testset "Two equal columns share their name in the legend" begin
+    rows = (a = [1.0, 2.0], b = [2.0, 1.0], c = [1.0, 3.0])
+    fig = figure(data(rows) * mapping([:a, :a], [:b, :c]; color = dims(1)) * visual(Lines))
+    legend = only(block for block in fig.content if block isa Legend)
+    @test [entry.label[] for (_, entries) in legend.entrygroups[] for entry in entries] == ["a", "a"]
+end
+
 @testset "Two presorted values with the same content are the same value" begin
     first, second = Grafico.Presorted("a", 0x0001), Grafico.Presorted("a", 0x0002)
     @test isequal((first,), (second,))
