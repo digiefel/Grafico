@@ -7,7 +7,8 @@
     graphic(fig::Makie.Figure) -> Union{Nothing,Observable}
 
 The Observable of the plot drawn by `fig`, when `figure(plot)` made `fig` from a `Graphic`, and
-`nothing` for any other figure. Setting it to a new plot draws the new plot in the same figure:
+`nothing` for any other figure. After `figure(observable)` it is that `observable`. Setting it to a new
+plot draws the new plot in the same figure:
 
 ```julia
 fig = figure(plot)

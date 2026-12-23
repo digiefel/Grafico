@@ -105,6 +105,8 @@ function _edit_annotations!(editor, kind::String, cmd)
         annotation = _find_annotation(editor, cmd["layer_id"])
         _redraw_annotation!(annotation, annotation.code; visible = false)
         filter!(a -> a !== annotation, editor.annotations)
+    else
+        error("$kind edits a plot of Grafico, and this figure has none")
     end
     return nothing
 end
