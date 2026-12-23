@@ -142,6 +142,24 @@ end
     @test !undo!(fig)
 end
 
+# A cell that counts how often it is printed.
+struct CountedCell end
+const PRINTED_CELLS = Ref(0)
+Base.show(io::IO, ::CountedCell) = (PRINTED_CELLS[] += 1; print(io, "cell"))
+
+@testset "The editor reads the columns of a table once" begin
+    table = (; x = 1:3, y = 1:3, other = fill(CountedCell(), 3))
+    fig = figure(@plot data(table) * mapping(:x, :y) * visual(Scatter))
+    columns() = [c["name"] => c["samples"] for c in shown_state(fig)["columns"]]
+    @test columns() == ["other" => ["cell"], "x" => ["1", "2", "3"], "y" => ["1", "2", "3"]]
+    printed = PRINTED_CELLS[]
+    run_edit(fig, "set_visual"; layer_id = 1, key = "markersize", expr = "20")
+    columns()
+    @test PRINTED_CELLS[] == printed
+    Grafico.graphic(fig)[] = @plot data((; x = 4:6, y = 1:3)) * mapping(:x, :y) * visual(Scatter)
+    @test columns() == ["x" => ["4", "5", "6"], "y" => ["1", "2", "3"]]
+end
+
 @testset "The timeline forgets the plots whose data takes too much memory" begin
     ## Each table has a column of 100 MB that the plot doesn't draw.
     plot_of(y) = @plot data((; x = 1:10, y = fill(y, 10), spectrum = [zeros(UInt8, 10^7) for _ in 1:10])) * mapping(:x, :y) * visual(Scatter)
