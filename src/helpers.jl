@@ -131,6 +131,10 @@ Bin(value) = Bin(value, value, value)
 Base.print(io::IO, b::Bin) = isequal(b.low, b.high) ? print(io, b.value) : print(io, b.low, "–", b.high)
 Base.show(io::IO, b::Bin) = print(io, "Bin(", repr(b.value), ")")
 Base.isless(a::Bin, b::Bin) = natural_lt(a.value, b.value)
+# Two bins are the same when their values are equal. Without these methods Julia compares the bins with
+# `===`, which tells apart two equal texts that lie at different places in memory, as `split` gives.
+Base.:(==)(a::Bin, b::Bin) = isequal(a.value, b.value) && isequal(a.low, b.low) && isequal(a.high, b.high)
+Base.hash(b::Bin, h::UInt) = hash(b.value, hash(b.low, hash(b.high, hash(:Bin, h))))
 
 # Whether a bin holds a range of values, rather than one value.
 isrange(b::Bin) = !isequal(b.low, b.high)
@@ -230,11 +234,30 @@ Refer to [`mapping`](@ref) for more information.
 """
 pregrouped(args...; kwargs...) = data(Pregrouped()) * mapping(args...; kwargs...)
 
+# A table that Grafico computes, such as the result of `apply`: its columns by name, in order. Its type is the
+# same for any columns, so the code that computes on tables compiles once. It is a Tables.jl table.
+const Table = OrderedDict{Symbol,AbstractVector}
+
+# The columns of `table`, any table that Tables.jl reads.
+table_of(table::Table) = table
+function table_of(table)::Table
+    columns = Tables.columns(table)
+    return Table(name => Tables.getcolumn(columns, name) for name in Tables.columnnames(columns))
+end
+
 # A table of data as columns. `code` is the code that gave the table in a `@plot` block, such as
 # `rows` for `data(rows)`, or `nothing`. `form` turns a group of the columns back into the kind of
 # table that was given, which `apply(f)` passes to `f`.
-struct Columns{T}
-    columns::T
+# The items of `data(items)`, a collection that is not a table, whose paths a mapping reads, such as
+# `:data.V`.
+struct Items
+    source::Any
+end
+
+struct Columns
+    ## Without the type of the table, which holds the names of its columns, the functions that read the
+    ## columns compile once for any table.
+    columns::Any
     code::Any
     form::Any
 end
@@ -251,7 +274,6 @@ struct Coded{F} <: Function
     code::Any
 end
 (c::Coded)(args...; kwargs...) = c.f(args...; kwargs...)
-Base.nameof(c::Coded) = c.code isa Symbol ? c.code : nameof(c.f)
 
 # `value` with its `code`, when it is an anonymous function: a named function prints as its name.
 _coded(value, code) = value isa Function && !(value isa Coded) && startswith(String(nameof(value)), '#') ? Coded(value, code) : value
@@ -322,7 +344,7 @@ Base.show(io::IO, p::Presorted) = print(io, p.x)
 Base.isless(p::Presorted, p2::Presorted) = isless(p.i, p2.i)
 Base.isequal(p::Presorted, p2::Presorted) = isequal(p.x, p2.x)
 Base.:(==)(p::Presorted, p2::Presorted) = p.x == p2.x
-Base.hash(p::Presorted) = hash(p.x)
+Base.hash(p::Presorted, h::UInt) = hash(p.x, h)
 
 # `presorted` and `binned` wrap a value to change how it sorts or which scale it gets,
 # without changing its identity. `unwrap` recovers the underlying value (recursively, in case
@@ -358,7 +380,7 @@ is sampled evenly.
 Example:
 
 ```julia
-draw(Scales(color = :viridis))
+Scales(color = from_continuous(:viridis))
 ```
 """
 from_continuous(x; relative = true) = FromContinuous(x, relative)

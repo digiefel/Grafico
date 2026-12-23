@@ -15,8 +15,6 @@ documented from its source docstring.
   SVG state export (`save`), and programmatic plot editing.
 - **[Motion, Morphing & Derived Animations](motion.md)** — composable timeline clips, playback
   plans, chart morphing, and `from` observation derivations.
-- **[Low-Level & AlgebraOfGraphics API](lowlevel.md)** — `draw`, `paginate`, `facet!`, guides, and
-  internal pipeline types.
 
 ## Index
 
