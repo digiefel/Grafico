@@ -209,10 +209,10 @@ end
 Grafico.visual(b::Badge) = visual(CircleMark; r = Grafico.pixels(b.size), color = b.tint) + visual(Makie.Text, 0, 0; text = b.label)
 
 @testset "The type of a field of a mark says which scale its column goes through" begin
-    @test Grafico.mark_channel(Badge, :size) === Grafico.SizeChannel
-    @test Grafico.mark_channel(Badge, :tint) === Grafico.ColorChannel
+    @test Grafico.mark_channel(Badge, :size) === :markersize
+    @test Grafico.mark_channel(Badge, :tint) === :color
     @test Grafico.mark_channel(Badge, :label) === nothing
-    @test Grafico.mark_channel(Badge, :color) === Grafico.ColorChannel
+    @test Grafico.mark_channel(Badge, :color) === :color
     rows = (x = [1.0, 2.0], y = [1.0, 2.0], v = [1.0, 10.0], c = ["a", "b"], name = ["p", "q"])
     fig = Figure(data(rows) * mapping(:x, :y; size = :v, tint = binned(:c), label = :name) * visual(Badge))
     @test sort([only(t.text[]) isa AbstractString ? only(t.text[]) : t.text[] for t in plots_of(fig, Makie.Text)]) == ["p", "q"]

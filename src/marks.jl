@@ -1,4 +1,3 @@
-using Dictionaries: dictionary
 using GeometryBasics: Point2f, Polygon
 using Makie: Makie, Arrows2D, DataAspect, Figure, Lines, LineSegments, Poly, Scatter, ScatterLines
 import Makie: boundingbox
@@ -167,11 +166,11 @@ The shape that `layer` draws on its own, when its visual fixes all the arguments
 whose arguments are points, or all the fields of a mark; otherwise `nothing`. Such a layer draws
 no data, so its data does not count.
 """
-fixed_shape(layer::Layer) = fixes_all(layer) ? _fixed_shape(layer.transformation, Layer(layer.transformation, nothing, layer.positional, layer.named, false)) : nothing
+fixed_shape(layer::Layer) = fixes_all(layer) ? _fixed_shape(only_step(layer), Layer(layer.steps, nothing, layer.positional, layer.named, false)) : nothing
 _fixed_shape(::Visual, layer::Layer) = _visual_shape(place_arguments(layer))
 _fixed_shape(_, ::Layer) = nothing
 function _visual_shape(placed::Layer)
-    v = placed.transformation
+    v = only_step(placed)
     v isa Visual || return nothing
     return shape(v.plottype, placed.positional, (; pairs(v.attributes)...))
 end
