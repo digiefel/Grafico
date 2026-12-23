@@ -26,6 +26,8 @@ mutable struct FigureEditor
     include_imports::Bool
     include_figure::Bool
     error::Union{Nothing, String}
+    # The edits that wait until a task runs them.
+    const waiting::Vector{Dict{String, Any}}
     # The size of each table that past plots show, in bytes.
     data_sizes::IdDict{Any, Int}
     # Whether an edit is running, which then saves its own step and updates the state.
@@ -37,7 +39,7 @@ end
 function FigureEditor(figure::Figure)
     editor = FigureEditor(figure, Grafico.Timeline(), Dict{Any, Any}(), (; setting = nothing, time = 0.0, stop = 0.0),
         AnnotationLine[], Observable{Any}(nothing), Observable{Any}(nothing), Observable{Any}(nothing),
-        false, false, nothing, IdDict{Any, Int}(), false, Any[])
+        false, false, nothing, Dict{String, Any}[], IdDict{Any, Int}(), false, Any[])
     weak = WeakRef(editor)
     function follow(f, observable)
         observer = on(observable; weak = true) do _
