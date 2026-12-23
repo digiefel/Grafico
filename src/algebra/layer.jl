@@ -503,11 +503,14 @@ function build_dims_labels_dict(values, p::ProcessedLayer)
     end
     found = Dict{DimsIndex, Any}()
     for (di, pieces) in pieces_of
-        texts = Any[]
+        texts, same = Any[], Any[]
         for (k, labels) in pairs(p.labels)
-            k isa Integer && labels isa AbstractVector && !allequal(labels) || continue
-            all(js -> allequal(view(labels, js)), Base.values(pieces_of)) && push!(texts, labels[first(pieces)])
+            k isa Integer && labels isa AbstractVector || continue
+            all(js -> allequal(view(labels, js)), Base.values(pieces_of)) || continue
+            push!(allequal(labels) ? same : texts, labels[first(pieces)])
         end
+        ## Without a label that differs, as for `mapping([:a, :a], …)`, the shared one still says more than an index.
+        isempty(texts) && append!(texts, Iterators.filter(!isequal(""), same))
         isempty(texts) || (found[di] = length(texts) == 1 ? only(texts) : labeljoin(texts, ", "))
     end
     return found
