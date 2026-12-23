@@ -107,9 +107,9 @@ function step!(playing::Playing)
     try
         now = isnan(playing.began) ? playing.from : min(playing.from + time() - playing.began, timeline.stop)
         ## The first use of a kind of plot in a Julia can compile for seconds. The timeline stands still meanwhile, or nobody would see it play.
-        (; compile_time) = @timed show!(playing, now)
+        step = @timed show!(playing, now)
         ## The first step builds what the others only change, so the time runs from its end.
-        playing.began = isnan(playing.began) ? time() : playing.began + compile_time
+        playing.began = isnan(playing.began) ? time() : playing.began + compiling(step)
         now < timeline.stop || stop_playing!(timeline)
     catch
         stop_playing!(timeline)
@@ -120,6 +120,9 @@ function step!(playing::Playing)
     end
     return
 end
+
+# How long Julia compiled in what `@timed` measured. It also counts what other tasks compile, which can be longer than the measured time.
+compiling(measured) = min(measured.compile_time, measured.time)
 
 # Show the timeline at the time `now`.
 function show!(playing, now)
@@ -144,7 +147,7 @@ function show_change!(playing, now)
     building = @timed VIEWER[](change!, observable, segment.stop - now, ease)
     playing.is_shown = building.value
     ## The viewer begins when Julia has changed the figure, so the time stands still until then. `step!` adds the time of compiling.
-    playing.is_shown && (playing.began += building.time - building.compile_time)
+    playing.is_shown && (playing.began += building.time - compiling(building))
     return
 end
 
