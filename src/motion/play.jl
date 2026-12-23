@@ -18,7 +18,7 @@
     display(timeline::Timeline)
 
 Play a timeline in the open window of its figure, from its present time to its end. The REPL does this with a timeline that is the value of an
-input. Here, the timeline is that of the edits of a figure:
+input. Here, the timeline is that of an edit of a figure:
 
 ```julia-repl
 julia> fig = Figure(@plot data((x = 1:10, y = sin.(1:10))) * mapping(:x, :y) * visual(Scatter; markersize = 10))
@@ -27,14 +27,12 @@ julia> source = Grafico.graphic(fig);
 
 julia> source[] = Grafico.set_visual(source[], 1, :markersize, 40);
 
-julia> source[] = Grafico.set_visual(source[], 1, :color, :crimson);
-
 julia> timeline = Grafico.timeline(fig)     # at its end, so nothing is left to play
-Timeline(2 changes from 0.0 to 2.0 s, now at 2.0 s)
+Timeline(1 change from 0.0 to 1.0 s, now at 1.0 s)
 
-julia> Grafico.seek!(timeline, 0)           # the figure before the edits
+julia> Grafico.seek!(timeline, 0)           # the figure before the edit
 
-julia> timeline                             # the markers grow for a second, and turn red in the next one
+julia> timeline                             # the markers grow for a second
 ```
 
 Julia goes on meanwhile, and `timeline.time` follows the present time. A [`Grafico.seek!`](@ref) stops the timeline, and to display it again goes
