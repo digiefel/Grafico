@@ -257,6 +257,24 @@ end
     events(fig).window_open[] = false
 end
 
+# Julia needs 1.5 seconds to compile this.
+@generated slow_to_compile(::Val{N}) where N = (Libc.systemsleep(1.5); N)
+
+@testset "A timeline stands still while Julia compiles what it shows" begin
+    fig, _ = figure_in_window(data((x = 1:3, y = 1:3)) * mapping(:x, :y) * visual(Lines))
+    value = Observable(0.0)
+    timeline = Grafico.plan(to(value => 1.0; duration = 1))
+    on(value) do value
+        value > 0 && Base.invokelatest(slow_to_compile, Val(1))
+    end
+    seen = Float64[]
+    on(time -> push!(seen, time), timeline.time)
+    display(timeline)
+    @test waits_for(() -> timeline.time[] == 1)
+    @test count(0.1 .< seen .< 0.9) > 5
+    events(fig).window_open[] = false
+end
+
 @testset "A viewer plays the change of a whole plot, and Julia all else" begin
     line(y) = data((x = 1:3, y = y)) * mapping(:x, :y) * visual(Lines)
     fig, _ = figure_in_window(line([1, 2, 3]))

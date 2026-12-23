@@ -105,15 +105,11 @@ function step!(playing::Playing)
     (timeline.playing !== playing || playing.is_stepping) && return
     playing.is_stepping = true
     try
-        ## The time runs from the end of the first step, which often compiles or builds what the others only change.
         now = isnan(playing.began) ? playing.from : min(playing.from + time() - playing.began, timeline.stop)
-        now < playing.until || show_change!(playing, now)
-        if playing.is_shown && now < playing.until
-            publish!(timeline, nothing, now)
-        else
-            publish!(timeline, now, now)
-        end
-        isnan(playing.began) && (playing.began = time())
+        ## The first use of a kind of plot in a Julia can compile for seconds. The timeline stands still meanwhile, or nobody would see it play.
+        (; compile_time) = @timed show!(playing, now)
+        ## The first step builds what the others only change, so the time runs from its end.
+        playing.began = isnan(playing.began) ? time() : playing.began + compile_time
         now < timeline.stop || stop_playing!(timeline)
     catch
         stop_playing!(timeline)
@@ -123,6 +119,13 @@ function step!(playing::Playing)
         playing.is_stepping = false
     end
     return
+end
+
+# Show the timeline at the time `now`.
+function show!(playing, now)
+    now < playing.until || show_change!(playing, now)
+    is_in_viewer = playing.is_shown && now < playing.until
+    return publish!(playing.timeline, is_in_viewer ? nothing : now, now)
 end
 
 # If the next change is that of a whole plot, let a viewer play it.
@@ -137,12 +140,11 @@ function show_change!(playing, now)
     begins = at(now)
     ease(share) = begins == 1 ? share : (at(now + share * (segment.stop - now)) - begins) / (1 - begins)
     playing.until = segment.stop
-    ## The viewer begins when Julia has changed the figure, so the time stands still until then.
-    called = time()
-    playing.is_shown = VIEWER[](observable, segment.stop - now, ease) do
-        publish!(timeline, segment.stop, now)
-    end
-    playing.is_shown && (playing.began += time() - called)
+    change! = () -> publish!(timeline, segment.stop, now)
+    building = @timed VIEWER[](change!, observable, segment.stop - now, ease)
+    playing.is_shown = building.value
+    ## The viewer begins when Julia has changed the figure, so the time stands still until then. `step!` adds the time of compiling.
+    playing.is_shown && (playing.began += building.time - building.compile_time)
     return
 end
 
