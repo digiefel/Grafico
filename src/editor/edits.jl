@@ -157,7 +157,7 @@ function seek_or_return!(timeline, seconds)
     return
 end
 
-# ── Edits of a figure that `figure(plot)` did not draw ──
+# ── Edits of a figure that `Figure(plot)` did not draw ──
 
 # The value of the code that the user typed for an attribute of Makie, with the names of Makie, also
 # those that it does not export, and those of Colors.
@@ -214,7 +214,7 @@ function _set_axis_attr!(axis, key::Symbol, value)
     return
 end
 
-# The setting that the command `cmd` changes in a figure that `figure(plot)` did not draw, or `nothing`
+# The setting that the command `cmd` changes in a figure that `Figure(plot)` did not draw, or `nothing`
 # if the figure no longer has its axis or plot. This runs before the command.
 function plain_setting!(editor::FigureEditor, kind::String, cmd::Dict{String, Any})
     (; figure, settings) = editor
@@ -244,7 +244,7 @@ function plain_setting!(editor::FigureEditor, kind::String, cmd::Dict{String, An
     end
 end
 
-# ── Edits of a figure that `figure(plot)` drew ──
+# ── Edits of a figure that `Figure(plot)` drew ──
 
 # The plot after a change of its layout, read from the arrangement that its preview shows.
 function _change_grafico_layout(editor::FigureEditor, plot, change)

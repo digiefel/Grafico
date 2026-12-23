@@ -11,10 +11,10 @@ using OrderedCollections: OrderedDict
 using PrecompileTools: @compile_workload, @setup_workload
 
 export Smooth
-export @plot, @invisible, @manipulate, manipulate, figure, spec, ydims, apply, scaled, pixels, results
+export @plot, @invisible, @manipulate, manipulate, spec, ydims, apply, scaled, pixels, results
 export Graphic, Axes, Scales, Layout, Inspector
 export annotate, Callout, LabelBox, inset
-public mark_handles
+public mark_handles, ComposablePlot
 public graphic, evaluate_code, graphic_input, sample_columns, has_data, set_line, set_visual, set_plottype, set_visible, add_line, remove_line, move_line
 public set_mapping, set_analysis, set_scale, set_axes, set_theme, set_inspector
 public editor, timeline, FigureEditor, plot_editor, PlotEditor
@@ -99,34 +99,34 @@ include("save.jl")
         ## The kinds of plot that a user meets first, each as a figure.
         groups = data(rows) * mapping(:x => "X", :y; color = binned(:chip))
         scatter = groups * visual(Scatter)
-        figure(scatter)
-        figure(groups * visual(Lines))
-        figure(data(rows) * mapping(:y) * visual(Makie.Hist; bins = 4))
-        figure(data(rows) * mapping(:x, :y; col = :chip) * visual(Lines))
-        figure(Graphic([scatter data(rows) * mapping(binned(:chip), :y) * apply(:y => sum) * visual(Makie.BarPlot)]))
+        Figure(scatter)
+        Figure(groups * visual(Lines))
+        Figure(data(rows) * mapping(:y) * visual(Makie.Hist; bins = 4))
+        Figure(data(rows) * mapping(:x, :y; col = :chip) * visual(Lines))
+        Figure(Graphic([scatter data(rows) * mapping(binned(:chip), :y) * apply(:y => sum) * visual(Makie.BarPlot)]))
         ## The plots of a distribution, a grid of values and a continuous color.
-        figure(data(rows) * mapping(binned(:chip), :y) * visual(Makie.BoxPlot))
-        figure(data(rows) * mapping(binned(:chip), :y) * visual(Makie.Violin))
-        figure(data(rows) * mapping(:y; color = binned(:chip)) * visual(Makie.Density))
-        figure(data(rows) * mapping(:x, binned(:chip), :y) * visual(Makie.Heatmap))
-        figure(data(rows) * mapping(:x, :y; color = :y) * visual(Scatter))
+        Figure(data(rows) * mapping(binned(:chip), :y) * visual(Makie.BoxPlot))
+        Figure(data(rows) * mapping(binned(:chip), :y) * visual(Makie.Violin))
+        Figure(data(rows) * mapping(:y; color = binned(:chip)) * visual(Makie.Density))
+        Figure(data(rows) * mapping(:x, binned(:chip), :y) * visual(Makie.Heatmap))
+        Figure(data(rows) * mapping(:x, :y; color = :y) * visual(Scatter))
         ## A plot of a block, then edited as the GUI edits it.
         ordinary = @plot data(rows) * mapping(:x, :y; color=binned(:chip)) begin
             visual(Scatter)
             visual(Lines)
             Scales(color = (; labels = "chip $(:chip)"))
         end
-        figure(ordinary)
+        Figure(ordinary)
         edited = set_visual(ordinary, 1, :markersize, 10)
         edited = set_visible(set_visual(edited, 1, :color, :crimson), 2, false)
         edited = set_theme(set_theme(edited, :Legend, :position, :inside), :Legend, :halign, 0.9)
         edited = set_theme(edited; base = :dark, key = :fontsize, value = 16)
         edited = set_axes(set_mapping(edited, nothing, :x, binned(:chip)), :yscale, log10)
         edited = set_inspector(edited, Inspector(:chip; title = "T", digits = 3))
-        figure(edited)
+        Figure(edited)
         repr(edited)
         ## The edits of a plot editor, in this plot and then in a figure of Makie alone.
-        fig = figure(ordinary)
+        fig = Figure(ordinary)
         FigureEditing.read_state(editor(fig))
         editor(fig)(Dict("cmd" => "set_visual", "layer_id" => 1, "key" => "markersize", "expr" => "12"))
         editor(fig)(Dict("cmd" => "layout_handles"))

@@ -535,14 +535,57 @@ function _resolve_cycled!(plot::Makie.PlotSpec, scene)
     return plot
 end
 
-function _reactive_figure(plot,args...;figure_kw=(;),figure=(;),kwargs...)
+"""
+    Figure(plot, [input]; settings...) -> Makie.Figure
+
+Draw a Grafico plot in a new Makie figure:
+
+```julia
+fig = Figure(plot; size = (700, 450))
+```
+
+A plot displays without this call. Make the figure yourself to keep hold of it, for example to animate it
+with `to(fig => next_plot)`, to edit it, or to add a block of Makie. When an `Observable` in the plot
+changes, the figure changes too.
+
+`plot` can be an `Observable` that holds a plot. The figure then shows each plot that you set in it, and
+the edits of the plot editor set it too. To animate the figure, make an Observable that can hold any plot,
+because an animation also sets the states between two plots:
+
+```julia
+shown = Observable{Grafico.ComposablePlot}(plot)
+fig = Figure(shown)
+shown[] = other_plot
+```
+
+A grid needs `Graphic`, as in `Figure(Graphic([a b]))`.
+
+A plot that `@plot` writes without `data(...)` reads the paths, such as `:data.V`, from `input`. The settings
+`axis`, `legend`, `colorbar`, `facet` and `layout` replace those of the plot. The others, such as `size`, are
+settings of Makie's `Figure`.
+"""
+function Makie.Figure(plot::Union{ComposablePlot,ObservablePlot}, input...; settings...)
+    plot isa Result && return Figure(drawable(plot), input...; settings...)
+    drawn = Makie.to_value(plot)
+    of_plot = (; (key => value for (key, value) in pairs(settings) if key in PLOT_SETTINGS)...)
+    of_figure = (; (key => value for (key, value) in pairs(settings) if !(key in PLOT_SETTINGS))...)
+    draw() = _reactive_figure(plot, input, of_figure, of_plot)
+    ## The theme builds the figure, so that settings read only when Makie builds a figure or block, such
+    ## as `size` or the camera of an `Axis3`, take effect.
+    theme = drawn isa Graphic ? drawn.theme : nothing
+    return theme === nothing ? draw() : Makie.with_theme(draw, makie_theme(theme))
+end
+const PLOT_SETTINGS = (:axis, :legend, :colorbar, :facet, :layout)
+
+# The figure of `plot`, drawn over `args`, the input of the plot if it takes one.
+function _reactive_figure(plot, args, figure_settings, plot_settings)
     ## An Observable that can hold any plot is the plot of the figure itself, so that edits set it. One of
     ## layers, such as `data(observable) * mapping(:x, :y)`, follows its parts, and edits must not set it.
     contents = plot isa Makie.Observable && Graphic <: eltype(plot) ? plot : Makie.Observable{Any}(plot)
-    compiled = _compile_plot(contents,args...;kwargs...)
-    fig = Figure(;figure...,figure_kw...)
+    compiled = _compile_plot(contents, args...; plot_settings...)
+    fig = Figure(; figure_settings...)
     fig.attributes[:_grafico_compilation] = compiled
-    ## The input of `figure(plot, input)`, such as the items of a workspace, for `graphic_input`.
+    ## The input of `Figure(plot, input)`, such as the items of a workspace, for `graphic_input`.
     isempty(args) || (fig.attributes[:_grafico_input] = first(args))
     _set_figure!(compiled, fig)
     _connect_native_layout!(fig, compiled.specification)
@@ -565,9 +608,4 @@ child_spec(x::Makie.Observable,args...;kwargs...) = child_spec(x[],args...;kwarg
 spec(::Nothing,args...;kwargs...) = child_spec(nothing)
 # A matrix or vector of plots is a grid.
 spec(plots::AbstractVecOrMat,args...;kwargs...) = spec(Graphic(plots),args...;kwargs...)
-figure(plots::AbstractVecOrMat,args...;kwargs...) = figure(Graphic(plots),args...;kwargs...)
 _compile_plot(plots::AbstractVecOrMat,args...;kwargs...) = _compile_plot(Graphic(plots),args...;kwargs...)
-
-figure(plot::Makie.GridLayoutSpec, args...; options...) = _reactive_figure(plot, args...; options...)
-
-figure(plot::Nothing, args...; options...) = _reactive_figure(plot, args...; options...)

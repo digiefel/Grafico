@@ -33,7 +33,7 @@ _can_morph_charts(a, b) = _chart_declaration(a) && _chart_declaration(b) && !(a 
 
 function _chart_curve(observable, source, destination, ease)
     _MorphedPlot <: eltype(observable) || throw(ArgumentError(
-        "A morphing plot view needs Observable{Any}, so it can hold intermediate charts."))
+        "A morphing plot view needs an Observable that can hold any plot, such as Observable{Grafico.ComposablePlot}(plot)."))
     transition = _ChartTransition(source, destination, nothing, nothing,
         IdDict{Any,Any}(), IdDict{Any,Any}(), WeakKeyDict{Any,Any}())
     _ChartCurve(transition, ease)
@@ -143,5 +143,3 @@ function spec(value::_MorphedPlot, args...; options...)
     prepared = _prepare_chart!(value.transition, nothing, args...; options...)
     _chart_specification(prepared,value.progress)
 end
-figure(value::_MorphedPlot, args...; figure_kw = (;), options...) =
-    _reactive_figure(value, args...; figure_kw, options...)

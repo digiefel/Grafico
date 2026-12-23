@@ -57,7 +57,7 @@ end
 for (name, plot) in variations
     s = WHY ? (tinf = @snoop_inference(spec(plot)); nothing) : nothing
     t = WHY ? @timed(nothing) : @timed spec(plot)
-    f = @timed figure(plot)
+    f = @timed Figure(plot)
     println(rpad(name, 48), WHY ? "" : "spec $(rpad(round(t.time; digits = 2), 5)) s  ", "figure ", rpad(round(f.time; digits = 2), 5), " s")
     WHY && why(tinf)
 end

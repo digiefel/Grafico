@@ -295,10 +295,6 @@ function spec(m::AbstractMark, args...; axis=nothing, options...)
     return S.GridLayout([(1, 1) => S.Axis(; plots=mark_plotspecs(m), pairs(settings)...)])
 end
 
-function figure(m::AbstractMark, args...; figure_kw=(;), options...)
-    _reactive_figure(m, args...; figure_kw, options...)
-end
-
 """
     boundingbox(mark::AbstractMark)
 
@@ -363,7 +359,7 @@ end
 Place `b` immediately to the right of `a`, with optional horizontal `spacing`. Each is a mark or a
 whole plot.
 """
-function beside(a::Union{ComposablePlot,Makie.Observable}, b::Union{ComposablePlot,Makie.Observable}; spacing::Real=0.0)
+function beside(a::Union{ComposablePlot,Makie.GridLayoutSpec,Makie.Observable}, b::Union{ComposablePlot,Makie.GridLayoutSpec,Makie.Observable}; spacing::Real=0.0)
     a, b = MarkTransform() * a, MarkTransform() * b
     bba = boundingbox(a)
     bbb = boundingbox(b)
@@ -376,7 +372,7 @@ end
 
 Place `a` immediately above `b`, with optional vertical `spacing`. Each is a mark or a whole plot.
 """
-function above(a::Union{ComposablePlot,Makie.Observable}, b::Union{ComposablePlot,Makie.Observable}; spacing::Real=0.0)
+function above(a::Union{ComposablePlot,Makie.GridLayoutSpec,Makie.Observable}, b::Union{ComposablePlot,Makie.GridLayoutSpec,Makie.Observable}; spacing::Real=0.0)
     a, b = MarkTransform() * a, MarkTransform() * b
     bba = boundingbox(a)
     bbb = boundingbox(b)
