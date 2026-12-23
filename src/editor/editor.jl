@@ -30,6 +30,8 @@ mutable struct FigureEditor
     const waiting::Vector{Dict{String, Any}}
     # The size of each table that past plots show, in bytes.
     data_sizes::IdDict{Any, Int}
+    # The table of the present plot, and what the menus of columns show of it.
+    columns::@NamedTuple{table::Any, columns::Vector{Any}}
     # Whether an edit is running, which then saves its own step and updates the state.
     is_editing::Bool
     # Follow the plot and the time, for as long as the editor exists.
@@ -39,7 +41,7 @@ end
 function FigureEditor(figure::Figure)
     editor = FigureEditor(figure, Grafico.Timeline(), Dict{Any, Any}(), (; setting = nothing, time = 0.0, stop = 0.0),
         AnnotationLine[], Observable{Any}(nothing), Observable{Any}(nothing), Observable{Any}(nothing),
-        false, false, nothing, Dict{String, Any}[], IdDict{Any, Int}(), false, Any[])
+        false, false, nothing, Dict{String, Any}[], IdDict{Any, Int}(), (; table = nothing, columns = Any[]), false, Any[])
     weak = WeakRef(editor)
     function follow(f, observable)
         observer = on(observable; weak = true) do _
