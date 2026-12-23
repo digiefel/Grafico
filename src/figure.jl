@@ -12,6 +12,16 @@ to Makie's Figure constructor; the other options customize plot compilation.
 The returned Makie figure is also a motion target: `to(fig => next_plot)` describes
 an animation of its contents. Use an Observable child inside a composition to
 replace or animate that child independently.
+
+`plot` can be an Observable that holds a plot. The figure then shows each plot that you set in it, and
+the edits of the plot editor set it too. An animation needs an `Observable{Any}`, because it also sets
+the states between two plots:
+
+```julia
+shown = Observable{Any}(plot)
+fig = figure(shown)
+shown[] = other_plot
+```
 """
 figure(plot::Union{Layer,Layers}, args...; options...) = _reactive_figure(plot, args...; options...)
 

@@ -536,7 +536,9 @@ function _resolve_cycled!(plot::Makie.PlotSpec, scene)
 end
 
 function _reactive_figure(plot,args...;figure_kw=(;),figure=(;),kwargs...)
-    contents = Makie.Observable{Any}(plot)
+    ## An Observable that can hold any plot is the plot of the figure itself, so that edits set it. One of
+    ## layers, such as `data(observable) * mapping(:x, :y)`, follows its parts, and edits must not set it.
+    contents = plot isa Makie.Observable && Graphic <: eltype(plot) ? plot : Makie.Observable{Any}(plot)
     compiled = _compile_plot(contents,args...;kwargs...)
     fig = Figure(;figure...,figure_kw...)
     fig.attributes[:_grafico_compilation] = compiled
