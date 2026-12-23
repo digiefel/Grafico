@@ -136,7 +136,8 @@ function _editor_columns(table)
             nameof(parentmodule(T)) === :Dates ? "time" : "other"
         samples = String[]
         for v in Iterators.take(col, 200)
-            s = first(string(v isa AbstractFloat ? round(v; sigdigits = 3) : v), 24)
+            ## `:limit` prints the first and the last numbers of a long list, such as a spectrum.
+            s = first(sprint(print, v isa AbstractFloat ? round(v; sigdigits = 3) : v; context = :limit => true), 24)
             s in samples || push!(samples, s)
             length(samples) == 3 && break
         end

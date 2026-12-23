@@ -115,10 +115,47 @@ end
     @test !redo!(fig)
     undo!(fig); undo!(fig)
     @test source[] === first_plot
-    # The plots of other data are not kept.
-    source[] = @plot data((; x = 1:2, y = 1:2)) * mapping(:x, :y) * visual(Scatter)
+end
+
+@testset "A plot of other data is a step, which morphs from the plot before" begin
+    plot_of(y) = @plot data((; x = 1:3, y)) * mapping(:x, :y) * visual(Scatter)
+    fig = figure(plot_of([1, 2, 3]))
+    source = Grafico.graphic(fig)
+    points() = only(p for p in Makie.collect_atomic_plots(only(axes_of(fig)).scene) if p isa Scatter && p.visible[])[1][]
+    run_edit(fig, "set_visual"; layer_id = 1, key = "markersize", expr = "20")
+    edited = source[]
+    source[] = plot_of([3, 4, 5])
+    history = Grafico.timeline(fig)
+    Grafico.seek!(history, history.stop - 0.5)
+    @test points() ≈ Point2f.(1:3, 2:4)
+    Grafico.seek!(history, history.stop)
+    @test points() ≈ Point2f.(1:3, 3:5)
+    undo!(fig)
+    @test source[] === edited
+
+    # A separate animation keeps the edits, and becomes one step when an undo follows.
+    animation = Grafico.plan(to(source => plot_of([3, 4, 5]); duration = 1))
+    foreach(time -> Grafico.seek!(animation, time), (0.5, 1, 0.5, 0, 1))
+    undo!(fig)
+    @test source[] === edited
+    undo!(fig)
     @test !undo!(fig)
-    @test length(shown_state(fig)["layers"]) == 1
+end
+
+@testset "The timeline forgets the plots whose data takes too much memory" begin
+    ## Each table has a column of 100 MB that the plot doesn't draw.
+    plot_of(y) = @plot data((; x = 1:10, y = fill(y, 10), spectrum = [zeros(UInt8, 10^7) for _ in 1:10])) * mapping(:x, :y) * visual(Scatter)
+    plots = map(plot_of, 1:5)
+    fig = figure(plots[1])
+    source = Grafico.graphic(fig)
+    for plot in plots[2:end]
+        source[] = plot
+        ## Without this, the changes would join, because they follow each other within a second.
+        Grafico.editor(fig).last_edit = (; setting = nothing, time = 0.0, stop = 0.0)
+    end
+    undo!(fig); undo!(fig)
+    @test source[] === plots[3]
+    @test !undo!(fig)
 end
 
 @testset "A mark of a plot moves, hides and goes" begin
@@ -267,10 +304,10 @@ end
     source[] = Grafico.set_visual(first_plot, 1, :color, :blue)
     Grafico.seek!(history, 0)
     @test source[] === first_plot
-    # An animation of the figure adds one step when it arrives.
+    # An animation of the figure is one step.
     playback = Grafico.plan(to(fig => Grafico.set_visual(first_plot, 1, :markersize, 20); duration = 1))
     foreach(t -> Grafico.seek!(playback, t), 0:0.25:1)
-    @test Grafico.duration(history) == 1
+    @test Grafico.duration(Grafico.timeline(fig)) == 1
     @test source[] !== first_plot
     Grafico.seek!(history, 0)
     @test source[] === first_plot

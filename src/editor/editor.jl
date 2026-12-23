@@ -26,6 +26,8 @@ mutable struct FigureEditor
     include_imports::Bool
     include_figure::Bool
     error::Union{Nothing, String}
+    # The size of each table that past plots show, in bytes.
+    data_sizes::IdDict{Any, Int}
     # Whether an edit is running, which then saves its own step and updates the state.
     is_editing::Bool
     # Follow the plot and the time, for as long as the editor exists.
@@ -35,7 +37,7 @@ end
 function FigureEditor(figure::Figure)
     editor = FigureEditor(figure, Grafico.Timeline(), Dict{Any, Any}(), (; setting = nothing, time = 0.0, stop = 0.0),
         AnnotationLine[], Observable{Any}(nothing), Observable{Any}(nothing), Observable{Any}(nothing),
-        false, false, nothing, false, Any[])
+        false, false, nothing, IdDict{Any, Int}(), false, Any[])
     weak = WeakRef(editor)
     function follow(f, observable)
         observer = on(observable; weak = true) do _
@@ -75,7 +77,7 @@ editor(figure::Makie.FigureAxisPlot) = editor(figure.figure)
     timeline(fig::Makie.Figure) -> Timeline
 
 The edits of a figure, each one a step of one second. The edits that a plot editor makes are steps, and
-so are the plots that code sets with the same data:
+so are the plots that code sets, also those of other data:
 
 ```julia
 fig = figure(plot)
@@ -89,7 +91,7 @@ Grafico.seek!(history, 1)       # after the edit
 ```
 
 A new edit replaces the steps after the present time. Those of one setting within a second become one
-step. A plot with other data starts the timeline again.
+step. The timeline keeps the last 256 steps, or fewer if the data of past plots takes more than 256 MB.
 """
 function timeline(figure::Union{Figure, Makie.FigureAxisPlot})
     editing = editor(figure)

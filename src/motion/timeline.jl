@@ -231,6 +231,10 @@ function _motion_value(channel::_MotionChannel, time)
     _motion_typed_value(channel.observable, current)
 end
 
+# The timeline whose `seek!` changes an Observable now. The editor of a figure uses it to tell an
+# animation from a plot that code sets.
+const PLAYED = Base.ScopedValues.ScopedValue{Any}(nothing)
+
 """
     Grafico.seek!(timeline, seconds)
 
@@ -256,6 +260,6 @@ function seek!(timeline::Timeline, seconds::Real)
         Makie.Observables.setexcludinghandlers!(timeline.time, time)
         push!(changed, timeline.time)
     end
-    foreach(notify, changed)
+    Base.ScopedValues.@with PLAYED => timeline foreach(notify, changed)
     timeline
 end
