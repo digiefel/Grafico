@@ -18,7 +18,7 @@ live =
     visual(ScatterLines) *
     Inspector(:cup, :minute, :temperature; title = &quot;Cooling curve&quot;, digits = 3)
 
-fig = figure(live)
+fig = Figure(live)
 live_rows[] = cups
 fig</code></pre><p><img src="../images/motion_interactivity/motion_interactivity-2.png" alt/></p><h2 id="Interactive-Controls-with-@manipulate"><a class="docs-heading-anchor" href="#Interactive-Controls-with-@manipulate">Interactive Controls with <code>@manipulate</code></a><a id="Interactive-Controls-with-@manipulate-1"></a><a class="docs-heading-anchor-permalink" href="#Interactive-Controls-with-@manipulate" title="Permalink"></a></h2><p><code>@manipulate</code> turns numeric ranges into sliders, booleans into toggles, and collections into menus.</p><pre><code class="language-julia hljs">@manipulate for freq = 1.0:0.5:4.0,
     damped in (true, false),
@@ -38,7 +38,7 @@ wave_plot =
     visual(Lines; color = :steelblue, linewidth = 2.5) *
     Axes(y = (; limits = (-1.8, 1.8)))
 
-fig = figure(wave_plot)
+fig = Figure(wave_plot)
 playback = Grafico.plan(
     sequence(
         together(to(phase =&gt; 2π; duration = 1.6), to(amp =&gt; 1.5; duration = 0.8)),
@@ -51,7 +51,7 @@ cosine_plot =
     mapping(:x =&gt; &quot;x&quot;, :y =&gt; &quot;y&quot;) *
     visual(Lines; color = Cycled(4), linewidth = 4)
 
-fig = figure(sine_plot)
+fig = Figure(sine_plot)
 playback = Grafico.plan(
     sequence(
         to(fig =&gt; cosine_plot; duration = 1.5),
@@ -64,7 +64,7 @@ tide = data((; time, level))
 source = tide * mapping(:time =&gt; &quot;Time&quot;, :level =&gt; &quot;Level&quot;) * visual(Lines)
 hist = tide * mapping(:level =&gt; &quot;Level&quot;) * visual(Hist; direction = :x)
 view = Observable{Any}(nothing)
-fig = figure([view source])
+fig = Figure(Graphic([view source]))
 
 playback = Grafico.plan(to(view =&gt; hist; from = source, duration = 4.0))</code></pre><p><img src="../images/motion_interactivity/derived_hist.gif" alt="Observations moving from a time series into histogram bins"/></p><h2 id="Multi-State-SVG-Export"><a class="docs-heading-anchor" href="#Multi-State-SVG-Export">Multi-State SVG Export</a><a id="Multi-State-SVG-Export-1"></a><a class="docs-heading-anchor-permalink" href="#Multi-State-SVG-Export" title="Permalink"></a></h2><p><code>save(&quot;file.svg&quot;, :state1 =&gt; plot1, :state2 =&gt; plot2)</code> writes named states sharing stable <code>data-name</code> group attributes into a single SVG file (no Julia runtime needed to view it).</p><pre><code class="language-julia hljs">plain = @plot data(cups) * mapping(
     :minute =&gt; &quot;Minute&quot;,
@@ -88,4 +88,4 @@ save(&quot;cooling_states.svg&quot;, :points =&gt; plain, :means =&gt; with_mean
 svg = read(&quot;cooling_states.svg&quot;, String)
 states = [match(r&quot;\&quot;([^\&quot;]*)\&quot;&quot;, part)[1] for part in split(svg, &quot;data-state=&quot;)[2:end]]
 println(&quot;Saved states: &quot;, join(states, &quot;, &quot;))</code></pre><pre><code class="nohighlight hljs">Saved states: points, means
-</code></pre></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../marks_shapes/">« Shapes, Units &amp; Custom Marks</a><a class="docs-footer-nextpage" href="../showcase/periodic_table/">Periodic Table to Ranked Bars »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Wednesday 23 December 2026 04:56">Wednesday 23 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
+</code></pre></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../marks_shapes/">« Shapes, Units &amp; Custom Marks</a><a class="docs-footer-nextpage" href="../showcase/periodic_table/">Periodic Table to Ranked Bars »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Wednesday 23 December 2026 05:43">Wednesday 23 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
