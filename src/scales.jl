@@ -64,7 +64,6 @@ Base.convert(::Type{ColorChannel}, value::ColorChannel) = value
 Base.convert(::Type{ColorChannel}, value) = ColorChannel(value)
 Base.convert(::Type{ColorChannel}, value::Makie.Colorant) = ColorChannel(value)
 Base.convert(::Type{RGBAf}, c::ColorChannel) = c.value
-Makie.to_color(c::ColorChannel) = c.value
 
 """
     MarkerChannel
@@ -864,6 +863,10 @@ const continuous = Continuous()
 const geometrical = Geometrical()
 const Normal = Union{Categorical, Continuous}
 
+# Whether a package for maps reads shapes as values of this type. The extension for GeoInterface.jl
+# answers this for each type.
+is_map_shape(::Any) = false
+
 """
     scientific_type(T::Type)
 
@@ -877,10 +880,7 @@ function scientific_type(::Type{T}) where {T}
     NT <: Verbatim && return geometrical
     NT <: Union{Makie.StaticVector, Point, AbstractGeometry} && return geometrical
     NT <: AbstractArray && eltype(NT) <: Union{Point, AbstractGeometry} && return geometrical
-    ## Types that GeoInterface knows, such as the countries that GeoJSON reads, are geometries. Only its extension
-    ## can tell, and it is loaded with GeoInterface.
-    geo = Base.get_extension(@__MODULE__, :GraficoGeoInterfaceExt)
-    geo !== nothing && geo.isgeometry(NT) && return geometrical
+    is_map_shape(NT) && return geometrical
     return categorical
 end
 

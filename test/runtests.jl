@@ -1,4 +1,5 @@
 using Test, CairoMakie, Grafico
+import GeoInterface
 
 axes_of(fig) = filter(x -> x isa Axis,fig.content)
 function plots_of(fig,T)
@@ -779,4 +780,24 @@ end
     panel, zoomed = filter(block -> block isa Axis, fig.content)
     @test widths(zoomed.finallimits[])[1] < widths(panel.finallimits[])[1] / 3
     @test widths(zoomed.finallimits[])[2] ≈ 8
+
+@testset "A choropleth takes polygons and the shapes of packages for maps" begin
+    square(x) = [(x, 0.0), (x + 1, 0.0), (x + 1, 1.0), (x, 1.0), (x, 0.0)]
+    polygons = [Makie.Polygon(Point2f.(square(x))) for x in (0.0, 2.0)]
+    shapes = [GeoInterface.Polygon([square(x)]) for x in (0.0, 2.0)]
+    drawn(geometry) = only(plots_of(figure(data((; geometry, value = [1.0, 2.0])) *
+        mapping(:geometry; color = :value) * visual(Grafico.Choropleth)), Makie.Poly))[1][]
+    @test drawn(polygons) == drawn(shapes) == polygons
+    ## A region of several parts, such as a country with islands, and one with a hole.
+    parts = [Makie.GeometryBasics.MultiPolygon(polygons), Makie.GeometryBasics.MultiPolygon(polygons[1:1])]
+    @test drawn(parts) == drawn([GeoInterface.MultiPolygon([[square(0.0)], [square(2.0)]]), GeoInterface.MultiPolygon([[square(0.0)]])]) == parts
+    hole = [(0.2, 0.2), (0.8, 0.2), (0.8, 0.8), (0.2, 0.2)]
+    with_hole = [Makie.Polygon(Point2f.(square(x)), [[Point2f(x + a, b) for (a, b) in hole]]) for x in (0.0, 2.0)]
+    @test drawn(with_hole) == with_hole
+end
+
+@testset "Two presorted values with the same content are the same value" begin
+    first, second = Grafico.Presorted("a", 0x0001), Grafico.Presorted("a", 0x0002)
+    @test isequal((first,), (second,))
+    @test hash((first,)) == hash((second,))
 end
