@@ -91,6 +91,7 @@ include("motion/morph/blend.jl")
 include("motion/morph/layout.jl")
 include("motion/morph/render.jl")
 include("motion/morph/snapshot.jl")
+include("motion/play.jl")
 include("save.jl")
 
 @setup_workload begin
@@ -141,7 +142,7 @@ include("save.jl")
         editor(fig)(Dict("cmd" => "seek", "to" => 0))
     end
     ## Julia saves what these hold with the compiled code, and that would be every figure above.
-    foreach(empty!, (AXIS_ATTRIBUTES, DRAWN_LINES, PART_NAMES))
+    foreach(empty!, (AXIS_ATTRIBUTES, DRAWN_LINES, PART_NAMES, FIGURES))
 end
 
 end
