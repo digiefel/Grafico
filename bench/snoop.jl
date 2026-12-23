@@ -21,7 +21,7 @@ using SnoopCompileCore
 invs = @snoop_invalidations using Grafico, CairoMakie
 include("figures.jl")
 tinf = @snoop_inference for (name, plot) in grafico_figures()
-    colorbuffer(figure(plot))
+    colorbuffer(Figure(plot))
 end
 
 using SnoopCompile

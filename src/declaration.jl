@@ -112,7 +112,7 @@ A Grafico plot. It is either one plot, with its layers, named computations (e.g.
 settings ([`Axes`](@ref), [`Scales`](@ref), [`Layout`](@ref), [`Inspector`](@ref), insets, and Makie
 `Theme`), or a grid of plots.
 
-A `Graphic` created with data renders directly as a `Makie.Figure`; call [`figure`](@ref) to obtain
+A `Graphic` created with data renders directly as a `Makie.Figure`; call `Figure(plot)` to obtain
 the figure explicitly, or `repr(plot)` to print equivalent [`@plot`](@ref) code. When created
 without `data(...)`, a `Graphic` acts as a reusable template that accepts data via
 `data(items) * plot`.
@@ -144,7 +144,7 @@ Graphic([left c]) * Layout(sharelegend = true)
 `Theme` holds for all plots, and `data(items) * Graphic([a b])` gives the data to each of them. Other settings, such
 as `Axes`, belong to a plot in the grid.
 
-`figure([a b])` draws the matrix as a grid, and `S.GridLayout([a b])` takes plots too, which it draws at once: they
+Makie's `S.GridLayout([a b])` takes plots too, which it draws at once: they
 need their data, and later changes of an `Observable` in their data or mapping have no effect.
 """
 struct Graphic

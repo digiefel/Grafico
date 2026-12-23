@@ -6,7 +6,7 @@
 # Run each in a fresh process: the first figure of a session is the one that compiles. For each
 # figure the script prints two times, in this order, as a user meets them:
 #
-#   figure  `figure(plot)`: Grafico builds the description of the figure, a `Makie.SpecApi` value,
+#   figure  `Figure(plot)`: Grafico builds the description of the figure, a `Makie.SpecApi` value,
 #           and Makie builds the figure from it
 #   draw    CairoMakie draws the figure into an image (`colorbuffer`)
 #
@@ -52,7 +52,7 @@ end
 const WHY = "why" in ARGS
 if WHY
     ## SnoopCompile loads after the figures, because loading it discards code that Grafico's workload compiled.
-    snooped = [(name, @snoop_inference figure(plot)) for (name, plot) in grafico_figures()]
+    snooped = [(name, @snoop_inference Figure(plot)) for (name, plot) in grafico_figures()]
     @eval using SnoopCompile
     grafico_src = joinpath(pkgdir(Grafico), "src")
     for (name, tinf) in snooped
@@ -81,7 +81,7 @@ for round_name in (WHY ? () : ("first", "warm"))
     total = tb.time
     for (name, plot) in tb.value
         fig = Ref{Any}()
-        tf = @timed (fig[] = figure(plot))
+        tf = @timed (fig[] = Figure(plot))
         td = @timed colorbuffer(fig[])
         total += tf.time + td.time
         say("  ", rpad(name, 32), "figure ", seconds(tf), "   draw ", seconds(td))

@@ -305,7 +305,7 @@ is_item_source(::Union{Nothing,Columns,Pregrouped,Items}) = false
 """
     sample_columns(input) -> Union{Nothing,NamedTuple}
 
-The values that the paths of a plot can read from `input`, the items that `figure(plot, input)`
+The values that the paths of a plot can read from `input`, the items that `Figure(plot, input)`
 draws, for a plot editor to list: a column for each path, named as the path is written without
 its colon, such as `chip` for `:chip` and `data.V` for `:data.V`, with the first values of that
 path. `nothing` when `input` gives no columns. Downstream packages may add methods for custom inputs.
@@ -605,7 +605,7 @@ named_roles(layer::Layer)::Vector{Symbol} = Symbol[role for role in keys(layer.n
 named_roles(layers::Layers)::Vector{Symbol} = union(Symbol[], map(named_roles, layers.layers)...)
 named_roles(_)::Vector{Symbol} = Symbol[]
 
-# Whether `plot` reads paths of an input that `figure(plot, input)` gives, such as `:data.V`.
+# Whether `plot` reads paths of an input that `Figure(plot, input)` gives, such as `:data.V`.
 function takes_input(plot::Graphic)
     any(takes_input ∘ last, plot.cells) && return true
     reads(line::InputLine) = line.result === nothing && (term(line) === nothing ? reads_input(inherited(plot, line).layer) : takes_input(own_plot(plot, line)))

@@ -6,11 +6,13 @@
 """
     graphic(fig::Makie.Figure) -> Union{Nothing,Observable}
 
-The Observable of the plot drawn by `fig`, when `figure(plot)` made `fig` from a `Graphic`, and
-`nothing` for any other figure. Setting it to a new plot draws the new plot in the same figure:
+The Observable of the plot drawn by `fig`, when `Figure(plot)` made `fig` from a `Graphic`, and
+`nothing` for any other figure. After `Figure(observable)` it is that `observable`. Setting it to a new
+plot draws the new plot in the same figure:
+
 
 ```julia
-fig = figure(plot)
+fig = Figure(plot)
 source = graphic(fig)
 source[] = set_visual(source[], 1, :color, :red)
 ```
@@ -24,7 +26,7 @@ end
 """
     graphic_input(fig::Makie.Figure)
 
-The input that `figure(plot, input)` drew `fig` over, such as the items of a workspace, and
+The input that `Figure(plot, input)` drew `fig` over, such as the items of a workspace, and
 `nothing` for a figure drawn without one. The plot editor lists the columns of the input with
 [`sample_columns`](@ref).
 """
