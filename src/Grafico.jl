@@ -21,14 +21,12 @@ public add_inset, set_inset, remove_inset, set_layout, move_mark
 export AbstractMark, CircleMark, RectMark, SectorMark, T, U, R, relative
 export XChannel, YChannel, ZChannel, DeltaXChannel, DeltaYChannel, ColorChannel, SizeChannel, LineStyleChannel, MarkerChannel
 export boundingbox, anchor, beside, above, atop
-export hideinnerdecorations!, deleteemptyaxes!, theme_blank
+export theme_blank
 export Motion, MotionPlan, to, along, sequence, together, stagger, retime, hold
 public plan, seek!, duration
-export Layer, Layers, ProcessedLayer, ProcessedLayers, zerolayer
-export Entry, AxisEntries, FigureGrid
+export Layer, Layers, zerolayer
 export renamer, binned, verbatim, presorted, cols
 export visual, subvisual, transformation, data, dims, mapping
-export draw, facet!, colorbar!, legend!, paginate
 export pregrouped, direct, from_continuous, wrapped, clipped, FacetSize, show_channels
 
 include("dict.jl")
@@ -37,7 +35,6 @@ include("units.jl")
 include("scales.jl")
 include("algebra/layer.jl")
 include("entries.jl")
-include("facet.jl")
 include("algebra/layers.jl")
 include("algebra/select.jl")
 include("algebra/processing.jl")
@@ -50,7 +47,6 @@ include("guides/guides.jl")
 include("guides/legend.jl")
 include("guides/colorbar.jl")
 include("draw.jl")
-include("paginate.jl")
 include("apply.jl")
 include("spaces.jl")
 include("inspector.jl")
@@ -103,6 +99,12 @@ include("save.jl")
         figure(data(rows) * mapping(:y) * visual(Makie.Hist; bins = 4))
         figure(data(rows) * mapping(:x, :y; col = :chip) * visual(Lines))
         figure(Graphic([scatter data(rows) * mapping(binned(:chip), :y) * apply(:y => sum) * visual(Makie.BarPlot)]))
+        ## The plots of a distribution, a grid of values and a continuous color.
+        figure(data(rows) * mapping(binned(:chip), :y) * visual(Makie.BoxPlot))
+        figure(data(rows) * mapping(binned(:chip), :y) * visual(Makie.Violin))
+        figure(data(rows) * mapping(:y; color = binned(:chip)) * visual(Makie.Density))
+        figure(data(rows) * mapping(:x, binned(:chip), :y) * visual(Makie.Heatmap))
+        figure(data(rows) * mapping(:x, :y; color = :y) * visual(Scatter))
         ## A plot of a block, then edited as the GUI edits it.
         ordinary = @plot data(rows) * mapping(:x, :y; color=binned(:chip)) begin
             visual(Scatter)

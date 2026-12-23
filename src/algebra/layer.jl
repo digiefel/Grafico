@@ -17,15 +17,16 @@ Abstract type encoding objects that can be combined together using `+` and `*`.
 abstract type AbstractAlgebraic <: AbstractDrawable end
 
 """
-    Layer(transformation, data, positional::AbstractVector, named::AbstractDict)
+    Layer(steps, data, positional::AbstractVector, named::AbstractDict)
 
 Algebraic object encoding a single layer of a visualization. It is composed of a dataset,
-positional and named arguments, as well as a transformation to be applied to those.
+positional and named arguments, as well as the steps that apply to them, such as `visual(Lines)`, in order.
 `Layer` objects can be multiplied, yielding a novel `Layer` object, or added,
 yielding a `Layers` object.
 """
 Base.@kwdef struct Layer <: AbstractAlgebraic
-    transformation::Any = identity
+    ## The steps that apply to the processed layer, in order: visuals, `apply`s and other functions.
+    steps::Vector{Any} = Any[]
     ## A table, pregrouped arrays, the items whose paths the mapping reads, or nothing yet.
     data::Union{Nothing, Columns, Pregrouped, Items} = nothing
     positional::Arguments = Arguments()
@@ -34,7 +35,7 @@ Base.@kwdef struct Layer <: AbstractAlgebraic
     inherited::Bool = false
 end
 
-Layer(transformation, data, positional, named) = Layer(transformation, data, positional, named, false)
+Layer(steps, data, positional, named) = Layer(steps, data, positional, named, false)
 
 """
     transformation(f) -> Layer
@@ -42,7 +43,7 @@ Layer(transformation, data, positional, named) = Layer(transformation, data, pos
 Wrap a transformation callable `f` (such as a visual or `apply` step) into a [`Layer`](@ref) that
 can be multiplied onto data and mapping layers.
 """
-transformation(f) = Layer(transformation = f)
+transformation(f) = Layer(steps = Any[f])
 
 """
     data(table)
@@ -135,20 +136,18 @@ pregrouped(
 mapping(args...; kwargs...) = _hasobs((args,(;kwargs...))) ? _lift_call(mapping,args...;kwargs...) :
     Layer(positional = collect(Any,args),named = NamedArguments(kwargs))
 
-⨟(f, g) = f === identity ? g : g === identity ? f : g ∘ f
-
 function _promote_dropped_positions(positional::Vector, named::NamedArguments, dropped::Set{Symbol})
     (isempty(dropped) || isempty(positional)) && return positional, named
     promoted = NamedArguments()
     for (name, val) in zip((:x, :y, :z), positional)
         name in dropped && continue
-        promoted[name] = val
+        store!(promoted, name, val)
     end
     return Any[], merge(promoted, named)
 end
 
 function Base.:*(l::Layer, l′::Layer)
-    transformation = l.transformation ⨟ l′.transformation
+    steps = Any[l.steps; l′.steps]
     data = isnothing(l′.data) ? l.data : l′.data
     removed = Set(k for (k, v) in pairs(l′.named) if v === nothing)
     dropped_pos = intersect(removed, (:x, :y, :z))
@@ -159,7 +158,7 @@ function Base.:*(l::Layer, l′::Layer)
     isempty(removed) || (named = filterkeys(k -> !(k in removed), named))
     ## Arguments by place stay those of a header only when both layers took theirs from one.
     inherited = !isempty(positional) && (isempty(l.positional) || l.inherited) && (isempty(l′.positional) || l′.inherited)
-    return Layer(; transformation, data, positional, named, inherited)
+    return Layer(; steps, data, positional, named, inherited)
 end
 
 ## Arguments by name
@@ -167,7 +166,7 @@ end
 # The plot type that a layer draws: that of its last visual that names one, or `nothing`.
 function drawn_plottype(layer::Layer)
     plottype::Union{Nothing, PlotType} = nothing
-    for step in steps(layer.transformation)
+    for step in layer.steps
         step isa Visual && step.plottype !== Plot{plot} && (plottype = step.plottype)
     end
     return plottype
@@ -185,13 +184,13 @@ names of a form of the plot type in order, so `mapping(:a, :b)` is `mapping(x = 
 `Scatter`. The arguments of a line replace those of the header of its plot. An argument that a
 layer gives twice, by place and by name, or mapped and fixed in `visual`, is an error.
 """
-function place_arguments(layer::Layer)
+function place_arguments(layer::Layer)::Layer
     ## A mark with all its fields fixed sits at the origin.
-    origin = _at_origin(layer.transformation, layer)
+    origin = _at_origin(only_step(layer), layer)
     origin === nothing || return origin
     ## An `apply` computes on the positions of the rows, x, y and z; the visual after it draws the
     ## result, whose arguments are placed when it is drawn.
-    found = steps(layer.transformation)
+    found = layer.steps
     any(step -> step isa Apply, found) && return _positions_placed(layer)
     plottype = drawn_plottype(layer)
     forms = plottype === nothing ? POINT_SIGNATURES : signatures(plottype)::Forms
@@ -211,7 +210,7 @@ function place_arguments(layer::Layer)
     isempty(layer.positional) && isempty(fixed) && isempty(fixed_places) && !any(in(names), keys(layer.named)) && return layer
     named, rest = Dict{Symbol,Any}(), NamedArguments()
     for (k, v) in pairs(layer.named)
-        k in names ? (named[k] = v) : (rest[k] = v)
+        store!(k in names ? named : rest, k, v)
     end
     for (k, v) in pairs(fixed)
         haskey(named, k) && error("The argument $k of `$(plottype)` is both mapped and fixed in `visual`. Give it in one of them.")
@@ -259,9 +258,9 @@ _at_origin(_, ::Layer) = nothing
 
 # The layer with x, y and z by name in the first three places, for an `apply` to compute on. A
 # place that nothing fills stays empty, `nothing`.
-function _positions_placed(layer::Layer)
+function _positions_placed(layer::Layer)::Layer
     any(in((:x, :y, :z)), keys(layer.named)) || return layer
-    positional = Any[layer.positional...]
+    positional = collect(Any, layer.positional)::Vector{Any}
     for (place, name) in enumerate((:x, :y, :z))
         haskey(layer.named, name) || continue
         if place <= length(positional) && positional[place] !== nothing
@@ -271,19 +270,18 @@ function _positions_placed(layer::Layer)
         positional[place] = layer.named[name]
     end
     named = filterkeys(!in((:x, :y, :z)), layer.named)
-    return Layer(layer.transformation, layer.data, positional, named, false)
+    return Layer(layer.steps, layer.data, positional, named, false)
 end
 
 # The layer with `positional` and `named`, its visuals without fixed arguments, and the attributes
 # that its form implies, unless a visual sets them.
 function _placed(layer::Layer, plottype, positional, named, implied::NamedTuple)
     unfixed(step) = step isa Visual ? Visual(step; arguments = Any[], fixed = NamedArguments()) : step
-    found = map(unfixed, steps(layer.transformation))
+    found = Any[unfixed(step) for step in layer.steps]
     set = Set(k for step in found if step isa Visual for k in keys(step.attributes))
     extra = NamedArguments(k => v for (k, v) in pairs(implied) if !(k in set))
     isempty(extra) || push!(found, Visual(Plot{plot}, extra, nothing))
-    transformation = foldl(⨟, found; init = identity)
-    return Layer(transformation, layer.data, positional, named, false)
+    return Layer(found, layer.data, positional, named, false)
 end
 
 ## Axes by number
@@ -312,11 +310,11 @@ end
 (::OnAxes)(layer) = layer
 
 function axes_of(layer::Layer)::Tuple{Symbol, Symbol}
-    found = findfirst(step -> step isa OnAxes, steps(layer.transformation))
-    return found === nothing ? (:x, :y) : steps(layer.transformation)[found].names
+    found = findfirst(step -> step isa OnAxes, layer.steps)
+    return found === nothing ? (:x, :y) : (layer.steps[found]::OnAxes).names
 end
 on_axes(names, layer::Layer) = axes_of(layer) == names ? layer :
-    Layer(OnAxes(names) ⨟ layer.transformation, layer.data, layer.positional, layer.named, layer.inherited)
+    Layer(Any[OnAxes(names); layer.steps], layer.data, layer.positional, layer.named, layer.inherited)
 
 """
     per_axis(layer::Layer) -> Vector{Pair{Tuple{Symbol,Symbol},Layer}}
@@ -359,12 +357,12 @@ function _on_pair(layer::Layer, x::Symbol, y::Symbol)::Layer
     for (key, value) in pairs(layer.named)
         found = numbered(key)
         if found !== nothing
-            first(found) in (x, y) && (named[last(found)] = value)
+            first(found) in (x, y) && store!(named, last(found), value)
         elseif !(axis_number(x) > 1 && key in _on_letter(:x)) && !(axis_number(y) > 1 && key in _on_letter(:y))
-            haskey(named, key) || (named[key] = value)
+            haskey(named, key) || store!(named, key, value)
         end
     end
-    return Layer(layer.transformation, layer.data, positional, named, replaced)
+    return Layer(layer.steps, layer.data, positional, named, replaced)
 end
 
 ## Format for layer after processing
@@ -376,14 +374,14 @@ Base.@kwdef struct ProcessedLayer <: AbstractDrawable
     positional::Arguments = Arguments()
     named::NamedArguments = NamedArguments()
     labels::MixedArguments = MixedArguments()
-    attributes::NamedArguments = NamedArguments()
+    attributes::Dict{Symbol,Any} = Dict{Symbol,Any}()
     scale_mapping::OrderedDict{KeyType, Symbol} = OrderedDict{KeyType, Symbol}() # the name of the scale of each value that does not take the first one of its channel, in a sum of plots
     label::Union{Nothing, Symbol} = nothing # for selective styling via `visual(target(label))`
     axis_names::Tuple{Symbol, Symbol} = (:x, :y) # the x and y axis of its panel that show its positions, such as `(:x, :y2)`
     axes::Int = 1 # which of the Makie axes of its panel draws it, when the panel has several x or y axes
     line::Union{Nothing, Symbol} = nothing # the line of the plot that drew it: its name, such as `f`, or its place, such as `Symbol("line 1")`
-    axis_transforms::OrderedDict{Type{<:VisualChannel}, Base.Callable} = OrderedDict{Type{<:VisualChannel}, Base.Callable}() # channel type => forward scale function so analyses can fit in scale space (inverse via `Makie.inverse_transform`)
-    scale_assumed_channel::OrderedDict{Int, Type{<:VisualChannel}} = OrderedDict{Int, Type{<:VisualChannel}}() # positional => channel the analysis assumed when fitting in scale space, checked against the resolved layer
+    axis_transforms::OrderedDict{Symbol, Base.Callable} = OrderedDict{Symbol, Base.Callable}() # channel type => forward scale function so analyses can fit in scale space (inverse via `Makie.inverse_transform`)
+    scale_assumed_channel::OrderedDict{Int, Symbol} = OrderedDict{Int, Symbol}() # positional => channel the analysis assumed when fitting in scale space, checked against the resolved layer
 end
 
 # A copy of `p` with the fields that the keywords give.
@@ -413,37 +411,31 @@ function ProcessedLayer(l::Layer)
     return processedlayers.layers[]
 end
 
-unnest(vs::AbstractArray, indices) = map(k -> [el[k] for el in vs], indices)
-
-unnest_arrays(vs) = unnest(vs, keys(first(vs)))
-function unnest_dictionaries(vs)
-    return NamedArguments(k => [el[k] for el in vs] for k in keys(first(vs)))
-end
-slice(v, c) = Any[getnewindex(el, c) for el in v]
-function slice(d::OrderedDict{K}, c) where {K}
-    sliced = OrderedDict{K, Any}()
-    for (k, el) in pairs(d)
-        sliced[k] = getnewindex(el, c)
+# The number of pieces of `pl`, for which each of its arguments holds one entry. An argument with one
+# entry gives it to every piece.
+function npieces(pl::ProcessedLayer)::Int
+    found = 1
+    for columns in (pl.positional, values(pl.primary), values(pl.named)), column in columns
+        column isa AbstractVector && length(column) != 1 && (found = length(column))
     end
-    return sliced
+    return found
 end
 
-function slice(processedlayer::ProcessedLayer, c)
-    labels = slice(processedlayer.labels, c)
-    primary = slice(processedlayer.primary, c)
-    positional = slice(processedlayer.positional, c)
-    named = slice(processedlayer.named, c)
-    return ProcessedLayer(processedlayer; labels, primary, positional, named)
-end
-
-Base.map(f, processedlayer::ProcessedLayer) = _map_processed(f, processedlayer)
-function _map_processed(f, processedlayer::ProcessedLayer, context...)
-    axs = shape(processedlayer)
-    outputs = map(CartesianIndices(axs)) do c
-        return f(slice(processedlayer.positional, c), slice(processedlayer.named, c), context...)
+# The piece `i` of `pl`, with the entry `i` of each of its arguments.
+function slice(pl::ProcessedLayer, i::Int)
+    entry(column) = column isa AbstractVector ? column[length(column) == 1 ? 1 : i] : column
+    labels, primary, named = MixedArguments(), NamedArguments(), NamedArguments()
+    for (k, column) in pairs(pl.labels)
+        store!(labels, k, entry(column))
     end
-    positional, named = unnest_arrays(map(first, outputs)), unnest_dictionaries(map(last, outputs))
-    return ProcessedLayer(processedlayer; positional, named)
+    for (k, column) in pairs(pl.primary)
+        store!(primary, k, entry(column))
+    end
+    positional = Any[entry(column) for column in pl.positional]
+    for (k, column) in pairs(pl.named)
+        store!(named, k, entry(column))
+    end
+    return ProcessedLayer(pl; labels, primary, positional, named)
 end
 
 ## Get scales from a `ProcessedLayer`
@@ -459,132 +451,69 @@ to_label(label::Makie.RichText) = label
 to_label(labels::AbstractArray) = reduce(mergelabels, labels)
 
 
-_default_categorical_palette(::Type{<:Union{XChannel, YChannel}}) = Makie.automatic
-_default_categorical_palette(::Type{ColorChannel}) = _default_categorical_colors
-_default_categorical_palette(::Type{MarkerChannel}) = to_value(Makie.current_default_theme()[:palette][:marker])
-_default_categorical_palette(::Type{LineStyleChannel}) = to_value(Makie.current_default_theme()[:palette][:linestyle])
-_default_categorical_palette(::Type{WrapChannel}) = wrapped()
-_default_categorical_palette(::Type{<:Union{RowChannel, ColChannel}}) = Makie.automatic
-_default_categorical_palette(::Type{GroupChannel}) = Makie.automatic
-_default_categorical_palette(::Type{DodgeXChannel}) = Makie.automatic
-_default_categorical_palette(::Type{DodgeYChannel}) = Makie.automatic
-_default_categorical_palette(::Type{StackChannel}) = Makie.automatic
-_default_categorical_palette(::Type{ViolinSideChannel}) = [:left, :right]
-_default_categorical_palette(::Type{LineWidthChannel}) = Makie.automatic
+# The palette of a categorical scale of `role` that `Scales` gives none.
+function _default_categorical_palette(role::Symbol)
+    role === :color && return _default_categorical_colors
+    role === :marker && return _unobserve(Makie.current_default_theme()[:palette][:marker])
+    role === :linestyle && return _unobserve(Makie.current_default_theme()[:palette][:linestyle])
+    role === :wrap && return wrapped()
+    role === :side && return [:left, :right]
+    role in (:x, :y, :row, :col, :group, :dodge_x, :dodge_y, :stack, :linewidth) && return Makie.automatic
+    throw(ArgumentError("The categories of `$role` need a palette: `Scales($role = (; palette = [...]))`."))
+end
 
 # Bins of ranges of numbers take colours from the colormap, in order; other categories take the
 # colours of the palette.
 function _default_categorical_colors(categories::AbstractVector{<:Bin})
-    all(isrange, categories) || return Cycler(to_value(Makie.current_default_theme()[:palette][:color])).(categories)
-    cmap = to_value(Makie.current_default_theme()[:colormap])
+    all(isrange, categories) || return Cycler(_unobserve(Makie.current_default_theme()[:palette][:color])).(categories)
+    cmap = _unobserve(Makie.current_default_theme()[:colormap])
     return apply_palette(from_continuous(cmap), categories)
 end
 function _default_categorical_colors(categories::AbstractVector)
-    pal = get_categorical_palette(ColorChannel, to_value(Makie.current_default_theme()[:palette][:color]))
+    pal = get_categorical_palette(:color, _unobserve(Makie.current_default_theme()[:palette][:color]))
     return apply_palette(pal, categories)
 end
 
-function get_categorical_palette(scale_props, channeltype, scale_id)
-    haskey(scale_props, channeltype) || return _default_categorical_palette(channeltype)
-    subdict = scale_props[channeltype]
-    haskey(subdict, scale_id) || return _default_categorical_palette(channeltype)
-    object = subdict[scale_id]
-    haskey(object, :palette) || return _default_categorical_palette(channeltype)
-    return get_categorical_palette(channeltype, object[:palette])
-end
-
-get_categorical_palette(anytype::Type{<:VisualChannel}, ::Nothing) = _default_categorical_palette(anytype)
-get_categorical_palette(::Type{<:VisualChannel}, any) = any
-function get_categorical_palette(::Type{ColorChannel}, colormap::Symbol)
-    colors = Makie.to_colormap(colormap)
-    return length(colors) > 32 ? from_continuous(colormap) : colors
-end
-get_categorical_palette(::Type{ColorChannel}, grad::Makie.ColorGradient) = from_continuous(grad)
-
-const ChannelMapping = OrderedDict{Union{Int, Symbol}, Type{<:VisualChannel}}
-
-function get_scale_props(scale_props, channel::Type{<:VisualChannel}, scale_id::Union{Symbol, Nothing})::OrderedDict{Symbol, Any}
-    if !haskey(scale_props, channel)
-        return OrderedDict{Symbol, Any}()
+# The palette of `role` that `Scales` gives: a colormap with many colours is sampled from end to end.
+function get_categorical_palette(role::Symbol, palette)
+    palette === nothing && return _default_categorical_palette(role)
+    role === :color || return palette
+    if palette isa Symbol
+        colors = Makie.to_colormap(palette)
+        return length(colors) > 32 ? from_continuous(palette) : colors
     end
-    props_dict = scale_props[channel]
-    if !haskey(props_dict, scale_id)
-        return OrderedDict{Symbol, Any}()
+    return palette isa Makie.ColorGradient ? from_continuous(palette) : palette
+end
+
+const ChannelMapping = OrderedDict{Union{Int, Symbol}, Symbol}
+
+# The settings that `Scales` gives the scale of `channel` named `scale_id`, or none.
+get_scale_props(scale_props::Dict{ScaleKey, Any}, channel::Symbol, scale_id::Union{Symbol, Nothing})::OrderedDict{Symbol, Any} =
+    get(scale_props, ScaleKey(channel, scale_id), OrderedDict{Symbol, Any}())
+
+# The label of each `DimsIndex` among `values`, the values of a role for each piece of `p`: the labels of
+# the positional arguments that change with the index only, such as "a" and "b" for
+# `mapping([:a, :b]; color = dims(1))`, or for `mapping([:a, :b], [:c :d]; row = dims(1), col = dims(2))`,
+# whose columns are "c" and "d".
+function build_dims_labels_dict(values, p::ProcessedLayer)
+    ## The pieces that have each index.
+    pieces_of = OrderedDict{DimsIndex, Vector{Int}}()
+    for (j, v) in enumerate(values), di in (v isa AbstractArray ? v : (v,))
+        di isa DimsIndex && push!(get!(Vector{Int}, pieces_of, di), j)
     end
-    return props_dict[scale_id]
-end
-
-# Extract a label from label_array for the given DimsIndex at dimension selected_dim.
-# Returns nothing if the label cannot be extracted.
-# The label can be any type (String, RichText, etc.)
-function extract_label_from_array(label_array::AbstractArray, di::DimsIndex, selected_dim::Int, dim_to_check::Int)
-    # Check if this array has the expected size in the dimension we're interested in
-    ndims(label_array) < dim_to_check && return nothing
-
-    idx = di.index[selected_dim]
-    array_size = size(label_array, dim_to_check)
-
-    # Verify the index is within bounds
-    idx > array_size && return nothing
-
-    # Build indices for extraction: 1 for all dims except the one we want
-    indices = ones(Int, ndims(label_array))
-    indices[dim_to_check] = idx
-
-    return label_array[indices...]
-end
-
-# Collect all relevant labels for a given DimsIndex from the processedlayer's labels.
-# Searches through positional argument labels to find arrays that match the layer shape
-# in each selected dimension.
-# Note: dims(N) refers to dimension N of the original broadcast shape.
-# After shiftdims adds a leading dimension, original dimension N is at position N+1.
-function collect_labels_for_dimsindex(di::DimsIndex, processedlayer::ProcessedLayer, layer_shape)
-    labels_for_di = Any[]
-
-    for selected_dim in di.dims
-        # Adjust for shiftdims: original dimension N is now at N+1
-        dim_to_check = selected_dim + 1
-        expected_size = length(layer_shape[dim_to_check])
-
-        # Search through positional arguments for matching label arrays
-        positional_keys = [k for k in keys(processedlayer.labels) if k isa Integer]
-
-        for pos_key in positional_keys
-            label_value = processedlayer.labels[pos_key]
-
-            # Skip non-arrays or arrays that don't match our expected size
-            !(label_value isa AbstractArray) && continue
-            size(label_value, dim_to_check) != expected_size && continue
-
-            # Extract the label for this dimension
-            label = extract_label_from_array(label_value, di, selected_dim, dim_to_check)
-            !isnothing(label) && push!(labels_for_di, label)
+    found = Dict{DimsIndex, Any}()
+    for (di, pieces) in pieces_of
+        texts, same = Any[], Any[]
+        for (k, labels) in pairs(p.labels)
+            k isa Integer && labels isa AbstractVector || continue
+            all(js -> allequal(view(labels, js)), Base.values(pieces_of)) || continue
+            push!(allequal(labels) ? same : texts, labels[first(pieces)])
         end
+        ## Without a label that differs, as for `mapping([:a, :a], …)`, the shared one still says more than an index.
+        isempty(texts) && append!(texts, Iterators.filter(!isequal(""), same))
+        isempty(texts) || (found[di] = length(texts) == 1 ? only(texts) : labeljoin(texts, ", "))
     end
-
-    return labels_for_di
-end
-
-# Build a dictionary mapping each DimsIndex in datavalues to its corresponding label.
-# Labels are extracted from the processedlayer's positional argument labels.
-# Labels can be String, RichText, or other types.
-function build_dims_labels_dict(datavalues, processedlayer::ProcessedLayer)
-    layer_shape = shape(processedlayer)
-    dim_labels_dict = Dict{DimsIndex, Any}()
-
-    for di in datavalues
-        labels_for_di = collect_labels_for_dimsindex(di, processedlayer, layer_shape)
-
-        # Join multiple labels with commas, or use the single label directly
-        if !isempty(labels_for_di)
-            dim_labels_dict[di] = length(labels_for_di) == 1 ?
-                only(labels_for_di) :
-                labeljoin(labels_for_di, ", ")
-        end
-    end
-
-    return dim_labels_dict
+    return found
 end
 
 function labeljoin(labels, sep)
@@ -598,10 +527,10 @@ _labeljoin(s1::Makie.RichText, s2::Makie.RichText, sep) = rich(s1, sep, s2)
 
 # Add dimensional labels to the scale properties if datavalues contains DimsIndex entries.
 # Returns the original props if no dims labels are needed, or a new dictionary with :dim_labels added.
-function add_dims_labels_if_needed(props, datavalues, processedlayer::ProcessedLayer)
+function add_dims_labels_if_needed(props, datavalues, values, processedlayer::ProcessedLayer)
     eltype(datavalues) <: Grafico.DimsIndex || return props
 
-    dim_labels_dict = build_dims_labels_dict(datavalues, processedlayer)
+    dim_labels_dict = build_dims_labels_dict(values, processedlayer)
 
     isempty(dim_labels_dict) && return props
 
@@ -612,7 +541,7 @@ function categoricalscales(processedlayer::ProcessedLayer, scale_props, mapped_c
     categoricals = MixedArguments()
     merge!(categoricals, processedlayer.primary)
     for (i, v) in enumerate(processedlayer.positional)
-        iscategoricalcontainer(v) && (categoricals[i] = v)
+        iscategoricalcontainer(v) && store!(categoricals, i, v)
     end
 
     categoricalscales = OrderedDict{KeyType, CategoricalScale}()
@@ -624,7 +553,7 @@ function categoricalscales(processedlayer::ProcessedLayer, scale_props, mapped_c
         props = get_scale_props(scale_props, channeltype, scale_id)
 
         # Add dimensional labels if this scale uses DimsIndex values
-        props = add_dims_labels_if_needed(props, datavalues, processedlayer)
+        props = add_dims_labels_if_needed(props, datavalues, val, processedlayer)
 
         categoricalscales[key] = CategoricalScale(channeltype, datavalues, label, props)
     end
@@ -642,10 +571,10 @@ end
 function continuousscales(processedlayer::ProcessedLayer, scale_props)
     continuous = MixedArguments()
     for (key, v) in pairs(processedlayer.named)
-        iscontinuous(v) && (continuous[key] = v)
+        iscontinuous(v) && store!(continuous, key, v)
     end
     for (i, v) in enumerate(processedlayer.positional)
-        iscontinuous(v) && (continuous[i] = v)
+        iscontinuous(v) && store!(continuous, i, v)
     end
 
     mapped_channels = channel_mapping(processedlayer)
@@ -669,25 +598,13 @@ function continuousscales(processedlayer::ProcessedLayer, scale_props)
     return continuousscales
 end
 
-function extract_single(channel, dict)
-    !haskey(dict, channel) && return nothing
-    subdict = dict[channel]
-    if length(subdict) == 0
-        return nothing
-    elseif length(subdict) > 1
-        error("Found more than one scale for channel $channel for which only one scale is allowed")
-    else
-        return only(values(subdict))
-    end
-end
-
 ## Machinery to convert a `ProcessedLayer` to a grid of slices of `ProcessedLayer`s
 
 function compute_grid_positions(categoricalscales, primary = NamedArguments())::Vector{Tuple{Int, Int}}
 
-    rowscale = extract_single(RowChannel, categoricalscales)
-    colscale = extract_single(ColChannel, categoricalscales)
-    wrapscale = extract_single(WrapChannel, categoricalscales)
+    rowscale = extract_single(:row, categoricalscales)
+    colscale = extract_single(:col, categoricalscales)
+    wrapscale = extract_single(:wrap, categoricalscales)
 
     if !isnothing(wrapscale)
         return haskey(primary, :wrap) ? Tuple{Int, Int}[primary[:wrap]] : Tuple{Int, Int}[position for position in plotvalues(wrapscale)]
@@ -702,38 +619,8 @@ function compute_grid_positions(categoricalscales, primary = NamedArguments())::
     return positions
 end
 
-const MultiChannelScaleDict{T} = OrderedDict{Type{<:VisualChannel}, OrderedDict{Union{Nothing, Symbol}, T}}
 
-# function rescale(p::ProcessedLayer, categoricalscales::MultiChannelScaleDict{CategoricalScale})
-#     mapped_channels = channel_mapping(p)
-
-#     primary = map(keys(p.primary), p.primary) do key, values
-#         channel = hardcoded_or_mapped_channel(p, key, mapped_channels)
-#         scale_id = get(p.scale_mapping, key, nothing)
-#         scale_dict = get(categoricalscales, channel, nothing)
-#         scale = scale_dict === nothing ? nothing : get(scale_dict, scale_id, nothing)
-#         return rescale(values, scale)
-#     end
-#     positional = map(keys(p.positional), p.positional) do key, values
-#         channel = hardcoded_or_mapped_channel(p, key, mapped_channels)
-#         scale_id = get(p.scale_mapping, key, nothing)
-#         scale_dict = get(categoricalscales, channel, nothing)
-#         scale = scale_dict === nothing ? nothing : get(scale_dict, scale_id, nothing)
-#         return rescale.(values, Ref(scale))
-#     end
-
-#     # compute dodging information
-#     dodge = get(categoricalscales, :dodge, nothing)
-#     attributes = if isa(dodge, CategoricalScale)
-#         set(p.attributes, :n_dodge => maximum(plotvalues(dodge)))
-#     else
-#         p.attributes
-#     end
-
-#     return ProcessedLayer(p; primary, positional, attributes)
-# end
-
-function rescale(p::ProcessedLayer, categoricalscales::MultiChannelScaleDict{CategoricalScale})
+function rescale(p::ProcessedLayer, categoricalscales::ScaleDict{CategoricalScale})
     mapped_channels = channel_mapping(p)
 
     primary = NamedArguments()
@@ -741,13 +628,12 @@ function rescale(p::ProcessedLayer, categoricalscales::MultiChannelScaleDict{Cat
         channel = hardcoded_or_mapped_channel(p, key, mapped_channels)
         # we only rescale those columns early that are not used in the plot objects
         # and so will never need any special plot-dependent logic
-        if channel <: Union{ColChannel, RowChannel, GroupChannel, WrapChannel}
+        if channel in (:col, :row, :group, :wrap)
             scale_id = get(p.scale_mapping, key, nothing)
-            scale_dict = get(categoricalscales, channel, nothing)
-            scale = scale_dict === nothing ? nothing : get(scale_dict, scale_id, nothing)
-            primary[key] = rescale(values, scale; allow_continuous = false) # we know these channels are always categorical so we don't the option to mix continuous into it here (like drawing a scatter dot at 1.5 between A and B)
+            scale = get(categoricalscales, ScaleKey(channel, scale_id), nothing)
+            store!(primary, key, rescale(values, scale; allow_continuous = false)) # we know these channels are always categorical so we don't the option to mix continuous into it here (like drawing a scatter dot at 1.5 between A and B)
         else
-            primary[key] = values
+            store!(primary, key, values)
         end
     end
 
@@ -755,7 +641,7 @@ function rescale(p::ProcessedLayer, categoricalscales::MultiChannelScaleDict{Cat
 end
 
 # Determine whether entries from a `ProcessedLayer` should be merged
-function mergeable(processedlayer::ProcessedLayer)
+function mergeable(processedlayer::ProcessedLayer)::Bool
     plottype, primary = processedlayer.plottype, processedlayer.primary
     return mergeable(plottype, primary)
 end
@@ -784,8 +670,10 @@ mergeable(::Type{<:Violin}, primary) = true
 mergeable(::Type{<:Union{BarPlot, CrossBar}}, primary) = true
 # merge waterfall plots
 mergeable(::Type{<:Waterfall}, primary) = true
-# merge dodged boxplots
-mergeable(::Type{<:BoxPlot}, primary) = haskey(primary, :dodge)
+# merge dodged boxplots and rain clouds, so that each knows how many groups share its place
+mergeable(::Type{<:Union{BoxPlot, Makie.RainClouds}}, primary) = haskey(primary, :dodge)
+# merge dodged or stacked histograms, whose groups share their bins
+mergeable(::Type{<:Makie.Hist}, primary) = haskey(primary, :dodge) || haskey(primary, :stack)
 # merge stem plots
 mergeable(::Type{<:Union{Stem}}, primary) = true
 
@@ -808,21 +696,21 @@ function concatenate(pls::AbstractVector{ProcessedLayer})
 
     primary, named = NamedArguments(), NamedArguments()
     for key in keys(pl.primary)
-        primary[key] = reduce(vcat, [fill(pl.primary[key], n) for (pl, n) in zip(pls, ns)])
+        store!(primary, key, reduce(vcat, [fill(pl.primary[key], n) for (pl, n) in zip(pls, ns)]))
     end
     positional = Any[_concat_data([pl.positional[key] for pl in pls]) for key in keys(pl.positional)]
     for key in keys(pl.named)
-        named[key] = _concat_data([pl.named[key] for pl in pls])
+        store!(named, key, _concat_data([pl.named[key] for pl in pls]))
     end
 
     return ProcessedLayer(pl; primary, positional, named)
 end
 
-function append_processedlayers!(pls_grid, processedlayer::ProcessedLayer, categoricalscales::MultiChannelScaleDict{CategoricalScale})
+function append_processedlayers!(pls_grid, processedlayer::ProcessedLayer, categoricalscales::ScaleDict{CategoricalScale})
     processedlayer = rescale(processedlayer, categoricalscales)
     tmp_pls_grid = map(_ -> ProcessedLayer[], pls_grid)
-    for c in CartesianIndices(shape(processedlayer))
-        pl = slice(processedlayer, c)
+    for i in 1:npieces(processedlayer)
+        pl = slice(processedlayer, i)
         gridpositions = compute_grid_positions(categoricalscales, pl.primary)
         for (i, j) in gridpositions
             push!(tmp_pls_grid[i, j], pl)
@@ -840,64 +728,3 @@ function append_processedlayers!(pls_grid, processedlayer::ProcessedLayer, categ
     end
     return pls_grid
 end
-
-## Attribute processing
-
-"""
-    compute_attributes(pl::ProcessedLayer, categoricalscales, continuousscales_grid, continuousscales)
-
-Process attributes of a `ProcessedLayer`. In particular,
-- remove Grafico-specific layout attributes,
-- opt out of Makie cycling mechanism,
-- customize behavior of `color` (implementing `alpha` transparency),
-- customize behavior of bar `width` (default to one unit when not specified),
-- set correct `colorrange`.
-Return computed attributes.
-"""
-function compute_attributes(
-        pl::ProcessedLayer,
-        categoricalscales,
-        continuousscales_grid::AbstractMatrix,
-        continuousscales::MultiChannelScaleDict{ContinuousScale}
-    )
-    plottype, primary, named, attributes = pl.plottype, pl.primary, pl.named, pl.attributes
-
-    attrs = NamedArguments()
-    merge!(attrs, attributes)
-    merge!(attrs, primary)
-    merge!(attrs, named)
-
-    # # implement alpha transparency
-    # alpha = get(attrs, :alpha, automatic)
-    # color = get(attrs, :color, automatic)
-    # (color !== automatic) && (alpha !== automatic) && (color = (color, alpha))
-
-    # opt out of the default cycling mechanism
-    cycle = nothing
-
-    merge!(attrs, NamedArguments(pairs(valid_options(; color, cycle))))
-
-    # avoid automatic bar width computation in Makie (issue #277)
-    # sensible default for dates (isse #369)
-    # TODO: consider only doing this for categorical scales or dates
-    if (plottype <: Union{BarPlot, BoxPlot, CrossBar, Violin}) && !haskey(attrs, :width)
-        xscale = get(continuousscales, 1, nothing)
-        width = if isnothing(xscale)
-            1
-        else
-            min, max = xscale.extrema
-            elementwise_rescale(oneunit(max - min))
-        end
-        attrs[:width] = width
-    end
-
-    # Match colorrange extrema
-    # TODO: might need to change to support temporal color scale
-    # TODO: maybe use plottype to infer whether this should be passed or not
-    colorscale = get(continuousscales, :color, nothing)
-    !isnothing(colorscale) && (attrs[:colorrange] = colorscale.extrema)
-
-    # remove unnecessary information
-    return filterkeys(!in((:col, :row, :wrap, :alpha, :group)), attrs)
-end
-

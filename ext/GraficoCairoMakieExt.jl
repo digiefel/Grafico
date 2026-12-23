@@ -80,6 +80,11 @@ escape(s) = replace(s, "&" => "&amp;", "\"" => "&quot;", "<" => "&lt;")
     colorbuffer(figure(data(rows) * mapping(:y) * visual(Hist; bins = 4)))
     colorbuffer(figure(data(rows) * mapping(:x, :y; col = :chip) * visual(Lines)))
     colorbuffer(figure(Graphic([groups * visual(Scatter) data(rows) * mapping(binned(:chip), :y) * apply(:y => sum) * visual(BarPlot)])))
+    colorbuffer(figure(data(rows) * mapping(binned(:chip), :y) * visual(BoxPlot)))
+    colorbuffer(figure(data(rows) * mapping(binned(:chip), :y) * visual(Violin)))
+    colorbuffer(figure(data(rows) * mapping(:y; color = binned(:chip)) * visual(Density)))
+    colorbuffer(figure(data(rows) * mapping(:x, binned(:chip), :y) * visual(Heatmap)))
+    colorbuffer(figure(data(rows) * mapping(:x, :y; color = :y) * visual(Scatter)))
 end
 
 end

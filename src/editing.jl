@@ -107,7 +107,7 @@ _own(plot::Graphic, line::Int) = plot.lines[line].layers.layer
 # A named line that is a single step, such as `f = apply(...)`, is the layer of that step.
 function _own(plot::Graphic, name::Symbol)
     layer = _named(plot, name).layer
-    return layer isa Union{Layer,Layers} ? layer : Layer(; transformation=layer)
+    return layer isa Union{Layer,Layers} ? layer : Layer(; steps=Any[layer])
 end
 _named(plot::Graphic, name::Symbol) = plot.steps[findfirst(step -> first(step) === name, plot.steps)][2]
 
@@ -130,7 +130,7 @@ end
 
 # The layer with its steps replaced by `f(steps)`, such as `[apply(:y => mean), visual(Lines)]`.
 _with_steps(f, layer::Layer) =
-    Layer(foldl(⨟, f(steps(layer.transformation)); init=identity), layer.data, layer.positional, layer.named)
+    Layer(collect(Any, f(layer.steps)), layer.data, layer.positional, layer.named)
 _with_steps(f, layers::Layers) = Layers([_with_steps(f, layer) for layer in layers.layers])
 
 # The steps with the last visual replaced by `f(visual)`, or with `f(visual())` added after them.
@@ -190,8 +190,8 @@ as its header.
 function add_line(plot::Graphic, layer)
     if plot.header === nothing && length(plot.lines) == 1 && only(plot.lines).layers.layer isa Layer
         own = only(plot.lines).layers.layer
-        plot = Accessors.setproperties(plot; header=Layer(identity, own.data, own.positional, own.named),
-            lines=[PlotLine(InputLine(Layer(; transformation=own.transformation), nothing), Symbol[], only(plot.lines).drawn)])
+        plot = Accessors.setproperties(plot; header=Layer(Any[], own.data, own.positional, own.named),
+            lines=[PlotLine(InputLine(Layer(; steps=own.steps), nothing), Symbol[], only(plot.lines).drawn)])
     end
     return Accessors.@set plot.lines = [plot.lines; PlotLine(InputLine(layer, nothing), Symbol[], true)]
 end
@@ -236,7 +236,7 @@ function set_mapping(plot::Graphic, line::Union{Nothing,Int,Symbol}, role::Symbo
             empty!(positional)
         end
         value === nothing ? (haskey(named, role) && delete!(named, role)) : (named[role] = value)
-        return Layer(layer.transformation, layer.data, positional, named)
+        return Layer(layer.steps, layer.data, positional, named)
     end
     return _with_own(changed, plot, line)
 end
@@ -249,7 +249,7 @@ The plot with the steps of `line` before its visual replaced by `analysis`, such
 name, `:f`.
 """
 function set_analysis(plot::Graphic, line::Union{Int,Symbol}, analysis)
-    added = analysis === nothing ? Any[] : analysis isa Layer ? steps(analysis.transformation) : Any[analysis]
+    added = analysis === nothing ? Any[] : analysis isa Layer ? analysis.steps : Any[analysis]
     return _with_own(layer -> _with_steps(found -> [added; filter(step -> step isa Visual, found)], layer), plot, line)
 end
 
@@ -272,8 +272,8 @@ function set_scale(plot::Graphic, role::Symbol, key::Symbol, value)
     end
     scales_vec = copy(plot.scales)
     i = findlast(pair -> first(pair) === role, scales_vec)
-    prev = i === nothing ? (;) : (last(scales_vec[i]) isa NamedTuple ? last(scales_vec[i]) : NamedTuple(pairs(_normalize_scale_value(role, last(scales_vec[i])))))
-    settings = _set_key(prev, key, value)
+    settings = i === nothing ? NamedArguments() : copy(last(scales_vec[i]))
+    value === nothing ? delete!(settings, key) : (settings[key] = value)
     i === nothing ? push!(scales_vec, role => settings) : (scales_vec[i] = role => settings)
     filter!(pair -> !isempty(last(pair)), scales_vec)
     return Accessors.@set plot.scales = scales_vec
@@ -304,7 +304,7 @@ end
 
 # The plot without the sizes of the columns or the rows that a legend or a colorbar enters or leaves
 # when its settings change from `old` to `new`, such as from `position = :right` to `show = false`.
-function _without_moved_sizes(plot::Graphic, old::NamedTuple, new::NamedTuple)
+function _without_moved_sizes(plot::Graphic, old::NamedTuple, new::NamedTuple)::Graphic
     side(settings) = get(settings, :show, true) ? get(settings, :position, :right) : :hidden
     (side(old) === side(new) || plot.layout === nothing) && return plot
     for (key, sides) in ((:colsizes, (:left, :right)), (:rowsizes, (:top, :bottom)))
@@ -324,14 +324,14 @@ The four-argument form sets a key inside a theme block such as `:Axis`, `:Legend
 for example `set_theme(plot, :Legend, :position, :top)`. Moving a `Legend` or `Colorbar` into or
 out of a column or row clears the corresponding `colsizes` or `rowsizes` of [`Layout`](@ref).
 """
-function set_theme(plot::Graphic; base=:keep, key::Union{Nothing,Symbol}=nothing, value=nothing)
+function set_theme(plot::Graphic; base=:keep, key::Union{Nothing,Symbol}=nothing, value=nothing)::Graphic
     old = something(plot.theme, PlotTheme(nothing, (;)))
     settings = key === nothing ? old.settings : _set_key(old.settings, key, value)
     theme = PlotTheme(base === :keep ? old.base : base, settings)
     return Accessors.@set plot.theme = theme.base === nothing && isempty(theme.settings) ? nothing : theme
 end
 
-function set_theme(plot::Graphic, block::Symbol, key::Symbol, value)
+function set_theme(plot::Graphic, block::Symbol, key::Symbol, value)::Graphic
     old_block = _theme_block(plot.theme, block)
     new_block = _set_key(old_block, key, value)
     if block === :Legend && key === :position && value !== :inside
@@ -352,7 +352,7 @@ sets it, such as `set_inset(plot, 1, :bbox, (0.1, 0.4, 0.6, 0.9))`.
 function set_inset(plot::Graphic, index::Int, key::Symbol, value)
     old = plot.insets[index]
     fields = (:visible, :bbox, :xlimits, :ylimits, :show_box)
-    settings = merge((; (k => getfield(old, k) for k in fields)...), old.kwargs)
+    settings = merge((; (k => getfield(old, k) for k in fields)...), (; pairs(old.kwargs)...))
     settings = key in fields && value === nothing ? Base.structdiff(settings, NamedTuple{(key,)}) : _set_key(settings, key, value)
     insets = copy(plot.insets)
     insets[index] = inset(; settings...)
@@ -380,8 +380,9 @@ The plot with the layout setting `key` set to `value`, as `Layout(key = value)` 
 `set_layout(plot, :colsizes, [Relative(0.6), Relative(0.4)])`. A `value` of `nothing` removes the
 setting.
 """
-function set_layout(plot::Graphic, key::Symbol, value)
-    settings = _set_key(plot.layout === nothing ? (;) : plot.layout.settings, key, value)
+function set_layout(plot::Graphic, key::Symbol, value)::Graphic
+    settings = plot.layout === nothing ? NamedArguments() : copy(plot.layout.settings)
+    value === nothing ? delete!(settings, key) : (settings[key] = value)
     return Accessors.@set plot.layout = isempty(settings) ? nothing : Layout(settings)
 end
 

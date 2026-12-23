@@ -101,25 +101,36 @@ function _share_layout_ticks!(groups, dimension)
     end
 end
 
+# A label of axes in a grid: the rows and columns it spans, its block, the name and side of its axis, and its text.
+const LayoutLabel = @NamedTuple{rows::UnitRange{Int}, cols::UnitRange{Int}, axis::Makie.BlockSpec, name::Symbol, side::Symbol, text::Any}
+
 # The labels of the axes in `cells`: those of single panels, and those that a plot with facets draws for
 # several of its panels, whose `axis` is the block of the label.
-function _layout_labels(cells, dimension)
-    found = NamedTuple[]
-    function add!(child::Makie.BlockSpec, rows, cols)
-        given(key, default) = _unobserve(get(child.kwargs, key, default))
-        span = findfirst(hook -> hook isa _SpanLabelHook, collect(child.then_funcs))
-        if child.type === :Label && span !== nothing
-            hook = collect(child.then_funcs)[span]
-            axis_letter(hook.name) === dimension &&
-                push!(found, (; rows, cols, axis = child, name = hook.name, side = hook.at, text = given(:text, "")))
-        elseif child.type === :Axis && axis_name(child, dimension) !== nothing && given(Symbol(dimension, :labelvisible), true)
-            text = something(given(Symbol(dimension, :label), ""), "")
-            text == "" || push!(found, (; rows, cols, axis = child, name = axis_name(child, dimension), side = _axis_side(child, dimension), text))
-        end
+function _layout_labels(cells, dimension::Symbol)::Vector{LayoutLabel}
+    found = LayoutLabel[]
+    for (position, child) in cells
+        _add_layout_labels!(found, child, position[1], position[2], dimension)
     end
-    add!(child::Makie.GridLayoutSpec, rows, cols) = foreach(((_, inner),) -> add!(inner, rows, cols), child.content)
-    foreach(((position, child),) -> add!(child, position[1], position[2]), cells)
     return found
+end
+
+# Add the labels of `dimension` that `child`, in the cells at `rows` and `cols`, holds to `found`.
+function _add_layout_labels!(found::Vector{LayoutLabel}, child::Makie.BlockSpec, rows, cols, dimension::Symbol)
+    given(key, default) = _unobserve(get(child.kwargs, key, default))
+    span = findfirst(hook -> hook isa _SpanLabelHook, collect(child.then_funcs))
+    if child.type === :Label && span !== nothing
+        hook = collect(child.then_funcs)[span]
+        axis_letter(hook.name) === dimension &&
+            push!(found, (; rows, cols, axis = child, name = hook.name, side = hook.at, text = given(:text, "")))
+    elseif child.type === :Axis && axis_name(child, dimension) !== nothing && given(Symbol(dimension, :labelvisible), true)
+        text = something(given(Symbol(dimension, :label), ""), "")
+        text == "" || push!(found, (; rows, cols, axis = child, name = axis_name(child, dimension), side = _axis_side(child, dimension), text))
+    end
+end
+function _add_layout_labels!(found::Vector{LayoutLabel}, child::Makie.GridLayoutSpec, rows, cols, dimension::Symbol)
+    for (_, inner) in child.content
+        _add_layout_labels!(found, inner, rows, cols, dimension)
+    end
 end
 
 function _remove_block!(grid::Makie.GridLayoutSpec, block)
@@ -136,37 +147,70 @@ end
 
 # Draw the labels of `name` as `mode` says: one for all panels, or one for each row or column of them. `alone`
 # tells that no other axis has labels on the same side. `records` are the axes with that name.
-function _share_layout_labels!(cells, labels, records, dimension, name, mode; alone::Bool)
+function _share_layout_labels!(cells::Vector{Pair{Any,Any}}, labels::Vector{LayoutLabel}, records, dimension::Symbol,
+        name::Symbol, mode::Symbol; alone::Bool)
     (mode === :none || length(labels) < 2) && return
     if mode === :all
-        allequal(label.text for label in labels) || different_labels(name, unique(label.text for label in labels))
+        texts = Any[]
+        for label in labels
+            label.text in texts || push!(texts, label.text)
+        end
+        length(texts) == 1 || different_labels(name, texts)
         side = first(labels).side
-        if alone && allequal(label.side for label in labels)
-            across, along = dimension === :x ? (:rows, :cols) : (:cols, :rows)
-            outer = side in (:left, :top) ? first : last
-            edge = (side in (:left, :top) ? minimum : maximum)(outer(label[across]) for label in labels)
-            reference = first(filter(label -> outer(label[across]) == edge, labels)).axis
+        if alone && all(label -> label.side === side, labels)
+            ## The rows of an x axis's label stand across the panels, and its columns along them.
+            across(item)::UnitRange{Int} = dimension === :x ? item.rows : item.cols
+            along(item)::UnitRange{Int} = dimension === :x ? item.cols : item.rows
+            start = side in (:left, :top)
+            outer(range::UnitRange{Int}) = start ? first(range) : last(range)
+            edge = outer(across(first(labels)))
+            low, high = typemax(Int), typemin(Int)
+            for label in labels
+                edge = start ? min(edge, outer(across(label))) : max(edge, outer(across(label)))
+                low, high = min(low, first(along(label))), max(high, last(along(label)))
+            end
+            reference = first(labels).axis
+            for label in labels
+                if outer(across(label)) == edge
+                    reference = label.axis
+                    break
+                end
+            end
             ## The label stands beside the numbers of all axes at the edge.
-            axes = [record.axis for record in records if record.side === side && outer(record[across]) == edge]
+            axes = Makie.BlockSpec[]
+            for record in records
+                record.side === side && outer(across(record)) == edge && push!(axes, record.axis)
+            end
             text = span_label(axes, _label_attributes(reference, dimension), name, side)
-            foreach(label -> _hide_layout_label!(cells, label, dimension; explicit = true), labels)
-            range = minimum(first(label[along]) for label in labels):maximum(last(label[along]) for label in labels)
-            position = (; left = Left(), right = Right(), top = Top(), bottom = Bottom())[side]
-            push!(cells, ((dimension === :x ? (edge:edge, range) : (range, edge:edge))..., position) => text)
+            for label in labels
+                _hide_layout_label!(cells, label, dimension; explicit = true)
+            end
+            position = side === :left ? Left() : side === :right ? Right() : side === :top ? Top() : Bottom()
+            area = dimension === :x ? (edge:edge, low:high) : (low:high, edge:edge)
+            push!(cells, Pair{Any,Any}((area..., position), text))
             return
         end
     end
     ## An inner panel keeps a label that differs from that of the next one.
     for group in _layout_groups(labels, dimension, dimension === :x ? :colwise : :rowwise)
-        same(label) = filter(other -> other.text == label.text, group)
-        foreach(label -> _hide_layout_label!(cells, label, dimension), filter(label -> _has_outside_neighbour(label, same(label), dimension), group))
+        hidden = LayoutLabel[]
+        for label in group
+            same = LayoutLabel[]
+            for other in group
+                other.text == label.text && push!(same, other)
+            end
+            _has_outside_neighbour(label, same, dimension) && push!(hidden, label)
+        end
+        for label in hidden
+            _hide_layout_label!(cells, label, dimension)
+        end
     end
 end
 
 # The text and style of a label as attributes of a Makie axis, such as `ylabelcolor`.
 function _label_attributes(block::Makie.BlockSpec, dimension)
-    block.type === :Label || return NamedArguments(key => _unobserve(value) for (key, value) in block.kwargs)
-    return NamedArguments(Symbol(dimension, :label, part) => block.kwargs[key]
+    block.type === :Label || return Dict{Symbol,Any}(key => _unobserve(value) for (key, value) in block.kwargs)
+    return Dict{Symbol,Any}(Symbol(dimension, :label, part) => block.kwargs[key]
         for (part, key) in (Symbol("") => :text, :color => :color, :font => :font, :size => :fontsize))
 end
 
@@ -232,9 +276,9 @@ const _PANEL_LAYOUT_KEYS = (:linkxaxes, :linkyaxes, :sharexlabel, :shareylabel, 
     :legendposition, _FACETING_KEYS...)
 
 # The settings come in a dictionary, so that the function compiles once for any of them.
-function _layout_spec(original::Makie.GridLayoutSpec, given::NamedTuple)::Makie.GridLayoutSpec
+function _layout_spec(original::Makie.GridLayoutSpec, given::NamedArguments)::Makie.GridLayoutSpec
     settings = Dict{Symbol,Any}()
-    for (key, value) in pairs(given)
+    for (key, value) in given
         settings[key] = _unobserve(value)
     end
     return _layout_spec(original, settings)

@@ -1,51 +1,20 @@
 using Makie: Makie, Colorbar, RGBAf, cgrad
 
-function colorbar!(
-        fg::FigureGrid; position = :right,
-        vertical = default_isvertical(position), kwargs...
-    )
-
-    guide_pos = guides_position(fg.figure, position)
-    return colorbar!(guide_pos, fg; vertical, kwargs...)
-end
-
-"""
-    colorbar!(figpos, grid; kwargs...)::Vector{Colorbar}
-
-Compute zero or more colorbars for `grid` (which should be the output of `Grafico.draw!`) and draw them in a
-nested `GridLayout` in position `figpos`. One colorbar will be drawn for each applicable scale.
-Attributes allowed in `kwargs` are the same as `MakieLayout.Colorbar`.
-
-!!! note
-    Before Grafico v0.10, this function returned `Union{Nothing,Colorbar}`
-    because multiple colorbars in a single figure were not supported. The name of the
-    function was kept singular **colorbar** to be less breaking.
-"""
-function colorbar!(figpos, grid; vertical = true, kwargs...)
-    colorbars = compute_colorbars(grid)
-    return [Colorbar(figpos[(vertical ? (1, i) : (i, 1))...]; colorbar..., vertical, kwargs...) for (i, colorbar) in enumerate(colorbars)]
-end
-
-compute_colorbars(fg::FigureGrid) = compute_colorbars(fg.grid)
-
 function should_use_colorbar(colorscale::CategoricalScale)::Bool
-    colorbar = colorscale.props.channelprops.colorbar::Union{Makie.Automatic, Bool}
-    return colorbar === Makie.automatic ? is_binned(colorscale) : colorbar
+    colorbar = colorscale.settings[:colorbar]::Union{Makie.Automatic, Bool}
+    return colorbar === Makie.automatic ? !isempty(colorscale.data) && is_binned(colorscale) : colorbar
 end
 
-function compute_colorbars(grid::Matrix{<:Union{AxisEntries, AxisSpecEntries}})::Vector{Any}
+function compute_colorbars(grid::Matrix{AxisSpecEntries})::Vector{Any}
     colorbars = Any[]
-    catscales = get(first(grid).categoricalscales, ColorChannel, nothing)
-    if catscales !== nothing
-        for catscale in values(catscales)
-            should_use_colorbar(catscale) && push!(colorbars, categorical_colorbar(catscale))
-        end
+    for (key, catscale) in first(grid).categoricalscales
+        key.role === :color && should_use_colorbar(catscale) && push!(colorbars, categorical_colorbar(catscale))
     end
     ## The continuous color scales of all axes, merged by name.
-    merged = OrderedDict{Union{Nothing, Symbol}, ContinuousScale}()
-    for ae in grid
-        scales = get(ae.continuousscales, ColorChannel, nothing)
-        scales === nothing || mergewith!(mergescales, merged, scales)
+    merged = ScaleDict{ContinuousScale}()
+    for ae in grid, (key, scale) in ae.continuousscales
+        key.role === :color || continue
+        merged[key] = haskey(merged, key) ? mergescales(merged[key], scale) : scale
     end
     for colorscale in values(merged)
         push!(colorbars, continuous_colorbar(colorscale))
@@ -61,13 +30,13 @@ function continuous_colorbar(colorscale::ContinuousScale)
 
     limits = collect(limits)
 
-    colormap = @something colorscale.props.channelprops.colormap default_colormap()
+    colormap = @something colorscale.settings[:colormap] default_colormap()
     colormap_colors = Makie.to_colormap(colormap)
 
-    lowclip = is_lowclipped ? @something(colorscale.props.channelprops.lowclip, colormap_colors[1]) : Makie.automatic
-    highclip = is_highclipped ? @something(colorscale.props.channelprops.highclip, colormap_colors[end]) : Makie.automatic
+    lowclip = is_lowclipped ? @something(colorscale.settings[:lowclip], colormap_colors[1]) : Makie.automatic
+    highclip = is_highclipped ? @something(colorscale.settings[:highclip], colormap_colors[end]) : Makie.automatic
 
-    scale = something(colorscale.props.channelprops.scale, identity)
+    scale = something(colorscale.settings[:scale], identity)
 
     return (;
         label,

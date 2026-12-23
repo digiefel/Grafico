@@ -42,16 +42,15 @@ end
 shape(pl::ProcessedLayer) = Broadcast.combine_axes(values(pl.primary)..., pl.positional..., values(pl.named)...)
 
 function shape(l::Layer)
-    containers = (l.positional, values(l.named))
-    wrap(x::AbstractArray) = x
-    wrap(x) = fill(x, ())
-    extract(x) = x
-    extract(x::Pair) = x[1]
-
-    wrappedvars = (wrap(extract(v)) for vs in containers for v in vs)
-
+    wrappedvars = (as_array(selected(v)) for vs in (l.positional, values(l.named)) for v in vs)
     return Broadcast.combine_axes(wrappedvars...)
 end
+# The array of a value of a mapping, or a zero-dimensional array that holds it.
+as_array(x::AbstractArray) = x
+as_array(x) = fill(x, ())
+# The value of a mapping without its title or function after `=>`.
+selected(x) = x
+selected(x::Pair) = x[1]
 
 function assert_equal(a, b)
     if !isequal(a, b)
@@ -68,38 +67,47 @@ function getnewindex(u, c)
     return v[Broadcast.newindex(v, c)]
 end
 
-function subgroups(vs, perm, rgs, axs)
-    return map(Iterators.product(rgs, CartesianIndices(axs))) do (rg, c)
-        v = getnewindex(vs, c)
-        return ndims(v) == 0 || rg === (:) ? v : view(v, perm[rg])
-    end
-end
-
-function shiftdims(v)
-    w = Broadcast.broadcastable(v)
-    return ndims(w) == 0 ? w[] : reshape(w, 1, axes(w)...)
-end
-
-function group(processedlayer::ProcessedLayer)
+# The pieces of `p`: the groups of its rows in each cell of its mappings, of which a list such as
+# `mapping([:a, :b])` makes one for each column. Each argument of the result holds one entry for each
+# piece, in order: the values of the rows of the piece, or for a role that groups rows, such as `color`,
+# one value for each row. With `pregrouped`, each cell is one piece.
+function group(p::ProcessedLayer; pregrouped::Bool = false)::ProcessedLayer
     grouping = AbstractVector[]
-    for v in values(processedlayer.primary)
-        ndims(v) == 0 && push!(grouping, only(v))
+    if !pregrouped
+        for v in values(p.primary)
+            ndims(v) == 0 && push!(grouping, only(v))
+        end
     end
     perm, rgs = permutation_ranges(grouping)
-    axs = shape(processedlayer)
-
+    cells = CartesianIndices(shape(p))
+    function pieces(vs)
+        found = Any[]
+        for c in cells, rg in rgs
+            v = getnewindex(vs, c)
+            push!(found, ndims(v) == 0 || rg === (:) ? v : v[perm[rg]])
+        end
+        isempty(found) || return map(identity, found)
+        ## Without rows, the type of the values still tells categories from numbers.
+        return typeof(getnewindex(vs, first(cells)))[]
+    end
     primary, named, labels = NamedArguments(), NamedArguments(), MixedArguments()
-    for (k, vs) in pairs(processedlayer.primary)
-        primary[k] = subgroups(vs, perm, rgs, axs)
+    for (k, vs) in pairs(p.primary)
+        store!(primary, k, pieces(vs))
     end
-    positional = Any[subgroups(vs, perm, rgs, axs) for vs in processedlayer.positional]
-    for (k, vs) in pairs(processedlayer.named)
-        named[k] = subgroups(vs, perm, rgs, axs)
+    positional = Any[pieces(vs) for vs in p.positional]
+    for (k, vs) in pairs(p.named)
+        store!(named, k, pieces(vs))
     end
-    for (k, v) in pairs(processedlayer.labels)
-        labels[k] = shiftdims(v)
+    ## A label belongs to a cell, so each group of the cell takes it. Without rows there are no groups, and
+    ## the labels stay for the scales of the categories.
+    for (k, v) in pairs(p.labels)
+        found = Any[]
+        for c in cells, _ in 1:max(length(rgs), 1)
+            push!(found, getnewindex(v, c))
+        end
+        store!(labels, k, map(identity, found))
     end
-    return ProcessedLayer(processedlayer; primary, positional, named, labels)
+    return ProcessedLayer(p; primary, positional, named, labels)
 end
 
 function getlabeledarray(layer::Layer, s, float::Bool = true)
@@ -174,27 +182,29 @@ function process_mappings(layer::Layer)
     for (i, v) in enumerate(layer.positional)
         label, values = getlabeledarray(layer, v)
         push!(positional, values)
-        labels[i] = label
+        store!(labels, i, label)
     end
-    ## The values of `col`, `group` and the other roles that are always categories keep their type, so that
+    ## The values of `col`, `dodge` and the other roles that are always categories keep their type, so that
     ## the year 2001 stays `2001`.
     for (k, v) in pairs(layer.named)
-        label, values = getlabeledarray(layer, v, hardcoded_mapping(k) === nothing)
-        named[k] = values
-        labels[k] = label
+        label, values = getlabeledarray(layer, v, !always_categories(k))
+        store!(named, k, values)
+        store!(labels, k, label)
     end
 
-    # we know that the hardcoded mappings are categorical, so we can just always sort
-    # those into primary even if users pass something like integers, which is very common
-    primary, named = separate_by_key_value((k, v) -> hardcoded_mapping(k) !== nothing || iscategoricalcontainer(v), named)
+    # these roles are categorical, so we can just always sort them into primary
+    # even if users pass something like integers, which is very common
+    primary, named = separate_by_key_value((k, v) -> always_categories(k) || iscategoricalcontainer(v), named)
 
     return ProcessedLayer(; primary, positional, named, labels)
 end
 
-analysis_typename(f::ComposedFunction) = analysis_typename(f.inner)
+# Whether the role `key` only tells groups apart, so that its values are categories even if they are numbers.
+always_categories(key::Symbol) = hardcoded_mapping(key) !== nothing || key in (:dodge, :stack, :side)
+
 analysis_typename(f) = nameof(typeof(f))
 
-function process(layer::Layer, axis_transforms = OrderedDict{Type{<:VisualChannel}, Base.Callable}())::ProcessedLayers
+function process(layer::Layer, axis_transforms = OrderedDict{Symbol, Base.Callable}())::ProcessedLayers
     ready = prepared(place_arguments(layer))
     ready isa Layer && return process_prepared(ready, axis_transforms)
     return ProcessedLayers(reduce(vcat, [process_prepared(prepared(l), axis_transforms).layers for l in ready.layers]))
@@ -202,36 +212,18 @@ end
 
 function process_prepared(layer::Layer, axis_transforms)
     processedlayer = process_mappings(layer)
-    grouped_entry = if layer.data === Pregrouped()
-        # For pregrouped data, apply shiftdims to match the structure of grouped data
-        # This adds a leading dimension to both data and labels
-        # TODO: determine if this is all really needed or if shiftdims can be removed completely at some point
-        primary, named, labels = NamedArguments(), NamedArguments(), MixedArguments()
-        for (k, v) in pairs(processedlayer.primary)
-            primary[k] = shiftdims(v)
-        end
-        positional = Any[shiftdims(v) for v in processedlayer.positional]
-        for (k, v) in pairs(processedlayer.named)
-            named[k] = shiftdims(v)
-        end
-        for (k, v) in pairs(processedlayer.labels)
-            labels[k] = shiftdims(v)
-        end
-        ProcessedLayer(processedlayer; primary, positional, named, labels)
-    else
-        group(processedlayer)
-    end
+    grouped_entry = group(processedlayer; pregrouped = layer.data === Pregrouped())
     primary = NamedArguments()
     for (k, vs) in pairs(grouped_entry.primary)
-        primary[k] = map(getuniquevalue, vs)
+        store!(primary, k, map(getuniquevalue, vs))
     end
     transformed = try
-        layer.transformation(ProcessedLayer(grouped_entry; primary, axis_transforms))
+        foldl((processed, step) -> step(processed), layer.steps; init = ProcessedLayer(grouped_entry; primary, axis_transforms))
     catch e
         (e isa ScaleDomainError && e.analysis === nothing) ? e : rethrow()
     end
     if transformed isa ScaleDomainError
-        throw(ScaleDomainError(transformed.forward, transformed.value, analysis_typename(layer.transformation), transformed.channel))
+        throw(ScaleDomainError(transformed.forward, transformed.value, analysis_typename(first(layer.steps)), transformed.channel))
     end
     found = ProcessedLayer[]
     for transformed_processlayer in (ProcessedLayers(transformed)::ProcessedLayers).layers
@@ -269,7 +261,7 @@ placeable(T::DataType) = scientific_type(T) !== categorical
 placeable(::Type{Union{}}) = true
 
 # Channels whose roles take any column, since they only split rows or draw values as they are.
-const SPLITTING = Union{GroupChannel, WrapChannel, RowChannel, ColChannel, DodgeXChannel, DodgeYChannel, StackChannel, ViolinSideChannel, PlaceholderChannel}
+const SPLITTING = (:group, :wrap, :row, :col, :dodge_x, :dodge_y, :stack, :side, :placeholder)
 
 # The layer, checked for strings and other values that a scale cannot place unless binned, turned
 # by its binned argument when its plot type has an orientation, and with bins of numbers in its
@@ -281,8 +273,8 @@ function binned_positions(p::ProcessedLayer)
     role(key::Symbol) = string(key)
     for arguments in (pairs(p.positional), pairs(p.named), pairs(p.primary)), (key, values) in arguments
         channel = get(mapping, key, nothing)
-        channel isa Type || continue
-        channel <: SPLITTING && continue
+        channel isa Symbol || continue
+        channel in SPLITTING && continue
         ## The values of a role in `primary` are one value for each group; the others hold a vector for each group.
         all_placeable = true
         for group in values

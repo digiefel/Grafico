@@ -57,7 +57,7 @@ function (m::MarkVisual)(input::ProcessedLayer)
         delete!(primary, key)
     end
     return ProcessedLayer(input; plottype = MarkPlot, named, primary,
-        attributes = merge(input.attributes, NamedArguments(:mark => m.mark, :fields => m.constants)))
+        attributes = merge(input.attributes, Dict{Symbol,Any}(:mark => m.mark, :fields => m.constants)))
 end
 
 # The number of rows of each group of a layer.
@@ -70,22 +70,22 @@ end
 # The settings of a mark that are no field and go through a scale, as the attributes of the same name
 # do for a plot type.
 plot_attribute_channels(::Type{<:MarkPlot}) =
-    Pair{Any,Any}[:color => ColorChannel, :markersize => SizeChannel, :linewidth => LineWidthChannel,
-                  :linestyle => LineStyleChannel, :marker => MarkerChannel]
+    Pair{Any,Any}[:color => :color, :markersize => :markersize, :linewidth => :linewidth,
+                  :linestyle => :linestyle, :marker => :marker]
 
 """
-    mark_channel(Mark, name) -> Union{Type,Nothing}
+    mark_channel(Mark, name) -> Union{Symbol,Nothing}
 
-The channel through whose scale the column mapped to `name` goes, for the mark type `Mark`: the
-channel type of the field `name`, such as `ColorChannel` for `color::ColorChannel`, or `nothing`
+The role through whose scale the column mapped to `name` goes, for the mark type `Mark`: the
+role of the type of the field `name`, such as `:color` for `color::ColorChannel`, or `nothing`
 for a field of any other type, whose column arrives as it is. A setting that is no field goes
 through the scale of the Makie attribute of the same name, such as `color`.
 """
 mark_channel(M::Type, name::Symbol) = name in fieldnames(M) ? _field_channel(fieldtype(M, name)) :
     get(Dict(plot_attribute_channels(MarkPlot)), name, nothing)
 _field_channel(::Type) = nothing
-_field_channel(C::Type{<:ValueChannel}) = C
-_field_channel(::Type{<:AbstractVector{C}}) where {C<:ValueChannel} = C
+_field_channel(C::Type{<:ValueChannel}) = role(C)
+_field_channel(::Type{<:AbstractVector{C}}) where {C<:ValueChannel} = role(C)
 
 # The channels of a mark come from the types of the fields of its struct.
 function channel_mapping(P::Type{<:MarkPlot}, attributes, scitypes::Vector{ScientificType})::ChannelMapping
@@ -208,7 +208,7 @@ _named(fields::Makie.Attributes) = (; (Symbol(k) => Makie.to_value(v) for (k, v)
 # A mark with all its fields fixed in `visual` is a shape, which `T`, `U` and `R` move.
 _fixes_all(m::MarkVisual, ::Layer) = all(name -> name in (:x, :y) || haskey(m.constants, name), fieldnames(m.mark))
 _at_origin(::MarkVisual, layer::Layer) =
-    layer.data === nothing && fixes_all(layer) ? Layer(layer.transformation, nothing, Any[[0.0], [0.0]], layer.named, false) : nothing
+    layer.data === nothing && fixes_all(layer) ? Layer(layer.steps, nothing, Any[[0.0], [0.0]], layer.named, false) : nothing
 _fixed_shape(m::MarkVisual, ::Layer) = _mark_shape(m.mark, (), m.constants, identity)
 
 # A mark appears in a legend as a circle, with the colour and the size that the scales of its roles
@@ -221,7 +221,7 @@ function legend_elements(T::Type{MarkPlot}, attributes, scale_args::MixedArgumen
         end
         return fallback
     end
-    return [MarkerElement(color = scaled_value(ColorChannel, :black), marker = :circle, markersize = scaled_value(SizeChannel, 12))]
+    return [MarkerElement(color = scaled_value(:color, :black), marker = :circle, markersize = scaled_value(:markersize, 12))]
 end
 
 ## Marks of Grafico

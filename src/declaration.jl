@@ -94,7 +94,7 @@ struct PlotLine
 end
 
 # A line that gives a Makie theme, such as `Theme(fontsize = 18)` or `theme_blank()`.
-is_theme_call(line) = Meta.isexpr(line, :call) && (line.args[1] === :Theme || startswith(string(line.args[1]), "theme_"))
+is_theme_call(line)::Bool = Meta.isexpr(line, :call) && (line.args[1] === :Theme || startswith(string(line.args[1]), "theme_"))
 
 # The `theme(...)` line of a plot: one of Makie's themes by name, such as `:dark` for `theme_dark` or
 # `:default`, or `nothing` for the theme in use, and the settings that change it.
@@ -150,15 +150,15 @@ need their data, and later changes of an `Observable` in their data or mapping h
 struct Graphic
     ## The layer that each line takes its data and mapping from, such as `data(df) * mapping(:x, :y)`
     ## in `@plot data(df) * mapping(:x, :y) begin ... end`; `nothing` for a plot without a block.
-    header::Any
+    header::Union{Nothing,Layer}
     ## The lines of the plot, drawn in order. Each holds what it adds to the header, until the plot
     ## is drawn: then it holds its layers over the data, after their computations.
     lines::Vector{PlotLine}
     ## The named lines of the block, such as `:f => apply(...)`, in order, which run when the plot is
     ## drawn over its input. Lines, legend texts and annotations read their results by name.
     steps::Vector{Pair{Symbol,InputLine}}
-    ## Each role's scale settings, such as `:color => (; palette = [:red, :blue])`.
-    scales::Vector{Pair{Symbol,Any}}
+    ## Each role's scale settings, such as `:color => OrderedDict(:palette => [:red, :blue])`.
+    scales::Vector{Pair{Symbol,NamedArguments}}
     ## The text of each entry in the section that holds a role: `:color => entry -> text`, or a
     ## `LegendText` until the plot is drawn over its input, set via `Scales(color = (; labels = ...))`.
     texts::Vector{Pair{Symbol,Any}}
@@ -188,7 +188,7 @@ struct Graphic
     end
 end
 
-Graphic(lines::Vector{PlotLine}; header=nothing, steps=Pair{Symbol,InputLine}[], scales=Pair{Symbol,Any}[], texts=Pair{Symbol,Any}[],
+Graphic(lines::Vector{PlotLine}; header=nothing, steps=Pair{Symbol,InputLine}[], scales=Pair{Symbol,NamedArguments}[], texts=Pair{Symbol,Any}[],
         theme=nothing, axes=NamedTuple[], inspector=nothing, insets=InsetSpec[],
         layout=nothing, cells=Pair{Any,Any}[]) =
     Graphic(header, lines, steps, scales, texts, theme, axes, inspector, insets, layout, cells)

@@ -45,11 +45,11 @@ Base.show(io::IO, places::SamePlaces) = print(io, "(", join(scaled.(places.names
 function with_places(plot::Graphic)::Graphic
     given = panel_settings(plot)
     haskey(given, :places) && return plot
-    groups = filter(group -> any(name -> name isa Scaled, group), collect(_link_groups(get(given, :link, ()))))
+    groups = filter(group -> any(name -> name isa Scaled, group), get(given, :link, LinkGroups())::LinkGroups)
     isempty(groups) && return plot
     settings = axis_settings(given, plot.theme)
     places = map(groups) do group
-        names = sort(Symbol[name.channel for name in group]; by=axis_number)
+        names = sort(Symbol[(name::Scaled).channel for name in group]; by=axis_number)
         ## The scale of a theme applies to the main axis, and the others take it from there.
         has_scale(name) = haskey(name === first(names) ? settings(name) : get(given, name, (;)), :scale)
         SamePlaces(names, Dict{Symbol,Any}(name => _unobserve(settings(name)[:scale]) for name in names if has_scale(name)))
@@ -58,7 +58,7 @@ function with_places(plot::Graphic)::Graphic
 end
 
 # The names of the axes that Makie links in each group of `link`.
-linked_names(link)::Vector{Vector{Symbol}} = Vector{Symbol}[Symbol[name isa Scaled ? name.channel : name for name in group] for group in _link_groups(link)]
+linked_names(link::LinkGroups)::Vector{Vector{Symbol}} = Vector{Symbol}[Symbol[name isa Scaled ? name.channel::Symbol : name for name in group] for group in link]
 
 ## The values of a layer
 
@@ -73,7 +73,7 @@ axis_value(layer::Layer, key::Symbol) = by_place(layer, key) ? layer.positional[
 function with_axis_value(layer::Layer, key::Symbol, value)::Layer
     if by_place(layer, key)
         positional = Any[i == _PLACES[key] ? value : given for (i, given) in enumerate(layer.positional)]
-        return Layer(layer.transformation, layer.data, positional, layer.named, true)
+        return Layer(layer.steps, layer.data, positional, layer.named, true)
     end
     value === nothing && return Accessors.@set layer.named = filterkeys(!=(key), layer.named)
     return Accessors.@set layer.named = setindex!(copy(layer.named), value, key)
@@ -205,8 +205,8 @@ end
 
 # The settings that `scaled(name)` computes with: for an axis that follows another one, the function that
 # gives the place of a value, and the way back.
-function computing_settings(name::Symbol, axes)::NamedArguments
-    settings = axes(name)::NamedArguments
+function computing_settings(name::Symbol, axes)::Dict{Symbol,Any}
+    settings = axes(name)::Dict{Symbol,Any}
     haskey(settings, :places) && haskey((settings[:places]::SamePlaces).followers, name) || return settings
     found, scale = (settings[:places]::SamePlaces).followers[name], get(settings, :scale, identity)
     settings = copy(settings)
@@ -250,8 +250,8 @@ function learn_places(plot::Graphic, groups::Vector{SamePlaces}, input, axes)
             found = inherited(plot, line).layer
             for layer in (found isa Union{Layer,Layers} ? _layers(found) : Layer[])
                 any(places -> axis_value(layer, main_name(places)) !== nothing && any(name -> axis_value(layer, name) !== nothing, places.names[2:end]), unknown) || continue
-                layer, _, _ = with_rows(layer, input)
-                lined_up(first(formulas_first(layer, nothing, axes, nothing)), axes)
+                tabled, _, _ = with_rows(layer, input)
+                lined_up(first(formulas_first(tabled, nothing, axes, nothing)), axes)
             end
         end
     end
@@ -287,9 +287,14 @@ function follower(places::SamePlaces, name::Symbol, label, rows::Tuple{Vector{Fl
         back = something(Makie.inverse_transform(scale), place -> place_of(scale, place, own_range))
         return Follower(back ∘ main_scale, unscaled(main_scale) ∘ scale, label, nothing)
     end
-    found = filter(i -> isfinite(rows[1][i]) && isfinite(rows[2][i]), eachindex(rows...))
-    isempty(found) && return Follower(identity, identity, label, nothing)
-    a, b = argmin(i -> rows[1][i], found), argmax(i -> rows[1][i], found)
+    ## The rows with the smallest and the largest finite value of the main axis.
+    a, b = 0, 0
+    for i in eachindex(rows...)
+        isfinite(rows[1][i]) && isfinite(rows[2][i]) || continue
+        (a == 0 || rows[1][i] < rows[1][a]) && (a = i)
+        (b == 0 || rows[1][i] > rows[1][b]) && (b = i)
+    end
+    a == 0 && return Follower(identity, identity, label, nothing)
     slope = a == b ? 1.0 : (rows[2][b] - rows[2][a]) / (rows[1][b] - rows[1][a])
     slope == 0 && cannot_follow(places, name, "its values do not change")
     return Follower(v -> rows[2][a] + slope * (v - rows[1][a]), w -> rows[1][a] + (w - rows[2][a]) / slope, label, nothing)
@@ -409,13 +414,13 @@ end
 
 # The settings of the axis `name` of `places`, given those that the user and the theme set, `own` of an axis
 # by its name.
-function placed_settings(name::Symbol, places::SamePlaces, own)::NamedArguments
-    settings = own(name)::NamedArguments
+function placed_settings(name::Symbol, places::SamePlaces, own)::Dict{Symbol,Any}
+    settings = own(name)::Dict{Symbol,Any}
     settings[:places] = places
     main = main_name(places)
     reversed = nothing
     for other in places.names
-        reversed = agree("the axes $(join(places.names, " and "))", :reversed, reversed, get(own(other)::NamedArguments, :reversed, nothing))
+        reversed = agree("the axes $(join(places.names, " and "))", :reversed, reversed, get(own(other)::Dict{Symbol,Any}, :reversed, nothing))
     end
     reversed === nothing || (settings[:reversed] = reversed)
     (name === main || !haskey(places.followers, name)) && return settings
@@ -431,7 +436,7 @@ function placed_settings(name::Symbol, places::SamePlaces, own)::NamedArguments
     end
     ## The values of the axis take the scale of the main axis.
     delete!(settings, :scale)
-    main_settings = own(main)::NamedArguments
+    main_settings = own(main)::Dict{Symbol,Any}
     haskey(main_settings, :scale) && (settings[:scale] = main_settings[:scale])
     return settings
 end

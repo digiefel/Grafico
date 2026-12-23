@@ -14,8 +14,8 @@
 
 # The plot that a line draws with settings of its own, or `nothing`. Until the plot is drawn over its
 # input, an `InputLine` holds it.
-term(line::PlotLine) = term(line.layers)
-term(line::InputLine) = term(line.layer)
+term(line::PlotLine)::Union{Nothing,Graphic} = term(line.layers)
+term(line::InputLine)::Union{Nothing,Graphic} = term(line.layer)
 term(plot::Graphic) = plot
 term(_) = nothing
 
@@ -40,6 +40,8 @@ function agree(owner::String, name, a, b)
 end
 agree(owner::String, name, a::NamedTuple, b::NamedTuple) =
     merge(a, (; (key => agree(owner, key, get(a, key, nothing), value) for (key, value) in pairs(b))...))
+agree(owner::String, name, a::NamedArguments, b::NamedArguments) =
+    merge(a, NamedArguments(key => agree(owner, key, get(a, key, nothing), value) for (key, value) in b))
 agree(owner::String, name, a::PlotTheme, b::PlotTheme) =
     PlotTheme(agree(owner, "base", a.base, b.base), agree(owner, "", a.settings, b.settings))
 agree(owner::String, name, a::Layout, b::Layout) = Layout(agree(owner, "", a.settings, b.settings))
@@ -74,14 +76,15 @@ end
 
 # The settings that the `Axes` of `plot` and of the plots in its lines give the panel and each of its axes,
 # such as `(; title = "Oslo", y2 = (; label = "Rain"))`. All these plots have to agree.
-function panel_settings(plot::Graphic)::NamedArguments
+function panel_settings(plot::Graphic)::Dict{Symbol,Any}
     types = unique(step.axis for step in plot.axes if haskey(step, :axis))
     length(types) <= 1 || throw(ArgumentError(
         "Two Axes settings choose the axis types $(join(types, " and ")); a plot has one."))
     ## A later `Axes` replaces a setting, and merges the settings of an axis, such as `y = (; label = "Rain")`.
-    found = NamedArguments()
+    found = Dict{Symbol,Any}()
     for step in plot.axes, (key, value) in pairs(step)
         key === :points && continue
+        key === :link && (value = link_groups(value))
         old = get(found, key, nothing)
         found[key] = old isa NamedTuple && value isa NamedTuple ? _merge_theme_settings(old, value) : value
     end
@@ -107,11 +110,11 @@ function axis_settings(given, theme::Union{Nothing,PlotTheme})
     given = Dict{Symbol,Any}(pairs(given))
     return AxisSettings(given, Dict{Symbol,Any}(pairs(_theme_block(theme, :Axis))), SamePlaces[get(given, :places, ())...])
 end
-function (settings::AxisSettings)(name::Symbol)::NamedArguments
+function (settings::AxisSettings)(name::Symbol)::Dict{Symbol,Any}
     (; given, defaults, places) = settings
     function own(name::Symbol)
         letter = axis_letter(name)
-        found = NamedArguments()
+        found = Dict{Symbol,Any}()
         for (key, part) in (:scale => :scale, :position => :axisposition)
             haskey(defaults, Symbol(letter, part)) && (found[key] = defaults[Symbol(letter, part)])
         end
@@ -133,13 +136,13 @@ struct RoleSettings <: Function
     axes::Function
 end
 role_settings(plot::Graphic, axes::Function) = RoleSettings(plot, axes)
-function (settings::RoleSettings)(role::Symbol)::NamedArguments
-    is_axis_name(role) && return settings.axes(role)::NamedArguments
+function (settings::RoleSettings)(role::Symbol)::Dict{Symbol,Any}
+    is_axis_name(role) && return settings.axes(role)::Dict{Symbol,Any}
     target(role) = get(_USER_SCALE_ROLES, role, role)
-    found = NamedArguments()
+    found = Dict{Symbol,Any}()
     for (name, value) in settings.plot.scales
         target(name) === target(role) || continue
-        for (key, setting) in pairs(_normalize_scale_value(name, value))
+        for (key, setting) in value
             found[key] = setting
         end
     end
@@ -193,7 +196,7 @@ function gathered(plot::Graphic)::Vector{InsetSpec}
     return found
 end
 
-# The values that `p` maps and the channel that shows each, such as `:color => ColorChannel`.
+# The values that `p` maps and the role of each, such as `:strokecolor => :color`.
 function shown_channels(p::ProcessedLayer)::Vector{Pair{KeyType,Any}}
     channels = channel_mapping(p)
     found = Pair{KeyType,Any}[]
@@ -206,30 +209,18 @@ end
 # The name of the `index`-th scale of a role. The first has none, as in a plot with one scale.
 scale_name(role, index::Int) = index == 1 ? nothing : Symbol(role, " ", index)
 
-const _X_CHANNELS = (XChannel, DeltaXChannel)
-const _Y_CHANNELS = (YChannel, DeltaYChannel, ABInterceptChannel)
+const _X_CHANNELS = (:x, :deltax)
+const _Y_CHANNELS = (:y, :deltay, :intercept)
 
 # The settings of an axis that belong to its scale. The others are attributes of the Makie axis.
 const _SCALE_SETTINGS = (:label, :scale, :ticks, :tickformat, :categories, :unit)
 # The name of the scale of an axis among those of its channel: none for `x`, `y` and `z`.
 axis_scale(name::Symbol) = axis_number(name) == 1 ? nothing : name
 
-"""
-Everything that draws the `plots` in one panel, given the settings of its facets, those of the panel and
-of each axis, the Makie theme of the plot, and the attributes `axis` that override them all:
-
-- `layers`: the processed layers of all lines, each with the values of its groups.
-- `runs`: the pair of axes of each Makie axis of the panel, such as `(:x, :y2)`.
-- `axes`: the attributes of each of these Makie axes.
-- `scales`: the settings of each scale.
-- `texts`: the text of each legend entry, by role or name of scale.
-"""
-function combined(plots::Vector{Graphic}, facet_scales, panel::AbstractDict, settings, theme::Makie.Attributes, axis)::@NamedTuple{
-        layers::Vector{Pair{ProcessedLayer,Any}}, runs::Vector{Tuple{Symbol,Symbol}}, axes::Vector{NamedArguments}, scales::Scales,
-        texts::Vector{Pair{Symbol,Function}}}
-    ## The lines of each plot, processed, and the settings of its scales. A line without a name is known by its
-    ## place among the lines of all plots.
-    lines_of = Vector{Tuple{PlotLine,Vector{Pair{ProcessedLayer,Any}}}}[]
+# The drawn layers of each plot, each with the values of its groups, and the settings that each plot gives its
+# scales, by role. A line without a name is known by its place among the lines of all plots.
+function processed_plots(plots::Vector{Graphic}, settings)::Tuple{Vector{Vector{Pair{ProcessedLayer,NamedArguments}}},Vector{Dict{Symbol,Dict{Symbol,Any}}}}
+    processed = Vector{Pair{ProcessedLayer,NamedArguments}}[]
     scales_of = Dict{Symbol,Dict{Symbol,Any}}[]
     numbered = 0
     for plot in plots
@@ -238,133 +229,90 @@ function combined(plots::Vector{Graphic}, facet_scales, panel::AbstractDict, set
         for step in plot.axes
             haskey(step, :points) && push!(functions, step.points)
         end
-        given = isempty(functions) ? plot.lines : retransformed(plot.lines, t -> MovedPoints(functions) ∘ t)
+        given = isempty(functions) ? plot.lines : retransformed(plot.lines, steps -> Any[steps; MovedPoints(functions)])
         lines = PlotLine[]
         for line in given
             numbered += 1
             push!(lines, PlotLine(line.layers, line.shared, line.drawn, something(line.name, Symbol("line ", numbered))))
         end
-        of_plot = Tuple{PlotLine,Vector{Pair{ProcessedLayer,Any}}}[]
+        of_plot = Pair{ProcessedLayer,NamedArguments}[]
         for (line, ps) in zip(lines, processed_lines(lines, settings))
-            push!(of_plot, (line, ps))
+            line.drawn && append!(of_plot, ps)
         end
-        push!(lines_of, of_plot)
+        push!(processed, of_plot)
         plot_scales = Dict{Symbol,Dict{Symbol,Any}}()
         for (role, value) in plot.scales
             of_role = get!(Dict{Symbol,Any}, plot_scales, get(_USER_SCALE_ROLES, role, role))
-            for (key, setting) in pairs(_normalize_scale_value(role, value))
+            for (key, setting) in value
                 of_role[key] = setting
             end
         end
         push!(scales_of, plot_scales)
     end
-    ## The drawn layers of each plot, and the pair of axes that each draws on.
-    processed = Vector{Pair{ProcessedLayer,Any}}[]
-    drawn_on = Tuple{Symbol,Symbol}[]
-    for lines in lines_of
-        of_plot = Pair{ProcessedLayer,Any}[]
-        for (line, ps) in lines
-            line.drawn && append!(of_plot, ps)
-        end
-        push!(processed, of_plot)
-        for (p, _) in of_plot
-            push!(drawn_on, p.axis_names)
-        end
-    end
-    ## The axes that share the places of one that a layer draws on.
-    followers = Symbol[]
-    for places in get(panel, :places, SamePlaces[])::Vector{SamePlaces}
-        any(pair -> main_name(places) in pair, drawn_on) && append!(followers, keys(places.followers))
-    end
-    runs, numbers = axis_runs(drawn_on, followers)
-    names = Symbol[]
-    for run in runs, name in run
-        name in names || push!(names, name)
-    end
-    ## A line that is not drawn still keeps the settings of its axes.
-    all_drawn(plot) = (drawn = true; for line in plot.lines; drawn &= line.drawn; end; drawn)
-    if all(all_drawn, plots)
-        set = Symbol[name for name in keys(panel)]
-        for group in linked_names(get(panel, :link, ()))
-            append!(set, group)
-        end
-        for name in set
-            is_axis_name(name) && axis_number(name) > 1 && !(name in names) && throw(ArgumentError(
-                "`Axes` sets the axis `$name`, which no `mapping` of the plot names."))
-        end
-    end
+    return processed, scales_of
+end
 
-    ## Plots with equal settings for a channel share its scale, among those that map it.
-    function text(plot, key)
-        last_text = nothing
-        for (role, given) in plot.texts
-            get(_USER_SCALE_ROLES, role, role) === key && (last_text = given)
-        end
-        return last_text
+# What `plot` gives the scale of the role `key`: the settings in `scales`, those of the plot by role, and the
+# text of the legend entries.
+function scale_given(plot::Graphic, scales::Dict{Symbol,Dict{Symbol,Any}}, key::Symbol)::Tuple{Dict{Symbol,Any},Any}
+    text = nothing
+    for (role, given) in plot.texts
+        get(_USER_SCALE_ROLES, role, role) === key && (text = given)
     end
-    look(i, key)::Tuple{Dict{Symbol,Any},Any} = (get(scales_of[i], key, Dict{Symbol,Any}()), text(plots[i], key))
+    return get(scales, key, Dict{Symbol,Any}()), text
+end
+
+all_drawn(plot::Graphic)::Bool = all(line -> line.drawn, plot.lines)
+
+# The scales of each role that the plots share: plots with equal settings for a role share its scale, among
+# those that map the role. Returns the settings and text of each scale, by role and in order: the first scale of
+# `color` is `:color`, the second `Symbol("color 2")`. Adds the settings of each scale to `scales`, and the text
+# of its entries to `texts`.
+function shared_scales!(scales::Dict{Symbol,NamedArguments}, texts::Vector{Pair{Symbol,Function}}, plots::Vector{Graphic},
+        processed::Vector{Vector{Pair{ProcessedLayer,NamedArguments}}}, scales_of::Vector{Dict{Symbol,Dict{Symbol,Any}}})
     function maps(i, key)
         for (p, _) in processed[i], (_, channel) in shown_channels(p)
-            scale_key(channel) === key && return true
+            channel === key && return true
         end
         return false
     end
-    scales = Dict{Symbol,NamedArguments}()
-    for (key, value) in facet_scales
-        scales[key] = _kwdict(value, key)
-    end
-    texts = Pair{Symbol,Function}[]
     found = Dict{Symbol,Vector{Tuple{Dict{Symbol,Any},Any}}}()
     for key in unique(values(_USER_SCALE_ROLES))
-        found[key] = Tuple{Dict{Symbol,Any},Any}[]
+        of_role = found[key] = Tuple{Dict{Symbol,Any},Any}[]
         for i in eachindex(plots)
-            maps(i, key) && !any(isequal(look(i, key)), found[key]) && push!(found[key], look(i, key))
+            given = scale_given(plots[i], scales_of[i], key)
+            maps(i, key) && !any(isequal(given), of_role) && push!(of_role, given)
         end
         for i in eachindex(plots)
-            unused = look(i, key)
+            unused = scale_given(plots[i], scales_of[i], key)
             all_drawn(plots[i]) || continue
-            isequal(unused, (Dict{Symbol,Any}(), nothing)) || any(isequal(unused), found[key]) || throw(ArgumentError(
-                "`Scales($(lowercase(string(key))) = ...)` multiplies a plot that maps no $(lowercase(string(key)))."))
+            isequal(unused, (Dict{Symbol,Any}(), nothing)) || any(isequal(unused), of_role) || throw(ArgumentError(
+                "`Scales($key = ...)` multiplies a plot that maps no $key."))
         end
-        for (index, (given, label)) in enumerate(found[key])
-            name = scale_name(lowercase(string(key)), index)
-            isempty(given) || (scales[something(name, key)] = _kwdict(given, key))
-            label === nothing || push!(texts, something(name, role(channel_for_symbol(key))) => (label isa Function ? label : _ -> string(label)))
+        for (index, (given, label)) in enumerate(of_role)
+            name = something(scale_name(key, index), key)
+            isempty(given) || (scales[name] = _kwdict(given, key))
+            label === nothing || push!(texts, name => (label isa Function ? label : _ -> string(label)))
         end
     end
+    return found
+end
 
-    ## Each layer with the names of its scales and the number of the Makie axis that draws it.
-    layers = Pair{ProcessedLayer,Any}[]
-    mapped = Set{Symbol}()
-    for i in eachindex(plots), (p, primary) in processed[i]
-        axis_of(channel) = channel in _X_CHANNELS ? p.axis_names[1] : channel in _Y_CHANNELS ? p.axis_names[2] : channel === ZChannel ? :z : nothing
-        name(channel) = axis_of(channel) !== nothing ? axis_scale(axis_of(channel)) :
-            haskey(found, scale_key(channel)) ? scale_name(lowercase(string(scale_key(channel))), findfirst(isequal(look(i, scale_key(channel))), found[scale_key(channel)])) : nothing
-        scale_names = OrderedDict{KeyType,Symbol}()
-        for (key, channel) in shown_channels(p)
-            name(channel) === nothing || (scale_names[key] = name(channel))
-            channel in (XChannel, YChannel, ZChannel) && push!(mapped, axis_of(channel))
-        end
-        push!(layers, ProcessedLayer(p; scale_mapping=scale_names, axes=numbers[length(layers)+1]) => primary)
-    end
-    for name in mapped
-        given = Dict{Symbol,Any}()
-        for (key, value) in pairs(settings(name))
-            key in _SCALE_SETTINGS && (given[key] = value)
-        end
-        isempty(given) || (scales[something(axis_scale(name), Symbol(uppercase(string(name))))] = _kwdict(given, name))
-    end
-
+# The attributes of the Makie axis of each pair of axes in `runs`: those of the theme, of the panel, of each axis
+# and its limits, then those of `axis`, which override them all. `names` are the axes that the layers draw on,
+# and `mapped` those whose values a layer maps.
+function run_attributes(runs::Vector{Tuple{Symbol,Symbol}}, names::Vector{Symbol}, mapped::Set{Symbol}, panel::AbstractDict,
+        settings, theme::Makie.Attributes, axis)::Vector{Dict{Symbol,Any}}
     ## A layer with a position on z draws in 3D.
-    type = get(panel, :axis, :z in mapped ? Makie.Axis3 : Makie.Axis)::Type
+    type = get(panel, :axis, :z in mapped ? Makie.Axis3 : Makie.Axis)::AxisType
     type === Makie.Axis || length(runs) == 1 || throw(ArgumentError(
         "Only an `Axis` draws several x or y axes; $(nameof(type)) has one of each."))
-    link = linked_names(get(panel, :link, ()))
+    link = linked_names(get(panel, :link, LinkGroups())::LinkGroups)
     allowed = _axis_attributes(type)
-    attributes = NamedArguments[]
+    attributes = Dict{Symbol,Any}[]
     for pair in runs
-        chosen = NamedArguments()
-        for (key, value) in pairs(get(theme, nameof(type), Makie.Attributes()))
+        chosen = Dict{Symbol,Any}()
+        for (key, value) in pairs(get(theme, nameof(type), Makie.Attributes())::Makie.Attributes)
             chosen[key] = value
         end
         for (key, value) in panel
@@ -397,5 +345,63 @@ function combined(plots::Vector{Graphic}, facet_scales, panel::AbstractDict, set
         end
         push!(attributes, chosen)
     end
-    return (; layers, runs, axes=attributes, scales=Scales(OrderedDict{Symbol, NamedArguments}(scales)), texts)
+    return attributes
+end
+
+"""
+Everything that draws the `plots` in one panel, given the settings of its facets, those of the panel and
+of each axis, the Makie theme of the plot, and the attributes `axis` that override them all:
+
+- `layers`: the processed layers of all lines, each with the values of its groups.
+- `runs`: the pair of axes of each Makie axis of the panel, such as `(:x, :y2)`.
+- `axes`: the attributes of each of these Makie axes.
+- `scales`: the settings of each scale.
+- `texts`: the text of each legend entry, by role or name of scale.
+"""
+function combined(plots::Vector{Graphic}, facet_scales, panel::AbstractDict, settings, theme::Makie.Attributes, axis)::@NamedTuple{
+        layers::Vector{Pair{ProcessedLayer,NamedArguments}}, runs::Vector{Tuple{Symbol,Symbol}}, axes::Vector{Dict{Symbol,Any}}, scales::Scales,
+        texts::Vector{Pair{Symbol,Function}}}
+    processed, scales_of = processed_plots(plots, settings)
+    ## The pair of axes that each layer draws on, and the axes that share the places of one of them.
+    drawn_on = Tuple{Symbol,Symbol}[p.axis_names for of_plot in processed for (p, _) in of_plot]
+    followers = Symbol[]
+    for places in get(panel, :places, SamePlaces[])::Vector{SamePlaces}
+        any(pair -> main_name(places) in pair, drawn_on) && append!(followers, keys(places.followers))
+    end
+    runs, numbers = axis_runs(drawn_on, followers)
+    names = unique(Symbol[name for run in runs for name in run])
+    ## A line that is not drawn still keeps the settings of its axes.
+    if all(all_drawn, plots)
+        set = Symbol[collect(keys(panel)); reduce(vcat, linked_names(get(panel, :link, LinkGroups())::LinkGroups); init = Symbol[])]
+        for name in set
+            is_axis_name(name) && axis_number(name) > 1 && !(name in names) && throw(ArgumentError(
+                "`Axes` sets the axis `$name`, which no `mapping` of the plot names."))
+        end
+    end
+
+    scales = Dict{Symbol,NamedArguments}(key => _kwdict(value, key) for (key, value) in facet_scales)
+    texts = Pair{Symbol,Function}[]
+    found = shared_scales!(scales, texts, plots, processed, scales_of)
+
+    ## Each layer with the names of its scales and the number of the Makie axis that draws it.
+    layers = Pair{ProcessedLayer,NamedArguments}[]
+    mapped = Set{Symbol}()
+    for i in eachindex(plots), (p, primary) in processed[i]
+        axis_of(channel) = channel in _X_CHANNELS ? p.axis_names[1] : channel in _Y_CHANNELS ? p.axis_names[2] : channel === :z ? :z : nothing
+        name(channel) = axis_of(channel) !== nothing ? axis_scale(axis_of(channel)) :
+            haskey(found, channel) ? scale_name(channel, findfirst(isequal(scale_given(plots[i], scales_of[i], channel)), found[channel])) : nothing
+        scale_names = OrderedDict{KeyType,Symbol}()
+        for (key, channel) in shown_channels(p)
+            name(channel) === nothing || (scale_names[key] = name(channel))
+            channel in (:x, :y, :z) && push!(mapped, axis_of(channel))
+        end
+        push!(layers, Pair{ProcessedLayer,NamedArguments}(ProcessedLayer(p; scale_mapping=scale_names, axes=numbers[length(layers)+1]), primary))
+    end
+    ## The settings of an axis that belong to its scale.
+    for name in mapped
+        given = Dict{Symbol,Any}(key => value for (key, value) in pairs(settings(name)) if key in _SCALE_SETTINGS)
+        isempty(given) || (scales[something(axis_scale(name), name)] = _kwdict(given, name))
+    end
+    axes = run_attributes(runs, names, mapped, panel, settings, theme, axis)
+    return (; layers, runs, axes, scales=Scales(OrderedDict{Symbol, NamedArguments}(scales)), texts)
 end
