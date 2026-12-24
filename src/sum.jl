@@ -219,7 +219,7 @@ axis_scale(name::Symbol) = axis_number(name) == 1 ? nothing : name
 
 # The drawn layers of each plot, each with the values of its groups, and the settings that each plot gives its
 # scales, by role. A line without a name is known by its place among the lines of all plots.
-function processed_plots(plots::Vector{Graphic}, settings)::Tuple{Vector{Vector{Pair{ProcessedLayer,NamedArguments}}},Vector{Dict{Symbol,Dict{Symbol,Any}}}}
+function processed_plots(plots::Vector{Graphic})::Tuple{Vector{Vector{Pair{ProcessedLayer,NamedArguments}}},Vector{Dict{Symbol,Dict{Symbol,Any}}}}
     processed = Vector{Pair{ProcessedLayer,NamedArguments}}[]
     scales_of = Dict{Symbol,Dict{Symbol,Any}}[]
     numbered = 0
@@ -236,7 +236,7 @@ function processed_plots(plots::Vector{Graphic}, settings)::Tuple{Vector{Vector{
             push!(lines, PlotLine(line.layers, line.shared, line.drawn, something(line.name, Symbol("line ", numbered))))
         end
         of_plot = Pair{ProcessedLayer,NamedArguments}[]
-        for (line, ps) in zip(lines, processed_lines(lines, settings))
+        for (line, ps) in zip(lines, processed_lines(lines))
             line.drawn && append!(of_plot, ps)
         end
         push!(processed, of_plot)
@@ -348,6 +348,13 @@ function run_attributes(runs::Vector{Tuple{Symbol,Symbol}}, names::Vector{Symbol
     return attributes
 end
 
+# Throw an error if Makie cannot draw the axis `name` with the function `scale`, because it knows no inverse.
+function check_scale(name::Symbol, scale)
+    Makie.inverse_transform(scale) === nothing && throw(ArgumentError(
+        "The scale `$scale` of the axis `$name` has no inverse that Makie knows. Take one that has, such as `log10`, `log2`, `log` or `sqrt`, or give both functions with `Makie.ReversibleScale`."))
+    return nothing
+end
+
 """
 Everything that draws the `plots` in one panel, given the settings of its facets, those of the panel and
 of each axis, the Makie theme of the plot, and the attributes `axis` that override them all:
@@ -361,9 +368,10 @@ of each axis, the Makie theme of the plot, and the attributes `axis` that overri
 function combined(plots::Vector{Graphic}, facet_scales, panel::AbstractDict, settings, theme::Makie.Attributes, axis)::@NamedTuple{
         layers::Vector{Pair{ProcessedLayer,NamedArguments}}, runs::Vector{Tuple{Symbol,Symbol}}, axes::Vector{Dict{Symbol,Any}}, scales::Scales,
         texts::Vector{Pair{Symbol,Function}}}
-    processed, scales_of = processed_plots(plots, settings)
+    processed, scales_of = processed_plots(plots)
     ## The pair of axes that each layer draws on, and the axes that share the places of one of them.
     drawn_on = Tuple{Symbol,Symbol}[p.axis_names for of_plot in processed for (p, _) in of_plot]
+    foreach(name -> check_scale(name, get(settings(name), :scale, identity)), unique!(Symbol[:z; (name for pair in drawn_on for name in pair)...]))
     followers = Symbol[]
     for places in get(panel, :places, SamePlaces[])::Vector{SamePlaces}
         any(pair -> main_name(places) in pair, drawn_on) && append!(followers, keys(places.followers))
