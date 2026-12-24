@@ -1,0 +1,42 @@
+# Publish the website of Grafico at https://digiefel.github.io/Grafico/. GitHub Pages serves the branch
+# gh-pages, which also holds the documentation that the workflow `Documentation` puts there:
+#
+#     gh-pages
+#     ├── index.html, site.css, ...    a copy of website/
+#     └── dev, versions.js             the documentation
+#
+# Documenter writes an index.html that leads to dev only while it finds no other one there.
+name: Website
+
+on:
+  push:
+    branches: [main]
+    paths: [website/**, .github/workflows/website.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: website
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          ref: gh-pages
+          path: gh-pages
+      - working-directory: gh-pages
+        run: |
+          ls ../website | xargs rm -rf
+          cp -r ../website/. .
+          git add --all
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898333+github-actions[bot]@users.noreply.github.com"
+          git commit --quiet --message "Copy the website from ${GITHUB_SHA}"
+          git push

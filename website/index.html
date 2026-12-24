@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<!-- The home page of Grafico: a printed sheet, with a named tick on the axis at the left where each part starts.
+     To see the page on your computer, start a web server: python3 -m http.server --directory website -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Grafico</title>
+<meta name="description" content="Write a plot as an expression in Julia. Each part adds one thing: the data, what its columns mean, how to draw them.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta property="og:title" content="Grafico">
+<meta property="og:description" content="Write a plot as an expression in Julia. Each part adds one thing: the data, what its columns mean, how to draw them.">
+<meta property="og:image" content="https://digiefel.github.io/Grafico/figs/share.jpg">
+<meta property="og:url" content="https://digiefel.github.io/Grafico/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23f0e442' d='M0 0h32v32H0z'/%3E%3Cpath stroke='%2317140f' stroke-width='5' d='M16 3v26M4.7 9.5l22.6 13M4.7 22.5l22.6-13'/%3E%3C/svg%3E">
+<script>
+// data-look is the theme of the page, light or dark: the one that the reader chose, or else the one of their system.
+{ const root = document.documentElement, night = matchMedia('(prefers-color-scheme: dark)')
+  let chosen; try { chosen = localStorage.getItem('look') } catch {}
+  const follow = () => { root.dataset.look = night.matches ? 'dark' : 'light' }
+  if (chosen) root.dataset.look = chosen; else { follow(); night.addEventListener('change', follow) } }
+</script>
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<main>
+  <section class="part top"><a class="tick" href="#"><span>Plot</span></a>
+    <h1>Grafico</h1>
+    <p class="lead">Write a plot as an expression in Julia. Each part adds one thing: the data, what its columns mean, how to draw them.</p>
+    <div class="buttons"><a class="button" href="#g-install">Install</a><a class="button quiet" href="https://digiefel.github.io/Grafico/dev/">Documentation</a></div>
+    <div class="terms" id="terms"></div>
+    <div class="figure" id="figure"></div>
+    <small>Click a part to take it out of the plot. Sixty made-up trees at two sites; Grafico drew each of these figures.</small>
+  </section>
+  <section class="part"><a class="tick" href="#g-signs" id="g-signs"><span>Signs</span></a>
+    <h2>Four signs build every plot</h2>
+    <div class="signs" id="signs"></div></section>
+  <section class="part"><a class="tick" href="#g-compute" id="g-compute"><span>Compute</span></a>
+    <h2>Compute inside the plot</h2>
+    <div class="pair"><div><p>A line of a plot can run your function on each group of rows and use the result in the next lines. Here <code>mean</code> runs once for each cup, a line draws the result, and the legend writes it.</p>
+      <div class="code"><pre><b>@plot</b> data(cups) * mapping(:minute => "Minute",
+    :temperature => "Temperature (°C)";
+    color = binned(:cup)) <b>begin</b>
+    visual(Scatter)
+    m = apply(:temperature => mean)
+    mapping(y = m.temperature) * visual(HLines)
+    Scales(color = (; labels =
+        "$(:cup): mean $(round(m.temperature; digits = 1)) °C"))
+<b>end</b></pre></div></div>
+      <div><img loading="lazy" class="light" src="figs/cups-light.svg" alt="Tea and coffee cool down, with the mean temperature of each cup as a line"><img loading="lazy" class="dark" src="figs/cups-dark.svg" alt="Tea and coffee cool down, with the mean temperature of each cup as a line"></div></div></section>
+  <section class="part"><a class="tick" href="#g-marks" id="g-marks"><span>Marks</span></a>
+    <h2>Make a mark of your own</h2>
+    <div class="pair"><div><p>A mark is a Julia type with one method, which says what to draw. After that you use it like <code>Scatter</code>: columns set its angle and its colour, and the colorbar comes by itself.</p>
+      <div class="code"><pre><b>struct</b> WindArrow
+    angle::Float64
+    color::ColorChannel
+<b>end</b>
+
+Grafico.visual(w::WindArrow) = R(w.angle) *
+    visual(Arrows2D, pixels(-11), 0, pixels(22), 0;
+           color = w.color)
+
+data(wind) *
+    mapping(:x => "x (km)", :y => "y (km)"; angle = :angle,
+            color = :speed => "Speed (m/s)") *
+    visual(WindArrow)</pre></div></div>
+      <div><img loading="lazy" class="light" src="figs/wind-light.svg" alt="Arrows turn around a centre, coloured by their speed"><img loading="lazy" class="dark" src="figs/wind-dark.svg" alt="Arrows turn around a centre, coloured by their speed"></div></div></section>
+  <section class="part"><a class="tick" href="#g-motion" id="g-motion"><span>Motion</span></a>
+    <h2>Move from one plot to the next</h2>
+    <div class="pair"><div><p>Forty-one readings of a tide, then how often each level occurs. Every reading travels to its place in the histogram, so you see that both plots hold the same data.</p>
+      <div class="code"><pre><b>using</b> Grafico: plan, seek!
+
+level  = tide * mapping(:time, :level) * visual(Lines)
+counts = tide * mapping(:level) * visual(Hist; direction = :x)
+
+view = Observable{Any}(nothing)
+fig  = figure(view | level)
+
+motion = plan(to(view => counts; from = level, duration = 4))
+seek!(motion, <b id="seek-now">0.0</b>)</pre></div></div>
+      <div class="seek" id="seek"><div class="frames" role="img" aria-label="The readings of a tide on the right, and their histogram on the left"></div><input type="range" min="0" max="32" value="15" step="1" aria-label="The moment of the motion"><small>Move the slider: it sets the time of <code>seek!</code>, from 0 to 4 seconds. With <code>seek!</code> in the loop of Makie’s <code>record</code>, you get a video.</small></div></div></section>
+  <section class="part"><a class="tick" href="#g-code" id="g-code"><span>Code</span></a>
+    <h2>A plot prints the code that makes it</h2>
+    <p style="max-width:62ch">A plot is a value like any other. Functions give a changed copy of it, and printing it gives valid code. The editor of <a href="https://digiefel.github.io/WgpuMakie/">WgpuMakie</a> works this way: you change the plot with the mouse, and copy its code.</p>
+    <div class="printed"><div data-title="What you run"><pre><b>using</b> Grafico: set_visual, add_line, set_theme
+
+plot = <b>@plot</b> data(weather) * mapping(:month, :temperature) <b>begin</b>
+    visual(Scatter)
+<b>end</b>
+plot = set_visual(plot, 1, :color, :crimson)
+plot = add_line(plot, T(7, 25) * visual(Makie.Text, 0, 0;
+    text = "summer", align = (:center, :bottom)))
+plot = set_theme(plot, :Legend, :position, :top)
+
+print(repr(plot))</pre></div><div class="out" data-title="What it prints"><pre><b>@plot</b> data(weather) * mapping(:month, :temperature) <b>begin</b>
+    visual(Scatter; color = :crimson)
+    T(7, 25) * visual(Makie.Text, 0, 0; text = "summer",
+        align = (:center, :bottom))
+    Theme(Legend = (; position = :top))
+<b>end</b></pre></div></div></section>
+  <section class="part"><a class="tick" href="#g-gallery" id="g-gallery"><span>Gallery</span></a>
+    <h2>From everyday plots to weather maps</h2>
+    <p>Each picture is one Grafico plot, and its code is in the <a href="https://github.com/digiefel/Grafico/blob/main/examples/gallery/README.md">gallery</a>.</p>
+    <div class="plates" id="plates"></div></section>
+  <section class="part"><a class="tick" href="#g-also" id="g-also"><span>More</span></a>
+    <h2>Also in Grafico</h2>
+    <div class="also" id="also"></div></section>
+  <section class="part"><a class="tick" href="#g-questions" id="g-questions"><span>Questions</span></a>
+    <div class="pair" style="align-items:start"><h2>Questions</h2><div class="questions" style="gap:0">
+      <details name="q-g"><summary>How does it differ from AlgebraOfGraphics?</summary><p>Grafico began from <a href="https://github.com/MakieOrg/AlgebraOfGraphics.jl">AlgebraOfGraphics</a> and keeps its way to join data, mapping and visual. It adds computations inside a plot, marks of your own, plots inside plots, motion, and plots that print their code.</p></details>
+      <details name="q-g"><summary>Can I still use Makie on the figure?</summary><p>Yes. <code>figure(plot)</code> gives a Makie figure, and every plot type of Makie works in <code>visual</code>.</p></details>
+      <details name="q-g"><summary>What data does it take?</summary><p>Any table that follows Tables.jl, such as a DataFrame, or a vector of named tuples.</p></details>
+      <details name="q-g"><summary>Can a plot follow live data?</summary><p>Yes. Put the table in an <code>Observable</code>. When you change it, Grafico changes the plots that are already in the figure.</p></details>
+    </div></div></section>
+  <section class="part"><a class="tick" href="#g-install" id="g-install"><span>Install</span></a>
+    <div class="pair"><div><h2>Install</h2><p class="dim">Grafico draws with any Makie backend, such as CairoMakie or WgpuMakie.</p></div>
+      <div class="code"><button class="copy" type="button">Copy</button><pre><b>using</b> Pkg
+Pkg.add(url = "https://github.com/digiefel/Grafico")</pre></div></div></section>
+  <footer>
+    <nav aria-label="Grafico"><b>Grafico</b><a href="https://digiefel.github.io/Grafico/dev/">Documentation</a><a href="https://github.com/digiefel/Grafico">Source code</a><a href="https://github.com/digiefel/Grafico/issues">Report a problem</a><a href="https://github.com/digiefel/Grafico/blob/main/LICENSE">License: MIT</a></nav>
+    <nav aria-label="Related packages"><b>Related</b><a href="https://digiefel.github.io/DataBrowser/">DataBrowser, the app for measurements</a><a href="https://digiefel.github.io/WgpuMakie/">WgpuMakie, a Makie backend that draws with wgpu</a><a href="https://makie.org/">Makie, plotting for Julia</a></nav>
+    <button id="theme" type="button"><svg viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M9 2a7 7 0 0 1 0 14z" fill="currentColor"/></svg>Light or dark</button>
+  </footer>
+</main>
+<script type="module" src="site.js"></script>
+</body>
+</html>
