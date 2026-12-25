@@ -371,7 +371,6 @@ function combined(plots::Vector{Graphic}, facet_scales, panel::AbstractDict, set
     processed, scales_of = processed_plots(plots)
     ## The pair of axes that each layer draws on, and the axes that share the places of one of them.
     drawn_on = Tuple{Symbol,Symbol}[p.axis_names for of_plot in processed for (p, _) in of_plot]
-    foreach(name -> check_scale(name, get(settings(name), :scale, identity)), unique!(Symbol[:z; (name for pair in drawn_on for name in pair)...]))
     followers = Symbol[]
     for places in get(panel, :places, SamePlaces[])::Vector{SamePlaces}
         any(pair -> main_name(places) in pair, drawn_on) && append!(followers, keys(places.followers))
@@ -408,6 +407,7 @@ function combined(plots::Vector{Graphic}, facet_scales, panel::AbstractDict, set
     ## The settings of an axis that belong to its scale.
     for name in mapped
         given = Dict{Symbol,Any}(key => value for (key, value) in pairs(settings(name)) if key in _SCALE_SETTINGS)
+        haskey(given, :scale) && check_scale(name, given[:scale])
         isempty(given) || (scales[something(axis_scale(name), name)] = _kwdict(given, name))
     end
     axes = run_attributes(runs, names, mapped, panel, settings, theme, axis)

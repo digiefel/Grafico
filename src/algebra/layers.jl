@@ -52,24 +52,6 @@ struct ProcessedLayers <: AbstractDrawable
     layers::Vector{ProcessedLayer}
 end
 
-function ProcessedLayers(a::AbstractAlgebraic)
-    layers::Layers = a
-    processedlayers_array = map(process, layers)
-    return ProcessedLayers(reduce(vcat, [processedlayer.layers for processedlayer in processedlayers_array]))
-end
-
-"""
-    ProcessedLayers(layer::Layer)
-
-Output of processing a `layer`. Each `ProcessedLayer` encodes
-- plot type,
-- grouping arguments,
-- positional and named arguments for the plot,
-- labeling information,
-- visual attributes.
-"""
-ProcessedLayers(layer::Layer) = process(layer)
-
 ProcessedLayers(p::ProcessedLayer) = ProcessedLayers([p])
 ProcessedLayers(p::ProcessedLayers) = p
 
@@ -359,16 +341,15 @@ function label_axes!(ae::AxisSpecEntries, run::Tuple{Symbol,Symbol}, merged_cont
     end
 end
 
-# The Makie axes of the panels of the processed layers `d`: element `[i, j, k]` is the `k`-th Makie axis of the
+# The Makie axes of the panels of `processedlayers`: element `[i, j, k]` is the `k`-th Makie axis of the
 # panel in row `i` and column `j`, which draws on the pair of axes `runs[k]` and has the attributes `axes[k]`.
-function compute_axes_grid(d::ProcessedLayers, scales::Scales, axes::Vector{Dict{Symbol,Any}}, runs::Vector{Tuple{Symbol,Symbol}},
+function compute_axes_grid(processedlayers::Vector{ProcessedLayer}, scales::Scales, axes::Vector{Dict{Symbol,Any}}, runs::Vector{Tuple{Symbol,Symbol}},
         facet::AbstractDict, header_labels::Dict{Symbol,Any})::Array{AxisSpecEntries,3}
     ## The attributes of each Makie axis of a panel. All of them have the same size.
     axis_dict = first(axes)
     ## The size of each panel, if `facet` gives one. Sizes given in the attributes of the axis come first.
     facet_size = get(facet, :size, nothing)
 
-    processedlayers = d.layers
     ## A layer with a position on z, such as three columns for `Scatter` or `Surface`, draws in 3D.
     if any(is3d, processedlayers) && !haskey(axis_dict, :type)
         axis_dict[:type] = Axis3

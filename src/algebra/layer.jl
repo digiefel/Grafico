@@ -390,24 +390,6 @@ function ProcessedLayer(p::ProcessedLayer; plottype = p.plottype, primary = p.pr
         line)
 end
 
-"""
-    ProcessedLayer(l::Layer)
-
-Process a `Layer` and return the resulting `ProcessedLayer`.
-
-Note that this method should not be used anymore as processing a `Layer`
-can now potentially return multiple `ProcessedLayer` objects.
-Therefore, you should use the plural form `ProcessedLayers(layer)`.
-"""
-function ProcessedLayer(l::Layer)
-    processedlayers = ProcessedLayers(l)
-    n = length(processedlayers.layers)
-    if n != 1
-        error("Received $n `ProcessedLayer`s when calling `ProcessedLayer(layer)`. If you have a layer whose processing returns zero or multiple `ProcessedLayer`s, use `ProcessedLayers(layer)` instead.")
-    end
-    return processedlayers.layers[]
-end
-
 # The number of pieces of `pl`, for which each of its arguments holds one entry. An argument with one
 # entry gives it to every piece.
 function npieces(pl::ProcessedLayer)::Int
