@@ -24,7 +24,6 @@ struct Mapped <: Setting
     label::Union{Nothing, String}
     transform::Union{Nothing, String}
 end
-const POSITIONAL_ROLES = ["x", "y", "z"]
 change(s::Mapped, code) = command("set_mapping"; layer_id = s.layer, role = s.role, value_expr = code,
     label = nothing, transform_expr = s.transform)
 removal(s::Mapped) = command("remove_mapping"; layer_id = s.layer, role = s.role)
@@ -47,7 +46,8 @@ title(::PlotType) = "Plot Type"
 struct Analysis <: Setting
     layer::UInt32
 end
-change(s::Analysis, code) = command("set_analysis"; layer_id = s.layer, analysis_expr = code == "none" ? nothing : code)
+change(s::Analysis, code) = command("set_analysis"; layer_id = s.layer, analysis_expr = code)
+removal(s::Analysis) = command("set_analysis"; layer_id = s.layer, analysis_expr = nothing)
 title(::Analysis) = "Analysis"
 
 "A setting of `Axes`, such as `:xscale` or `:title`."

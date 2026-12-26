@@ -98,8 +98,53 @@ function evaluate_code(code::AbstractString)
     return value
 end
 
-# The roles of the positions of a mapping: `mapping(x, y, z)`.
-const POSITIONAL_ROLES = (:x, :y, :z)
+# The forms of the arguments of the plot type that `layer` draws, as `signatures` gives them. A layer that
+# computes first, such as `apply(...) * visual(Lines)`, computes on x, y and z.
+argument_forms(_) = [[:x, :y, :z]]
+function argument_forms(layer::Layer)
+    all(step -> step isa Visual, layer.steps) || return [[:x, :y, :z]]
+    plottype = drawn_plottype(layer)
+    return something(plottype === nothing ? nothing : signatures(plottype)::Forms, POINT_SIGNATURES)
+end
+# The header has no plot type of its own, so its arguments are those of the first line that takes them.
+function argument_forms(plot::Graphic, ::Nothing)
+    i = findfirst(line -> line.layers.layer isa Layer && isempty(line.layers.layer.positional), plot.lines)
+    return i === nothing ? POINT_SIGNATURES : argument_forms(plot.lines[i].layers.layer)
+end
+
+# The names of the first `count` arguments by place. For example, two are x and y in `Scatter`, and one is y.
+function place_names(forms, count::Int)
+    i = something(findfirst(form -> length(form) == count, forms), findfirst(form -> length(form) > count, forms), 0)
+    return i == 0 ? Symbol[:x, :y, :z][1:min(count, 3)] : forms[i][1:count]
+end
+
+# All the arguments that the forms name, in the order of a complete form. A line of points also draws
+# from y alone, but the usual form is x and y.
+usual_forms(forms) = forms === POINT_SIGNATURES ? forms[2:end] : forms
+all_arguments(forms) = _names(usual_forms(forms))
+
+# The names of the arguments that the mapping of `layer` gives, such as y for `y2`.
+given_arguments(_, forms) = Symbol[]
+given_arguments(layer::Layer, forms) =
+    [place_names(forms, length(layer.positional)); [something(numbered(role), role => role)[2] for role in named_roles(layer)]]
+
+# The arguments that `line` still needs for the usual form of its plot type.
+function missing_arguments(plot::Graphic, line::InputLine)
+    layer = line.layer
+    layer isa Layer && line.result === nothing && all(step -> step isa Visual && isempty(step.arguments), layer.steps) || return Symbol[]
+    forms = argument_forms(layer)
+    given = [given_arguments(plot.header, argument_forms(plot, nothing)); given_arguments(layer, forms);
+        [name for step in layer.steps for name in keys(step.fixed)]]
+    given = intersect(given, all_arguments(forms))
+    form = findfirst(form -> issubset(given, form), usual_forms(forms))
+    return form === nothing ? Symbol[] : setdiff(usual_forms(forms)[form], given)
+end
+# The arguments that the header has to give: those that no line has, or x and y before the first line.
+function missing_arguments(plot::Graphic, ::Nothing)
+    lines = [line.layers for line in plot.lines if !(line.layers.layer isa AbstractMark)]
+    isempty(lines) && return setdiff([:x, :y], given_arguments(plot.header, POINT_SIGNATURES))
+    return intersect((missing_arguments(plot, line) for line in lines)...)
+end
 
 # The layer of `line` in `plot`, what it adds to the header: `nothing` is the header.
 _own(plot::Graphic, ::Nothing) = something(plot.header, Layer())
@@ -229,10 +274,10 @@ of `nothing` removes the role, and the other positions keep theirs.
 function set_mapping(plot::Graphic, line::Union{Nothing,Int,Symbol}, role::Symbol, value)
     function changed(layer::Layer)
         positional, named = copy(layer.positional), copy(layer.named)
-        ## A position is set by name, so the positions by place become x, y and z by name first.
-        if role in POSITIONAL_ROLES
-            places = length(positional) == 1 ? (:y,) : POSITIONAL_ROLES
-            for (name, place) in zip(places, positional)
+        ## An argument is set by name, so the arguments by place, such as x and y, get their names first.
+        forms = line === nothing ? argument_forms(plot, nothing) : argument_forms(layer)
+        if role in all_arguments(forms)
+            for (name, place) in zip(place_names(forms, length(positional)), positional)
                 named[name] = place
             end
             empty!(positional)
