@@ -61,7 +61,7 @@ function Makie.initialize_block!(dropdown::Dropdown)
     first_row = Observable(1)      # the line of options at the top of the open list
     pointed = Observable(0)        # the option under the pointer, counted from the first one that shows
 
-    darker(color, h, palette) = h ? mix(rgbaf(color), palette.edge, 0.6) : rgbaf(color)
+    darker(color, h, palette) = h ? mix(rgbaf(color), palette.text, 0.1) : rgbaf(color)
     poly!(scene, bbox; color = lift(darker, scene, dropdown.color, hovered, palette), strokewidth = 0, inspectable = false)
     middle(bbox, x) = Point2f(x, minimum(bbox)[2] + widths(bbox)[2] / 2)
     left_end(bbox, grip) = minimum(bbox)[1] + (grip ? 21 : 9)

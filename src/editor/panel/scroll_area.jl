@@ -3,9 +3,9 @@
 #
 #     contents, 2048 points high           window, 760 points high
 #     ┌──────────────────┐ y = 2048
-#     │ first card       │
+#     │ first layer      │
 #     │                  │ y = 1948 ────▶ ┌──────────────────┐ y = 760
-#     │ second card      │                │ second card      │
+#     │ second layer     │                │ second layer     │
 #     │                  │                │                  │
 #     │                  │ y = 1188 ────▶ └──────────────────┘ y = 0
 #     │ (empty)          │
