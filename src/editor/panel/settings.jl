@@ -43,13 +43,6 @@ end
 change(s::PlotType, code) = command("set_layer_plottype"; layer_id = s.layer, plottype_expr = code)
 title(::PlotType) = "Plot Type"
 
-struct Analysis <: Setting
-    layer::UInt32
-end
-change(s::Analysis, code) = command("set_analysis"; layer_id = s.layer, analysis_expr = code)
-removal(s::Analysis) = command("set_analysis"; layer_id = s.layer, analysis_expr = nothing)
-title(::Analysis) = "Analysis"
-
 "A setting of `Axes`, such as `:xscale` or `:title`."
 struct AxesSetting <: Setting
     key::String

@@ -98,7 +98,7 @@ function evaluate_code(code::AbstractString)
     return value
 end
 
-# The forms of the arguments of the plot type that `layer` draws, as `signatures` gives them. A layer that
+# The forms of the arguments that `layer` takes, as `signatures` gives them for its plot type. A layer that
 # computes first, such as `apply(...) * visual(Lines)`, computes on x, y and z.
 argument_forms(_) = [[:x, :y, :z]]
 function argument_forms(layer::Layer)
@@ -106,44 +106,27 @@ function argument_forms(layer::Layer)
     plottype = drawn_plottype(layer)
     return something(plottype === nothing ? nothing : signatures(plottype)::Forms, POINT_SIGNATURES)
 end
-# The header has no plot type of its own, so its arguments are those of the first line that takes them.
-function argument_forms(plot::Graphic, ::Nothing)
-    i = findfirst(line -> line.layers.layer isa Layer && isempty(line.layers.layer.positional), plot.lines)
+# The header has no plot type of its own, so its arguments are those of the first layer.
+function argument_forms(plot::Graphic)
+    i = findfirst(line -> line.layers.layer isa Layer, plot.lines)
     return i === nothing ? POINT_SIGNATURES : argument_forms(plot.lines[i].layers.layer)
 end
 
-# The names of the first `count` arguments by place. For example, two are x and y in `Scatter`, and one is y.
-function place_names(forms, count::Int)
-    i = something(findfirst(form -> length(form) == count, forms), findfirst(form -> length(form) > count, forms), 0)
-    return i == 0 ? Symbol[:x, :y, :z][1:min(count, 3)] : forms[i][1:count]
-end
+# The names of the first `count` arguments by place: x and y for two in `Scatter`, and y for one.
+place_names(forms, count::Int) = first(forms[something(findfirst(form -> length(form) >= count, forms), end)], count)
 
-# All the arguments that the forms name, in the order of a complete form. A line of points also draws
-# from y alone, but the usual form is x and y.
-usual_forms(forms) = forms === POINT_SIGNATURES ? forms[2:end] : forms
-all_arguments(forms) = _names(usual_forms(forms))
-
-# The names of the arguments that the mapping of `layer` gives, such as y for `y2`.
-given_arguments(_, forms) = Symbol[]
-given_arguments(layer::Layer, forms) =
-    [place_names(forms, length(layer.positional)); [something(numbered(role), role => role)[2] for role in named_roles(layer)]]
-
-# The arguments that `line` still needs for the usual form of its plot type.
+# The arguments that the layer of `line` still needs. A line of points also draws y alone, as in
+# `lines(ys)`, but still needs x here, so that the user can choose it.
 function missing_arguments(plot::Graphic, line::InputLine)
-    layer = line.layer
-    layer isa Layer && line.result === nothing && all(step -> step isa Visual && isempty(step.arguments), layer.steps) || return Symbol[]
+    (line.layer isa Layer && line.result === nothing) || return Symbol[]
+    layer = plot.header === nothing ? line.layer : plot.header * line.layer
+    all(step -> step isa Visual && isempty(step.arguments), layer.steps) || return Symbol[]
     forms = argument_forms(layer)
-    given = [given_arguments(plot.header, argument_forms(plot, nothing)); given_arguments(layer, forms);
-        [name for step in layer.steps for name in keys(step.fixed)]]
-    given = intersect(given, all_arguments(forms))
-    form = findfirst(form -> issubset(given, form), usual_forms(forms))
-    return form === nothing ? Symbol[] : setdiff(usual_forms(forms)[form], given)
-end
-# The arguments that the header has to give: those that no line has, or x and y before the first line.
-function missing_arguments(plot::Graphic, ::Nothing)
-    lines = [line.layers for line in plot.lines if !(line.layers.layer isa AbstractMark)]
-    isempty(lines) && return setdiff([:x, :y], given_arguments(plot.header, POINT_SIGNATURES))
-    return intersect((missing_arguments(plot, line) for line in lines)...)
+    given = [place_names(forms, length(layer.positional)); named_roles(layer); [name for step in layer.steps for name in keys(step.fixed)]]
+    given = intersect([something(numbered(name), name => name)[2] for name in given], _names(forms))
+    forms === POINT_SIGNATURES && (forms = forms[2:end])
+    i = findfirst(form -> issubset(given, form), forms)
+    return i === nothing ? Symbol[] : setdiff(forms[i], given)
 end
 
 # The layer of `line` in `plot`, what it adds to the header: `nothing` is the header.
@@ -275,8 +258,8 @@ function set_mapping(plot::Graphic, line::Union{Nothing,Int,Symbol}, role::Symbo
     function changed(layer::Layer)
         positional, named = copy(layer.positional), copy(layer.named)
         ## An argument is set by name, so the arguments by place, such as x and y, get their names first.
-        forms = line === nothing ? argument_forms(plot, nothing) : argument_forms(layer)
-        if role in all_arguments(forms)
+        forms = line === nothing ? argument_forms(plot) : argument_forms(layer)
+        if role in _names(forms)
             for (name, place) in zip(place_names(forms, length(positional)), positional)
                 named[name] = place
             end
@@ -286,18 +269,6 @@ function set_mapping(plot::Graphic, line::Union{Nothing,Int,Symbol}, role::Symbo
         return Layer(layer.steps, layer.data, positional, named)
     end
     return _with_own(changed, plot, line)
-end
-
-"""
-    set_analysis(plot::Graphic, line, analysis) -> Graphic
-
-The plot with the steps of `line` before its visual replaced by `analysis`, such as
-`apply(:y => mean)`, or `nothing` for none. A named line, such as `f = apply(...)`, is given by its
-name, `:f`.
-"""
-function set_analysis(plot::Graphic, line::Union{Int,Symbol}, analysis)
-    added = analysis === nothing ? Any[] : analysis isa Layer ? analysis.steps : Any[analysis]
-    return _with_own(layer -> _with_steps(found -> [added; filter(step -> step isa Visual, found)], layer), plot, line)
 end
 
 # The named tuple with `key` set to `value`, or without `key` when `value` is `nothing`.

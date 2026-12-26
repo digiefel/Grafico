@@ -73,7 +73,6 @@ function layer_lines(panel, layer, columns, removable)
     lines = Any[ItemTitle(LayerItem(id), text, layer["visible"], open, drawn, drawn && removable, drawn)]
     open || return lines
     drawn && push!(lines, property_line(panel, PlotType(id), Choice(PLOTTYPES), plottype))
-    push!(lines, property_line(panel, Analysis(id), CodeField(), something(layer["analysis_expr"], ""); removable = layer["analysis_expr"] !== nothing))
     push!(lines, Rule("mapping"))
     append!(lines, mapping_lines(panel, id, layer["mapping"], layer["arguments"], layer["missing_arguments"], columns))
     drawn || return lines
