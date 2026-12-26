@@ -263,11 +263,12 @@ function set_mapping(plot::Graphic, line::Union{Nothing,Int,Symbol}, role::Symbo
         forms = line === nothing ? argument_forms(plot) : argument_forms(layer)
         if role in _names(forms)
             given = Dict{Symbol,Any}(zip(place_names(forms, length(positional)), positional))
-            ## In the header, the first arguments of a plot type count by their place: `mapping(:a, :b)`.
+            ## In the header, the arguments count by their place once a plot type has all of them: `mapping(:a, :b)`.
             if line === nothing && value !== nothing && !haskey(named, role)
-                given[role] = value
-                form = findfirst(form -> length(form) >= length(given) && issetequal(first(form, length(given)), keys(given)), forms)
-                form === nothing || return Layer(layer.steps, layer.data, Any[given[name] for name in first(forms[form], length(given))], named)
+                all = merge(given, Dict{Symbol,Any}(name => named[name] for name in _names(forms) if haskey(named, name)), Dict{Symbol,Any}(role => value))
+                form = findfirst(form -> issetequal(form, keys(all)), forms)
+                others = NamedArguments(name => argument for (name, argument) in named if !haskey(all, name))
+                form === nothing || return Layer(layer.steps, layer.data, Any[all[name] for name in forms[form]], others)
             end
             merge!(named, NamedArguments(name => given[name] for name in _names(reverse(forms)) if haskey(given, name)))
             empty!(positional)

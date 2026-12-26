@@ -23,7 +23,7 @@ const PANEL_ROLES = ["row", "col", "wrap"]
 function plot_lines(panel)
     layers = drawn_layers(panel)
     order = in_new_order(panel, layers, [LayerItem(layer["id"]) for layer in layers])
-    shown = mapping_lines(panel)
+    shown = has_one_mapping(layers, panel.state) ? Any[] : mapping_lines(panel)
     for (at, layer) in enumerate(layers[order])
         append!(shown, layer_lines(panel, layer, at, layers))
     end
@@ -35,6 +35,9 @@ function plot_lines(panel)
     append!(shown, inspector_lines(panel))
     return shown
 end
+
+# Whether the only layer has the mapping of the plot, as in `data(table) * mapping(:x, :y) * visual(Lines)`.
+has_one_mapping(layers, state) = length(layers) == 1 && !isempty(only(layers)["mapping"]) && isempty(state["header_mapping"])
 
 function add_layer(panel)
     ## The new layer opens, because its id is the next place among the lines of the plot.
@@ -136,11 +139,12 @@ function layer_lines(panel, layer, at, layers)
     ## A named line of the plot, such as `f = fit(...)`, is not drawn, and keeps its place.
     text = something(layer["name"], isempty(plottype) ? "Layer" : plottype)
     seat = Seat(at, 1:length(ids), (from, to) -> command("move_layer"; layer_id = id, delta = Int(ids[to]) - Int(ids[from])))
-    title = ItemTitle(item, text, open ? "" : summary(settings), layer["visible"], open, is_drawn ? PlotType(id) : nothing, plottype,
+    own = [something(entry["argument"], string(entry["key"])) => entry["value_expr"] for entry in layer["mapping"]]
+    title = ItemTitle(item, text, open ? "" : summary([own; settings]), layer["visible"], open, is_drawn ? PlotType(id) : nothing, plottype,
         item in panel.typed, is_drawn && length(ids) > 1, is_drawn ? seat : nothing)
     open || return Any[title]
     columns = columns_of(panel)
-    roles = [layer["arguments"]; ATTRIBUTE_ROLES; "group"]
+    roles = [layer["arguments"]; ATTRIBUTE_ROLES; has_one_mapping(layers, panel.state) ? PANEL_ROLES : []; "group"]
     shown = Any[title; argument_lines(panel, id, layer["mapping"], layer["missing_arguments"], roles)]
     append!(shown, [property_line(panel, Computation(id, step), CodeField(), code) for (step, code) in layer["computations"]])
     is_drawn || return shown
@@ -152,8 +156,9 @@ function layer_lines(panel, layer, at, layers)
     items = Pair{String, Any}["+ $key" => change(Visual(id, key), first_value(key)) for key in offered]
     ## An argument of the layer replaces that of the plot. Few plots have a `z`.
     has_z = any(entry -> entry["argument"] == "z", panel.state["header_mapping"])
-    own = setdiff(layer["arguments"], given, layer["missing_arguments"], has_z ? [] : ["z"])
-    append!(items, ask_items(panel, id, own))
+    more = setdiff(layer["arguments"], given, layer["missing_arguments"], has_z ? [] : ["z"])
+    has_one_mapping(layers, panel.state) && append!(more, setdiff([PANEL_ROLES; "group"], given))
+    append!(items, ask_items(panel, id, more))
     return push!(shown, Actions(id, push!(items, "+ other" => (panel -> (panel.asked = (id, "other"); panel.focus = (:new, id))))))
 end
 

@@ -50,6 +50,7 @@ struct Rule end
 same_blocks(::Rule, ::Rule) = true
 line_gap(line, ::Rule) = 14
 line_gap(::Rule, line) = 14
+line_gap(::Rule, ::Title) = 14
 function draw!(place::LinePlace, ::Rule)
     add!(place, Plate, 1; height = 1, color = palette(place).edge)
     return identity
@@ -153,6 +154,13 @@ has_handle(line::Argument) = !isempty(line.roles)
 same_blocks(a::Argument, b::Argument) = (a.typed, has_handle(a)) == (b.typed, has_handle(b))
 subject(line::Argument) = name(line.setting)
 
+# The code that maps a column to `role`. Texts have no place on an axis or a scale, so they need bins there.
+function column_code(panel, role, name)
+    column = panel.state["columns"][findfirst(column -> column["name"] == name, panel.state["columns"])]
+    splits = role in PANEL_ROLES || role == "group"
+    return column["kind"] == "text" && !splits ? "binned($(repr(Symbol(name))))" : repr(Symbol(name))
+end
+
 const BY_POSITION = "by position"
 
 function draw!(place::LinePlace, line::Argument)
@@ -171,13 +179,13 @@ function draw!(place::LinePlace, line::Argument)
     end
     edit(code) = isequal(code, row.line.code) || (panel.asked = nothing; send!(panel, change(row.line.setting, code)))
     ## The list shows the name of a column, and a field its code.
-    shown(line) = line.code === nothing ? ("choose a column", p.warning) : (replace(line.code, r"^:" => ""), p.text)
+    shown(line) = line.code === nothing ? ("choose a column", p.warning) : (replace(line.code, r"^Symbol\(.(.*).\)$" => s"\1", r"^:" => ""), p.text)
     show_value! = if line.typed
         _, show_code! = field!(edit, place, 2:3, something(line.code, ""); hint = ":column")
         line -> show_code!(something(line.code, ""))
     else
         text, textcolor = shown(line)
-        list = dropdown!(column -> edit(":" * column), place, 2:3, line.columns, text; labelcolor = textcolor)
+        list = dropdown!(column -> edit(column_code(panel, row.line.setting.key, column)), place, 2:3, line.columns, text; labelcolor = textcolor)
         function (line)
             text, textcolor = shown(line)
             show_options!(list, line.columns)
@@ -236,7 +244,8 @@ function draw!(place::LinePlace, line::Property)
     show_columns! = identity
     if has_columns(line)
         list = dropdown!(place, 3, line.columns, "") do column
-            send!(panel, change(Mapped(row.line.setting.layer, row.line.setting.key), ":" * column))
+            role = row.line.setting.key
+            send!(panel, change(Mapped(row.line.setting.layer, role), column_code(panel, role, column)))
         end
         show_columns! = line -> show_options!(list, line.columns)
     end
@@ -276,6 +285,7 @@ same_blocks(a::ItemTitle, b::ItemTitle) = (typeof(a.setting), a.typed, a.seat ==
 subject(line::ItemTitle) = line.item
 line_gap(line, ::ItemTitle) = 14
 line_gap(::ItemTitle, ::ItemTitle) = ROW_GAP
+line_gap(::Rule, ::ItemTitle) = 14
 
 function draw!(place::LinePlace, line::ItemTitle)
     (; panel, row) = place

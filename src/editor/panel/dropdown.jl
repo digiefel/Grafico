@@ -67,8 +67,7 @@ function Makie.initialize_block!(dropdown::Dropdown)
     left_end(bbox, grip) = minimum(bbox)[1] + (grip ? 21 : 9)
     text!(scene, lift((b, grip) -> middle(b, left_end(b, grip)), scene, bbox, grip);
         text = lift(scene, dropdown.label, bbox, is_open, query, grip, dropdown.arrow, dropdown.font) do label, bbox, open, query, grip, arrow, font
-            room = maximum(bbox)[1] - left_end(bbox, grip) - (arrow ? 22 : 4)
-            shorten(open && !isempty(query) ? query : label, font, 13, room)
+            shorten(open && !isempty(query) ? query : label, font, 13, maximum(bbox)[1] - left_end(bbox, grip) - (arrow ? 22 : 4))
         end,
         color = dropdown.labelcolor, font = dropdown.font, fontsize = 13, align = (:left, :center), inspectable = false)
     if dropdown.arrow[]

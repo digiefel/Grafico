@@ -227,10 +227,12 @@ function Makie.initialize_block!(links::Links)
     mouse = Makie.addmouseevents!(scene, bbox)
     Makie.onmouseover(event -> (set!(hovered, find(event.px)); Consume(false)), mouse)
     Makie.onmouseout(_ -> (set!(hovered, 0); Consume(false)), mouse)
-    Makie.onmouseleftclick(mouse) do event
-        i = find(event.px)
-        i == 0 || (links.clicked[] = Ref(i))
-        return Consume(false)
+    for on_click in (Makie.onmouseleftclick, Makie.onmouseleftdoubleclick)
+        on_click(mouse) do event
+            i = find(event.px)
+            i == 0 || (links.clicked[] = Ref(i))
+            return Consume(false)
+        end
     end
     return links
 end
