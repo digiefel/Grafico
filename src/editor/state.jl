@@ -25,26 +25,26 @@ function _entry(value)
 end
 _entries(settings) = Any[Any[string(k), _entry(v)] for (k, v) in pairs(settings)]
 
-# The roles of a layer's mapping, whose plot type takes arguments of the
-# given `forms`, each with its value, its label and its function after `=>`.
+# The arguments of a layer's mapping, in order: those that count by their position, then those with a
+# role. `key` is what the commands call an argument: its position, or its role. `argument` is what a
+# position means to a plot type that takes arguments of the given `forms`, or `nothing` if it means nothing.
+# A value has its label and its function after `=>`.
 function _mapping_entries(layer, forms)
     layer isa Grafico.Layer || return Any[]
     places = Grafico.place_names(forms, length(layer.positional))
-    roles = Tuple{Symbol, Any}[(role, v) for (role, v) in zip(places, layer.positional) if v !== nothing]
-    append!(roles, [(k, v) for (k, v) in pairs(layer.named)])
-    entries = Any[]
-    for (role, value) in roles
+    arguments = Any[(i, get(places, i, nothing), value) for (i, value) in enumerate(layer.positional) if value !== nothing]
+    append!(arguments, [(string(role), string(role), value) for (role, value) in pairs(layer.named)])
+    return map(arguments) do (key, argument, value)
         label, transform = nothing, nothing
         if value isa Pair
             value, rest = first(value), last(value)
             rest isa Pair ? ((transform, label) = (first(rest), last(rest))) :
                 rest isa AbstractString ? (label = rest) : (transform = rest)
         end
-        push!(entries, Dict{String, Any}("role" => string(role), "value_expr" => Grafico.code(value),
+        Dict{String, Any}("key" => key, "argument" => argument === nothing ? nothing : string(argument), "value_expr" => Grafico.code(value),
             "label" => label === nothing ? nothing : string(label),
-            "transform_expr" => transform === nothing ? nothing : Grafico.code(transform)))
+            "transform_expr" => transform === nothing ? nothing : Grafico.code(transform))
     end
-    return entries
 end
 
 # A line of the plot as the editor's layers list shows it. `id` is its place among the lines, and
@@ -65,6 +65,10 @@ function _layer_entry(id::Int, name, line, visible::Bool, header, missing_argume
         "arguments" => string.(Grafico._names(reverse(forms))),
         "missing_arguments" => string.(missing_arguments),
         "plottype_expr" => visual === nothing || found[visual].plottype === Makie.Plot{Makie.plot} ? "" : Grafico.code(found[visual].plottype),
+        ## An annotation, such as `visual(HLines, 4)`, takes its numbers from `visual` instead of a mapping.
+        "is_annotation" => visual !== nothing && !isempty(found[visual].arguments),
+        ## The code of the steps that compute, such as `apply(:y => mean)`, by their place among the steps.
+        "computations" => Any[Any[i, Grafico.code(step)] for (i, step) in enumerate(found) if !(step isa Grafico.Visual)],
         "visual_kwargs" => visual === nothing ? Any[] : _entries(found[visual].attributes),
         "is_statement_only" => name !== nothing,
         "code" => Grafico.code(line),
@@ -155,12 +159,6 @@ end
 # The settings of the block `block`, `:Legend` or `:Colorbar`, in the theme of a plot.
 _theme_settings(plot, block::Symbol) = plot.theme === nothing ? (;) : get(plot.theme.settings, block, (;))
 
-# The plot with the setting `key` of the scale of `role`: `Axes` holds those of the axes, and `Scales`
-# those of the other roles.
-# TODO: change the settings of a second y axis, such as `y2`, too.
-_set_scale(plot, role::Symbol, key::Symbol, value) =
-    role in (:x, :y, :z) ? Grafico.set_axes(plot, Symbol(role, key), value) : Grafico.set_scale(plot, role, key, value)
-
 # The axis whose coordinates the marks of a plot take: the first one.
 function _primary_axis_id(figure::Figure)
     i = findfirst(block -> block isa Makie.Axis, figure.content)
@@ -183,19 +181,11 @@ function read_state(editor::FigureEditor)
         forms = Grafico.argument_forms(plot)
         layers = Any[_layer_entry(id, nothing, plot.lines[id].layers, plot.lines[id].drawn, plot.header, setdiff(own, shared)) for (id, own) in zip(ids, needed)]
         append!(layers, [_layer_entry(n + k, name, line, true, plot.header, Symbol[]) for (k, (name, line)) in enumerate(plot.steps)])
-        ## The panel shows the scale, the direction and the limits of an axis with the coordinates, and its
-        ## other settings, such as the label, with the scales of the other roles.
-        coords = Any[]
         scales = Any[Any[string(role), _entries(settings)] for (role, settings) in plot.scales]
-        for step in plot.axes, (k, v) in pairs(step)
-            if v isa NamedTuple
-                shown = [sk => sv for (sk, sv) in pairs(v) if k in (:x, :y) && sk in (:scale, :reversed, :limits)]
-                append!(coords, [Any[string(k, sk), _entry(sv)] for (sk, sv) in shown])
-                others = Base.structdiff(v, (; shown...))
-                isempty(others) || push!(scales, Any[string(k), _entries(others)])
-            else
-                push!(coords, Any[string(k), _entry(v)])
-            end
+        ## The settings of all the axes, by the names that `Axes` also takes, such as `xscale`.
+        axes = Any[]
+        for step in plot.axes, (key, value) in pairs(step)
+            append!(axes, value isa NamedTuple ? [Any[string(key, name), entry] for (name, entry) in _entries(value)] : [Any[string(key), _entry(value)]])
         end
         theme = plot.theme === nothing ? nothing : Dict{String, Any}(
             "base" => plot.theme.base === nothing ? nothing : string(plot.theme.base),
@@ -218,7 +208,7 @@ function read_state(editor::FigureEditor)
             "header_missing_arguments" => string.(shared),
             "layers" => layers,
             "scales" => scales,
-            "coords" => coords,
+            "axes" => axes,
             "legend" => [_entries(_theme_settings(plot, :Legend)); _entries(plot.texts)],
             "theme" => theme,
             "inspector" => inspector,
@@ -252,7 +242,7 @@ function read_state(editor::FigureEditor)
         "header_mapping" => Any[], "header_arguments" => String[], "header_missing_arguments" => String[],
         "layers" => Any[],
         "scales" => Any[],
-        "coords" => Any[],
+        "axes" => Any[],
         "legend" => Any[],
         "theme" => nothing,
         "inspector" => nothing,

@@ -248,11 +248,13 @@ end
 
 """
     set_mapping(plot::Graphic, line, role::Symbol, value) -> Graphic
+    set_mapping(plot::Graphic, line, position::Int, value) -> Graphic
 
 The plot with the mapping of `role` in `line`, or in the header when `line` is `nothing`, set to
 `value`, such as `set_mapping(plot, nothing, :color, :Chip)`. A named line, such as `f = apply(...)`,
-is given by its name, `:f`. The roles `:x`, `:y` and `:z` are the positions of the mapping. A `value`
-of `nothing` removes the role, and the other positions keep theirs.
+is given by its name, `:f`. A `value` of `nothing` removes the role, and the other arguments keep theirs.
+
+With a `position`, change the argument at that place of the mapping, and close the gap if `value` is `nothing`.
 """
 function set_mapping(plot::Graphic, line::Union{Nothing,Int,Symbol}, role::Symbol, value)
     function changed(layer::Layer)
@@ -260,15 +262,27 @@ function set_mapping(plot::Graphic, line::Union{Nothing,Int,Symbol}, role::Symbo
         ## An argument is set by name, so the arguments by place, such as x and y, get their names first.
         forms = line === nothing ? argument_forms(plot) : argument_forms(layer)
         if role in _names(forms)
-            for (name, place) in zip(place_names(forms, length(positional)), positional)
-                named[name] = place
+            given = Dict{Symbol,Any}(zip(place_names(forms, length(positional)), positional))
+            ## In the header, the first arguments of a plot type count by their place: `mapping(:a, :b)`.
+            if line === nothing && value !== nothing && !haskey(named, role)
+                given[role] = value
+                form = findfirst(form -> length(form) >= length(given) && issetequal(first(form, length(given)), keys(given)), forms)
+                form === nothing || return Layer(layer.steps, layer.data, Any[given[name] for name in first(forms[form], length(given))], named)
             end
+            merge!(named, NamedArguments(name => given[name] for name in _names(reverse(forms)) if haskey(given, name)))
             empty!(positional)
         end
         value === nothing ? (haskey(named, role) && delete!(named, role)) : (named[role] = value)
         return Layer(layer.steps, layer.data, positional, named)
     end
     return _with_own(changed, plot, line)
+end
+function set_mapping(plot::Graphic, line::Union{Nothing,Int,Symbol}, position::Int, value)
+    return _with_own(plot, line) do layer
+        positional = copy(layer.positional)
+        value === nothing ? deleteat!(positional, position) : (positional[position] = value)
+        Layer(layer.steps, layer.data, positional, layer.named)
+    end
 end
 
 # The named tuple with `key` set to `value`, or without `key` when `value` is `nothing`.

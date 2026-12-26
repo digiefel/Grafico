@@ -258,7 +258,7 @@ function panels_spec(plot::Graphic; axis=(;), legend=(;), colorbar=(;), facet=(;
     rows_down, cols_right = shift
     any(!=(0), shift) && (cells = [(moved(p[1], rows_down), moved(p[2], cols_right), p[3:end]...) => s for (p, s) in cells])
     grid = S.GridLayout(cells; placed.xaxislinks, placed.yaxislinks)::Makie.GridLayoutSpec
-    grid = sized_layout(grid, placed, shift, plot.layout === nothing ? Dict{Symbol,Any}() : Dict{Symbol,Any}(pairs(plot.layout.settings)))
+    grid = sized_layout(grid, placed, shift, Dict{Symbol,Any}(pairs(grid_settings(plot, (;)))))
     return with_colorbars(grid, ae, colorbar)
 end
 
