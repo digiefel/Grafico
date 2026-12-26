@@ -948,7 +948,8 @@ const _GRAFICO_THEME_DROPS = Dict(:Legend => (:show, :position, :merge), :Colorb
 _theme_block(::Nothing, ::Symbol) = (;)
 _theme_block(theme::PlotTheme, block::Symbol) = (val = get(theme.settings, block, nothing); val isa NamedTuple ? val : (;))
 _theme_legend_settings(theme) = _theme_block(theme, :Legend)
-_theme_colorbar_settings(theme) = _theme_block(theme, :Colorbar)
+# `theme_black` of Makie 0.24 sets `spinecolor`, which `Colorbar` does not have.
+_theme_colorbar_settings(theme) = Base.structdiff(_theme_block(theme, :Colorbar), (; spinecolor = nothing))
 
 function _strip_grafico_theme_keys(settings::NamedTuple)
     out = Pair{Symbol,Any}[]
@@ -1226,7 +1227,10 @@ function makie_theme(theme::PlotTheme)::Makie.Theme
     base = theme.base === nothing ? Makie.current_default_theme() :
         theme.base === :default ? Makie.Theme() : getproperty(Makie, Symbol(:theme_, theme.base))()
     cleaned = _strip_grafico_theme_keys(theme.settings)
-    return merge(Makie.Theme(; pairs(cleaned)...), base)
+    merged = merge(Makie.Theme(; pairs(cleaned)...), base)
+    ## The SpecApi of Makie fails if a theme has a setting that `Colorbar` lacks.
+    haskey(merged, :Colorbar) && delete!(merged[:Colorbar], :spinecolor)
+    return merged
 end
 
 _tget(attrs, key, default) = haskey(attrs, key) ? attrs[key][] : default
