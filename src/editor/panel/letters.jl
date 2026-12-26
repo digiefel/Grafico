@@ -18,6 +18,7 @@ function draw_letters(fonts, letters)
     return fields
 end
 
+foreach(include_dependency, (TEXT_FONT, TITLE_FONT, CODE_FONT))
 const DRAWN_LETTERS = draw_letters((TEXT_FONT, TITLE_FONT, CODE_FONT), [' ':'~'; '…'; '×'; 'ƒ'])
 
 # Put these letters in the atlas, the image that holds all the distance fields of Makie. This does what

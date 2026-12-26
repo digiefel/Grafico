@@ -158,7 +158,9 @@ subject(line::Argument) = name(line.setting)
 function column_code(panel, role, name)
     column = panel.state["columns"][findfirst(column -> column["name"] == name, panel.state["columns"])]
     splits = role in PANEL_ROLES || role == "group"
-    return column["kind"] == "text" && !splits ? "binned($(repr(Symbol(name))))" : repr(Symbol(name))
+    ## A name such as `data.V` is the path to a column of an item.
+    code = all(Base.isidentifier, split(name, '.')) ? ":$name" : repr(Symbol(name))
+    return column["kind"] == "text" && !splits ? "binned($code)" : code
 end
 
 const BY_POSITION = "by position"
@@ -195,8 +197,12 @@ function draw!(place::LinePlace, line::Argument)
     end
     show_code_button! = code_button!(place, 4)
     remove, show_remove! = hiding_button!(place, 5, "×")
-    show_remove!(line.code !== nothing)
-    on_click(() -> row.line.code === nothing || send!(panel, removal(row.line.setting)), remove)
+    ## An argument that the plot type needs stays when it has no column.
+    can_go(line) = line.code !== nothing || line.has_role
+    show_remove!(can_go(line))
+    on_click(remove) do
+        row.line.code === nothing ? after_event(() -> panel.asked = nothing, panel) : send!(panel, removal(row.line.setting))
+    end
     return function (line)
         color, labelcolor = colors(line)
         set!(handle.color, color)
@@ -205,7 +211,7 @@ function draw!(place::LinePlace, line::Argument)
         has_handle(line) && set!(handle.options, [BY_POSITION; line.roles])
         show_value!(line)
         show_code_button!(line)
-        show_remove!(line.code !== nothing)
+        show_remove!(can_go(line))
     end
 end
 

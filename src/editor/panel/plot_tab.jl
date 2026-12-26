@@ -91,7 +91,9 @@ function argument_lines(panel, layer, entries, missing_arguments, roles)
             return arrange([filter(entry -> entry[2] === nothing, new); filter(entry -> entry[2] !== nothing, new)])
         end
         seat = Seat(at, places(entry), (from, to) -> (order = keys_in(eachindex(entries)); insert!(order, to, popat!(order, from)); arrange(order)))
-        push!(shown, Argument(typed ? Mapped(layer, key) : setting, meaning, has_role, code, typed, columns, setdiff(roles, [entry["key"] for entry in entries]), take_role, seat))
+        ## `x` loses its role again once the plot also has a `y`, so it looks the same until then.
+        looks_named = has_role && !(layer === nothing && !isempty(missing_arguments) && key in panel.state["header_arguments"])
+        push!(shown, Argument(typed ? Mapped(layer, key) : setting, meaning, looks_named, code, typed, columns, setdiff(roles, [entry["key"] for entry in entries]), take_role, seat))
     end
     asked = panel.asked !== nothing && panel.asked[1] == layer && !any(entry -> entry["key"] == panel.asked[2], entries) ? [panel.asked[2]] : String[]
     for role in [missing_arguments; setdiff(asked, missing_arguments)]

@@ -102,7 +102,7 @@ function Makie.initialize_block!(dropdown::Dropdown)
         height = line_height() * line_count(shown) + 2LIST_PADDING
         left, right = minimum(bbox)[1], maximum(window())[1]
         longest = !is_open[] ? 0.0f0 : has_drawings() ? 4 * 74.0f0 :
-            maximum(option -> text_width(option, TEXT_FONT, 13), options; init = 0.0f0) + 28
+            maximum(option -> text_width(option, TEXT_FONT, 13), options; init = 0.0f0) + (isempty(dropdown.notes[]) ? 28 : 120)
         width = max(widths(bbox)[1], min(longest, right - minimum(window())[1] - 8))
         left = max(min(left, right - width - 4), minimum(window())[1])
         Rect2f(left, room.opens_below ? minimum(bbox)[2] - height : maximum(bbox)[2], width, height)

@@ -105,7 +105,12 @@ end
 
 @testset "The user adds, moves and names arguments" begin
     user = PanelUser(Figure(@plot data(TABLE) * mapping(:a, :b) begin visual(Scatter) end))
-    ## A click on the word shows the argument with its list open.
+    ## A click on the word shows the argument with its list open. It goes again if the user chooses no column.
+    click_word(user, "+ marker"; among = first)
+    @test waits_for(() -> "marker" in names(user))
+    drag(user, (1, 1))
+    click(user, button_of(line(user, "marker"), "×"))
+    @test waits_for(() -> !("marker" in names(user)))
     click_word(user, "+ color"; among = first)
     @test waits_for(() -> "color" in names(user) && any(b -> b isa Dropdown && b.is_open[], line(user, "color")))
     list = last(b for b in line(user, "color") if b isa Dropdown)
@@ -398,7 +403,7 @@ end
 end
 
 @testset "The letters saved when Grafico was compiled are right" begin
-    drawn = EditorPanel.draw_letters((EditorPanel.TEXT_FONT, EditorPanel.CODE_FONT), [' ':'~'; '…'; '×'; 'ƒ'])
+    drawn = EditorPanel.draw_letters((EditorPanel.TEXT_FONT, EditorPanel.TITLE_FONT, EditorPanel.CODE_FONT), [' ':'~'; '…'; '×'; 'ƒ'])
     @test drawn == EditorPanel.DRAWN_LETTERS
 end
 
