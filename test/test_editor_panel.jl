@@ -339,6 +339,22 @@ end
     @test waits_for(() -> "x: 3" in names(user))
 end
 
+@testset "A window learns how far a finger can scroll the panel, and which controls the finger drags instead" begin
+    user = PanelUser(Figure(@plot data(TABLE) * mapping(:a, :b) begin visual(Scatter) end))
+    (; panel) = user
+    resize!(panel.figure, 340, 200)
+    limits() = panel.page.area.camera.scroll_limits()
+    room = limits().up
+    EditorPanel.scroll!(panel.page.area, 20)
+    @test room > 20 && (limits().up, limits().down) == (room - 20, 20)
+    drags(block) = any(place -> center(block) in place, limits().drags)
+    role, column = [b for b in line(user, "x") if b isa Dropdown]
+    @test drags(role) && !drags(column)
+    ## A drag scrolls an open list, not the panel.
+    column.is_open[] = true
+    @test drags(column)
+end
+
 @testset "Two fingers scroll an area, with inertia and elastic ends" begin
     ## A window of 300 points on contents of 1300, moved at given times, in seconds.
     function moved_area(system_coasts)
