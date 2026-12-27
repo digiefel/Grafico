@@ -120,7 +120,12 @@ end
     ## A drag of the second handle above the first one swaps the two positions. An argument with a role stays below them.
     step(n) = (0, n * (EditorPanel.ROW_HEIGHT + EditorPanel.ROW_GAP))
     start = center(first(line(user, "y")))
-    drag(user, start, start .+ step(0.5), start .+ step(1))
+    swap() = drag(user, start, start .+ step(0.5), start .+ step(1))
+    swap()
+    @test has_code(user, "mapping(:b, :a; color = binned(:group))")
+    swap()
+    @test has_code(user, "mapping(:a, :b; color = binned(:group))")
+    swap()
     @test has_code(user, "mapping(:b, :a; color = binned(:group))")
     start = center(first(line(user, "color")))
     drag(user, start, start .+ step(1), start .+ step(2))
