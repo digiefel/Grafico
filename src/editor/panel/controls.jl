@@ -114,7 +114,7 @@ end
 
 const NAME_WIDTH = 98        # of the role of an argument, or the name of a setting, in points
 const CODE_WIDTH = 28        # of the button `ƒ`
-const REMOVE_WIDTH = 24      # of the button at the end of a line
+const REMOVE_WIDTH = 28      # of the button at the end of a line
 
 # The place for a name, a control, its list of columns, its `ƒ` button and the button at the end of the
 # line, which have the same width in every line.
@@ -123,6 +123,7 @@ function aligned(place::LinePlace; name = NAME_WIDTH, columns = 0)
     for (i, width) in (1 => name, 3 => columns, 4 => CODE_WIDTH, 5 => REMOVE_WIDTH)
         colsize!(inner.grid, i, Fixed(width))
     end
+    colgap!(inner.grid, 4, 2)
     return inner
 end
 
@@ -133,11 +134,17 @@ plate!(place, columns; settings...) = add!(place, Plate, columns; labelcolor = p
 # The name of a setting. It shows as much of a long name as fits.
 name!(place, label) = plate!(place, 1; label, labelcolor = palette(place).dim, fontsize = 12, align = :left)
 
-# A button that shows only while `show!(true)`.
-function hiding_button!(place, columns, label)
-    (; dim) = palette(place)
-    button = plate!(place, columns; label, labelcolor = dim, fontsize = 15, padding = 0)
-    return button, on -> set!(button.labelcolor, on ? dim : CLEAR)
+# The button that removes something, which shows only while `show!(true)`.
+function remove_button!(place, columns)
+    p = palette(place)
+    button = plate!(place, columns; label = "×", fontsize = 17, padding = 0)
+    function show!(on)
+        set!(button.color, on ? p.field : CLEAR)
+        set!(button.color_hover, on ? mix(p.field, p.error, 0.2) : CLEAR)
+        set!(button.labelcolor, on ? p.text : CLEAR)
+    end
+    show!(true)
+    return button, show!
 end
 
 # The button `ƒ`, which changes between the control of the line and a field for its code.

@@ -197,7 +197,7 @@ function draw!(place::LinePlace, line::Argument)
         end
     end
     show_code_button! = code_button!(place, 4)
-    remove, show_remove! = hiding_button!(place, 5, "×")
+    remove, show_remove! = remove_button!(place, 5)
     ## An argument that the plot type needs stays when it has no column.
     can_go(line) = line.code !== nothing || line.has_role
     show_remove!(can_go(line))
@@ -266,7 +266,7 @@ function draw!(place::LinePlace, line::Property)
         show_columns! = line -> show_options!(list, line.columns)
     end
     show_code_button! = takes_code(line.control) ? code_button!(place, 4) : identity
-    remove, show_remove! = hiding_button!(place, 5, "×")
+    remove, show_remove! = remove_button!(place, 5)
     show_remove!(line.removable)
     on_click(() -> row.line.removable && send!(panel, removal(row.line.setting)), remove)
     return function (line)
@@ -329,7 +329,7 @@ function draw!(place::LinePlace, line::ItemTitle)
     eye.drawingcolor[] = eye_colors(line.visible)
     on_click(() -> send!(panel, visibility(row.line.item, !row.line.visible)), eye)
     show_code_button! = line.setting === nothing ? identity : code_button!(place, 4)
-    remove, show_remove! = hiding_button!(place, 5, "×")
+    remove, show_remove! = remove_button!(place, 5)
     show_remove!(line.removable)
     on_click(() -> row.line.removable && send!(panel, removal(row.line.item)), remove)
     return function (line)
@@ -364,7 +364,7 @@ function draw!(place::LinePlace, line::SectionTitle)
     name = plate!(place, 1; label = line.text, font = TITLE_FONT, align = :left, drawing = [UP_ARROW; DOWN_ARROW], drawing_at = NAME_WIDTH - 13)
     summary = plate!(place, 2:4; label = line.summary * " ", labelcolor = p.dim, fontsize = 12, align = :left)
     foreach(plate -> on_click(() -> fold!(panel, row.line.key), plate), (name, summary))
-    remove, show_remove! = hiding_button!(place, 5, "×")
+    remove, show_remove! = remove_button!(place, 5)
     on_click(() -> row.line.remove === nothing || send!(panel, row.line.remove), remove)
     function show!(line)
         color = is_set(line) ? p.text : p.dim
@@ -429,7 +429,7 @@ function draw!(place::LinePlace, line::NewAttribute)
         panel.asked = nothing
         send!(panel, change(setting_of(panel, Visual(row.line.layer, String(key)), code), code))
     end
-    on_click(() -> after_event(() -> panel.asked = nothing, panel), first(hiding_button!(place, 5, "×")))
+    on_click(() -> after_event(() -> panel.asked = nothing, panel), first(remove_button!(place, 5)))
     return _ -> (show_name!(""); show_value!(""))
 end
 
