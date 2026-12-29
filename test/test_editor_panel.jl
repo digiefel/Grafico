@@ -220,10 +220,43 @@ end
     @test type_code(user, line(user, "color"), "log10(:a)")["error"] !== nothing
     @test only_a(EditorPanel.Field, line(user, "color")).text[] == "log10(:a)"
     @test type_code(user, line(user, "color"), "log10.(:a)")["error"] === nothing
-    ## Also in a line that has a value.
-    @test type_code(user, line(user, "color"), "log10(:b)")["error"] !== nothing
-    @test only_a(EditorPanel.Field, line(user, "color")).text[] == "log10(:b)"
+    ## Code that does not parse stays in its line too, and the plot keeps the value until × brings it back.
+    @test type_code(user, line(user, "color"), "log10(:b")["error"] !== nothing
+    @test only_a(EditorPanel.Field, line(user, "color")).text[] == "log10(:b"
+    click(user, button_of(line(user, "color"), "×"))
+    @test waits_for(() -> only_a(EditorPanel.Field, line(user, "color")).text[] == "log10.(:a)")
     @test occursin("color = log10.(:a)", code(user))
+end
+
+@testset "A setting that the figure can't draw stays, with an error below it that the user can select, until the user changes it" begin
+    user = PanelUser(Figure(@plot data((; a = 1:3, b = [-1, 2, 3])) * mapping(:a, :b) begin visual(Scatter) end))
+    resize!(user.panel.figure, 340, 1000)
+    errors() = [row for row in rows(user) if row.line isa EditorPanel.Note && row.line.setting !== nothing]
+    click(user, first(line(user, "Axes")))
+    @test waits_for(() -> any(b -> b isa Plate && b.label[] == "y", controls(user)))
+    before = rows(user)
+    click(user, button_of(controls(user), "y"))
+    @test waits_for(() -> rows(user) !== before)
+    click_word(user, "+ scale")
+    @test waits_for(() -> length(errors()) == 1)
+    i = findfirst(row -> name(row.line) == "scale", rows(user))
+    @test rows(user)[i + 1] === only(errors())
+    @test axis(user).yscale[] === identity
+
+    ## A drag from the start of the text to its last line selects all of it but the end of that line.
+    text = only_a(EditorPanel.SelectableText, only(errors()).blocks)
+    corners = extrema(window_box(text))
+    drag(user, (corners[1][1] + 1, corners[2][2] - 3), (corners[2][1], corners[2][2] - 3))
+    selected = EditorPanel.selected_text(text.text[], only(p for p in text.blockscene.plots if p isa Makie.EditableText).cursors[])
+    @test selected == first(split(text.text[], '\n'))
+
+    choose_scale(name) = click(user, button_of(line(user, "scale"), name))
+    choose_scale("linear")
+    @test waits_for(() -> isempty(errors()))
+    choose_scale("log10")
+    @test waits_for(() -> length(errors()) == 1)
+    click(user, user.panel.bar[:undo])
+    @test waits_for(() -> isempty(errors()))
 end
 
 @testset "The user edits the axes, the theme and the layout of a plot" begin

@@ -11,6 +11,19 @@ function change end
 "The command that removes the setting, or `nothing` if it always has a value."
 removal(::Setting) = nothing
 
+"""
+The command `change(setting, code)` with what the editor needs to keep the code if it gives no value: `for_setting` is the
+setting of the line where the user typed it. Code that doesn't parse can already fail in `change`.
+"""
+function typed_change(setting, code, for_setting = setting)
+    made = try
+        change(setting, code)
+    catch err
+        command("keep_text"; error = error_text(err))
+    end
+    return merge(made, Dict{String, Any}("setting" => name(for_setting), "typed" => code))
+end
+
 "What distinguishes the setting from the others of the figure, whatever its value."
 name(setting::Setting) = setting
 

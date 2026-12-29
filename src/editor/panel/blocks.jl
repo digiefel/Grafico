@@ -71,14 +71,22 @@ function shorten(text, font, fontsize, width)
     return start(something(findlast(n -> text_width(start(n), font, fontsize) <= width, 1:length(text)), 0))
 end
 
-# `text` with line breaks between words, so that it fits in `width` points, or the first `lines` lines of it.
+# `text` with line breaks between words, or inside a word that is longer than a line, so that it fits in `width` points. It
+# ends with "…" after the first `lines` lines.
 function wrap(text, font, fontsize, width; lines)
+    fits(text) = text_width(text, font, fontsize) <= width
     broken = [""]
     for word in split(text)
         longer = isempty(broken[end]) ? String(word) : broken[end] * " " * word
-        text_width(longer, font, fontsize) <= width ? (broken[end] = longer) : push!(broken, String(word))
+        fits(longer) && (broken[end] = longer; continue)
+        isempty(broken[end]) || push!(broken, "")
+        for letter in word
+            fits(broken[end] * letter) || push!(broken, "")
+            broken[end] *= letter
+        end
     end
-    return join((shorten(line, font, fontsize, width) for line in first(broken, lines)), '\n')
+    length(broken) > lines && (broken = [broken[1:(lines - 1)]; shorten(broken[lines] * " " * broken[lines + 1], font, fontsize, width)])
+    return join(broken, '\n')
 end
 
 """
