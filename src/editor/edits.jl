@@ -98,46 +98,65 @@ function run_waiting!(editor::FigureEditor)
     return
 end
 
-# Run the edit, and save it as a step of the timeline. A plot that fails to draw gives way to the one
-# before.
+# Run the edit, and save it as a step of the timeline, also if the figure can't draw the plot with it. The
+# panel adds two entries to a command that sets a value: `setting`, which stands for what it sets, and `typed`,
+# its code. If the edit gives no value, the editor keeps both in `unfinished`, and the plot stays as it was.
 function edit!(editor::FigureEditor, kind::String, command::Dict{String, Any})
     (; timeline) = editor
     editor.is_editing = true
-    editor.error = nothing
+    ## The present plot can still have the error of an edit before this one.
+    editor.error = editor.failure === nothing ? nothing : editor.failure.text
+    setting = get(command, "setting", nothing)
     try
         if kind == "seek"
+            is_undo = command["to"] == "previous_step"
+            is_undo && !isempty(editor.unfinished) && return forget_texts!(editor)
+            forget_texts!(editor)
+            empty!(editor.set_aside)
             follow_code!(editor)
             place = command["to"]
-            seconds = place == "previous_step" ? Grafico.previous_step(timeline) :
+            seconds = is_undo ? Grafico.previous_step(timeline) :
                 place == "next_step" ? Grafico.next_step(timeline) : Float64(place)
-            seconds === nothing || seek_or_return!(timeline, seconds)
+            seconds === nothing || seek_or_return!(editor, seconds)
             return
+        elseif kind == "forget_text"
+            delete!(editor.unfinished, setting)
+            return
+        elseif kind == "keep_text"
+            error(command["error"])
         end
         settle!(timeline)
         ## What code changed in between stays a change of its own.
         joins = !follow_code!(editor)
         source = Grafico.graphic(editor.figure)
         if source === nothing || kind in ("set_axis_attr", "set_plot_attr")
-            setting = plain_setting!(editor, kind, command)
-            setting === nothing && return
+            plain = plain_setting!(editor, kind, command)
+            plain === nothing && return
             ## The timeline starts from the value before the edit.
-            Grafico._follow!(timeline, setting.observable)
+            Grafico._follow!(timeline, plain.observable)
             edit_plain!(editor, kind, command)
-            setting.observable.val = setting.present()
-            save_edit!(editor, setting.observable, edited_setting(command); joins)
+            plain.observable.val = plain.present()
+            save_edit!(editor, plain.observable, edited_setting(command); joins)
         else
             before = source[]
             after = _edited_graphic(editor, before, kind, command)
-            try
-                source[] = after
-            catch
-                source[] = before
-                rethrow()
+            draw!(editor, source, after, setting)
+            if editor.failure !== nothing
+                try
+                    read_state(editor)
+                catch
+                    ## Such a plot has no lines to show, for example one whose plot type is no plot type.
+                    text = editor.failure.text
+                    draw!(editor, source, before, nothing)
+                    error(text)
+                end
             end
             save_edit!(editor, source, edited_setting(command); joins)
         end
+        kind in RENUMBERING ? (forget_texts!(editor); empty!(editor.set_aside)) : delete!(editor.unfinished, setting)
     catch err
         editor.error = error_text(err)
+        setting === nothing || (editor.unfinished[setting] = (; code = string(get(command, "typed", "")), error = editor.error))
     finally
         editor.is_editing = false
         update_state!(editor)
@@ -145,16 +164,69 @@ function edit!(editor::FigureEditor, kind::String, command::Dict{String, Any})
     return
 end
 
-# The text of an error, for the panel. Julia lists other methods below a `MethodError`, for which the panel has no room.
-error_text(err) = sprint(showerror, err)
-error_text(err::MethodError) = String(first(eachsplit(sprint(showerror, err), '\n')))
+# The commands after which a layer or an argument can have the number that another one had. A setting contains these numbers.
+const RENUMBERING = ("add_layer", "remove_layer", "move_layer", "arrange_mapping", "remove_mapping", "add_mark")
 
-# Move to `seconds`, or stay if the figure fails to draw there.
-function seek_or_return!(timeline, seconds)
-    before = timeline.time[]
+function forget_texts!(editor::FigureEditor)
+    empty!(editor.unfinished)
+    return
+end
+
+# Give the figure `plot`. If it can't draw it, the figure shows again the last plot that it could draw, while
+# `source` holds `plot`, for the next edit to change.
+function draw!(editor::FigureEditor, source, plot, setting)
+    try
+        source[] = plot
+        compute_plots(editor.figure.scene)
+        editor.drawn, editor.failure, editor.error = plot, nothing, nothing
+    catch err
+        keep_failing!(editor, source, plot, err, setting)
+    end
+    return
+end
+
+# Compute the attributes of the plots in `scene`, such as the color of each point. Makie does it only once the window draws the
+# figure, so without this an attribute that it can't use, such as `linewidth = "a"`, would fail there.
+function compute_plots(scene::Makie.Scene)
+    foreach(compute_plots, scene.plots)
+    foreach(compute_plots, scene.children)
+end
+compute_plots(plot::Makie.AbstractPlot) = foreach(compute_plots, plot.plots)
+compute_plots(plot::Makie.PrimitivePlotTypes) = foreach(getindex, values(plot.attributes.outputs))
+
+function keep_failing!(editor::FigureEditor, source, plot, err, setting)
+    text = error_text(err)
+    source[] = editor.drawn
+    ## `val` sets the plot without drawing it.
+    source.val = plot
+    ## An error that stays belongs to the edit that brought it.
+    (; failure) = editor
+    editor.failure = failure !== nothing && failure.text == text ? failure : (; setting, text)
+    editor.error = text
+    return
+end
+
+# The text of an error, for the panel. After the first line, Julia lists other methods below a `MethodError`, and Makie all
+# attributes of the plot type, for which the panel has no room.
+error_text(err) = sprint(showerror, err)
+error_text(err::Union{MethodError, Makie.InvalidAttributeError}) = String(first(eachsplit(sprint(showerror, err), '\n')))
+error_text(err::ErrorException) = err.msg
+error_text(err::Makie.ComputePipeline.ResolveException) = error_text(err.error)
+# Julia draws a mark below the place of the fault in the code, and writes the fault after it.
+error_text(err::Meta.ParseError) = String(last(split(err.msg, "── ")))
+
+# Move to `seconds`. If the figure fails to draw the plot there, it keeps the last plot that it could draw. A figure that
+# Makie alone drew stays at its time.
+function seek_or_return!(editor::FigureEditor, seconds)
+    (; timeline) = editor
+    source = Grafico.graphic(editor.figure)
+    before, plot = timeline.time[], source === nothing ? nothing : source[]
     try
         Grafico.seek!(timeline, seconds)
-    catch
+        source === nothing || compute_plots(editor.figure.scene)
+        source === nothing || source[] === plot || ((editor.drawn, editor.failure, editor.error) = (source[], nothing, nothing))
+    catch err
+        source === nothing || return keep_failing!(editor, source, source[], err, nothing)
         Grafico.seek!(timeline, before)
         rethrow()
     end
@@ -294,6 +366,24 @@ function _arrange_mapping(plot, line, order)
     end
 end
 
+# The plot with `line` drawn as `plottype`. A setting that the plot type lacks, such as the `marker` of a line, leaves the plot, and
+# returns once the user chooses a plot type that has it.
+function _with_plottype(editor::FigureEditor, plot, line::Int, plottype)
+    plot = Grafico.set_plottype(plot, line, plottype)
+    layer = plot.lines[line].layers.layer
+    layer isa Grafico.Layer || return plot
+    i = findlast(step -> step isa Grafico.Visual, layer.steps)
+    ## The attributes of the visual, and then the roles of the mapping.
+    own = [(; key, value, is_mapped) for (settings, is_mapped) in ((layer.steps[i].attributes, false), (layer.named, true)) for (key, value) in pairs(settings)]
+    aside = filter(setting -> !any(other -> other.key === setting.key, own), get(editor.set_aside, line, []))
+    takes(setting) = Grafico.takes_setting(Grafico.drawn_plottype(layer), setting.key)
+    editor.set_aside[line] = filter(!takes, [own; aside])
+    kept(is_mapped) = Grafico.NamedArguments(setting.key => setting.value for setting in [own; aside] if setting.is_mapped == is_mapped && takes(setting))
+    steps = copy(layer.steps)
+    steps[i] = Grafico.Visual(steps[i]; attributes = kept(false))
+    return Grafico._with_own(_ -> Grafico.Layer(steps, layer.data, layer.positional, kept(true)), plot, line)
+end
+
 # The plot after the editor command `cmd`, such as `{"cmd": "set_visual", "layer_id": 2, "key":
 # "color", "expr": ":red"}`. A `layer_id` or an `id` is the place of a line among the lines of the
 # plot, a `layer_id` after them is a named line, such as `f = fit(...)`, and a `layer_id` of `nothing`
@@ -314,7 +404,7 @@ function _edited_graphic(editor::FigureEditor, plot, kind::String, cmd::Dict{Str
     elseif kind == "set_layer_visible"
         return Grafico.set_visible(plot, line(), Bool(cmd["visible"]))
     elseif kind == "set_layer_plottype"
-        return Grafico.set_plottype(plot, line(), value("plottype_expr"))
+        return _with_plottype(editor, plot, line(), value("plottype_expr"))
     elseif kind == "add_layer"
         return Grafico.add_line(plot, Grafico.visual(value("plottype_expr")))
     elseif kind == "remove_layer"
