@@ -1,7 +1,7 @@
 const LIST_PADDING = 5     # above the first option and below the last
 const TILE_HEIGHT = 50     # of an option with a drawing, in points
 const BUTTON_WIDTH = 34    # of the button for the bins, beside the chosen column
-const SLIDER_HEIGHT = 25   # of the line with the slider for the bins, below the chosen column
+const SLIDER_HEIGHT = 34   # of the line with the slider for the bins, below the chosen column
 const MOST_BINS = 1000     # at the end of the slider. The user can type a larger number.
 
 """
