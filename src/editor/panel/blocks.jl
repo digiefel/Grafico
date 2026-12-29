@@ -271,8 +271,8 @@ Makie.@Block NumberSlider begin
         step = 0.1
         value = 0.0
         picked = 0.0
-        "What the lowest numbers mean, such as `none` for the first one. The block shows these texts in place of the numbers."
-        words = String[]
+        "Whether the small numbers get more of the line than the large ones. `low` has to be positive then."
+        logarithmic = false
         "Whether the block lies over others, as in an open list, so that they get none of its events."
         covers = false
         "How many times the user has clicked the number."
@@ -281,45 +281,33 @@ Makie.@Block NumberSlider begin
 end
 
 const NUMBER_WIDTH = 40     # of the number at the right of a slider, in points
-const WORDS_WIDTH = 66      # of the number, for a slider that also shows words there
-const WORD_STEP = 12        # between the places of the words, which are easier to hit than one number among many
 
 function Makie.initialize_block!(slider::NumberSlider)
     scene = slider.blockscene
     bbox = slider.layoutobservables.computedbbox
     ## The part of the block in which the middle of the handle moves.
-    track = lift(scene, bbox, slider.words) do b, words
-        (minimum(b)[1] + 9, max(maximum(b)[1] - (isempty(words) ? NUMBER_WIDTH : WORDS_WIDTH) - 8, minimum(b)[1] + 10))
-    end
-    ## The numbers with a word come first, and the others share the rest of the track.
-    function place((left, right), low, high, words, value)
-        count, first_number = length(words), left + WORD_STEP * length(words)
-        value - low < count && return left + WORD_STEP * (value - low)
-        return first_number + (right - first_number) * clamp((value - low - count) / (high - low - count), 0, 1)
-    end
-    function number_at((left, right), low, high, words, x)
-        count, first_number = length(words), left + WORD_STEP * length(words)
-        x < first_number - WORD_STEP / 2 && count > 0 && return low + max(round((x - left) / WORD_STEP), 0)
-        return low + count + clamp((x - first_number) / (right - first_number), 0, 1) * (high - low - count)
-    end
+    track = lift(b -> (minimum(b)[1] + 9, max(maximum(b)[1] - NUMBER_WIDTH - 8, minimum(b)[1] + 10)), scene, bbox)
+    ## On a logarithmic slider, equal distances multiply the number by the same factor.
+    scaled(x) = slider.logarithmic[] ? log(x) : float(x)
+    unscaled(x) = slider.logarithmic[] ? exp(x) : x
+    place((left, right), low, high, value) = left + (right - left) * clamp((scaled(value) - scaled(low)) / (scaled(high) - scaled(low)), 0, 1)
+    number_at((left, right), low, high, x) = unscaled(scaled(low) + clamp((x - left) / (right - left), 0, 1) * (scaled(high) - scaled(low)))
     middle(b) = minimum(b)[2] + widths(b)[2] / 2
     poly!(scene, lift((b, (left, right)) -> Rect2f(left, middle(b) - 1, right - left, 2), scene, bbox, track);
         color = lift(p -> p.edge, scene, slider.palette), strokewidth = 0, inspectable = false)
-    handle = lift(scene, bbox, track, slider.low, slider.high, slider.words, slider.value) do bbox, track, low, high, words, value
-        Rect2f(place(track, low, high, words, value) - 4, middle(bbox) - 8, 8, 16)
+    handle = lift(scene, bbox, track, slider.low, slider.high, slider.value) do bbox, track, low, high, value
+        Rect2f(place(track, low, high, value) - 4, middle(bbox) - 8, 8, 16)
     end
     poly!(scene, handle; color = lift(p -> p.text, scene, slider.palette), strokewidth = 0, inspectable = false)
-    has_word = lift((value, low, words) -> value - low < length(words), scene, slider.value, slider.low, slider.words)
-    text!(scene, lift(b -> Point2f(maximum(b)[1] - 8, middle(b)), scene, bbox);
-        text = lift((value, word) -> word ? slider.words[][Int(value - slider.low[]) + 1] : number_code(value, slider.step[]), scene, slider.value, has_word),
-        color = lift(p -> p.text, scene, slider.palette), font = lift(word -> word ? TEXT_FONT : CODE_FONT, scene, has_word), fontsize = 12, align = (:right, :center), inspectable = false)
+    text!(scene, lift(b -> Point2f(maximum(b)[1] - 8, middle(b)), scene, bbox); text = lift(v -> number_code(v, slider.step[]), scene, slider.value),
+        color = lift(p -> p.text, scene, slider.palette), font = CODE_FONT, fontsize = 12, align = (:right, :center), inspectable = false)
 
     ## A press becomes a drag when the pointer moves to the side. A finger that moves up or down scrolls the panel.
     start = Ref{Union{Nothing, Point2f}}(nothing)
     held = Ref(false)
     function choose!(x)
         (; low, high, step) = slider
-        value = number_at(track[], low[], high[], slider.words[], x)
+        value = number_at(track[], low[], high[], x)
         value = clamp(round(value / step[]) * step[], low[], high[])
         value == slider.value[] && return
         slider.value[] = value

@@ -182,7 +182,8 @@ end
 plain_code(name) = all(Base.isidentifier, split(name, '.')) ? ":$name" : repr(Symbol(name))
 
 # The column of numbers that `code` maps, and the number of its bins: `(; name = "length", bins = 5)` for `binned(:length, 5)`, and
-# `(; name = "length", bins = 0)` for `:length`. For `binned(:length)`, which makes a category of each distinct value, `bins` is 1. The answer is `nothing` for any other code, such as `mean(:length)`.
+# `(; name = "length", bins = 0)` for `:length`. For `binned(:length)`, which makes a category of each distinct value, `bins` is 1.
+# The answer is `nothing` for any other code, such as `mean(:length)`.
 function binned_column(panel, code)
     code === nothing && return nothing
     for (; name) in ((; name = column["name"]) for column in panel.state["columns"] if column["kind"] == "number")
@@ -232,6 +233,7 @@ function draw!(place::LinePlace, line::Argument)
             code == row.line.code || send!(panel, typed_change(Mapped(layer, key, nothing, transform), code))
         end
         on(count -> edit(with_bins(plain_code(numbers(row.line).name), count)), list.blockscene, list.picked_bins)
+        on(_ -> type_code!(place, true), list.blockscene, list.bins_clicks)
         function (line)
             text, textcolor = shown(line)
             show_options!(list, line.columns)
