@@ -1,15 +1,19 @@
 const LIST_PADDING = 5     # above the first option and below the last
 const TILE_HEIGHT = 50     # of an option with a drawing, in points
-const BINS_HEIGHT = 34     # of the slider for the bins above the options
-const MOST_BINS = 30
-const BINS_WIDTH = 220     # of a list with this slider, at least
-const BINS_WORDS = ["none", "each value"]     # what 0 and 1 mean on this slider
+const BINS_WIDTH = 196     # of the buttons and the slider for the bins, beside the chosen column
+const BUTTON_WIDTH = 34    # of each of these buttons
+const FIRST_BINS = 10      # the number of bins after a click on "bins"
+const MOST_BINS = 1000     # at the end of the slider. The user can type a larger number.
 
 """
 A control that shows the chosen option, and opens a list of the options on a click. While the list is
 open, letters that the user types leave only the options that contain them in this order. The list
 shows as many lines of options as fit in the window, `rows` at most, and the mouse wheel or a drag scrolls
-the rest. A list of columns also has a slider at its top, which puts the chosen column into bins.
+the rest.
+
+Beside the chosen column of numbers, a list of columns has two buttons that put it into bins. "auto" makes a
+category of each distinct value. "bins" makes bins of equal width, and shows a slider for their number. A second click
+on either of them removes the bins.
 
 The user can also drag a control with a `grip`, such as the role of an argument, to another place:
 `dragged` is how far the pointer has moved up since the press, and `nothing` once the user lets go.
@@ -46,10 +50,12 @@ Makie.@Block Dropdown begin
         visible_area = Makie.automatic
         "The option that the user chose last."
         picked = ""
-        "The number of bins that the slider in the list shows, where 0 means no bins and 1 a category for each distinct value, or `nothing` for a list without this slider."
+        "The number of bins of the chosen column, where 0 means no bins and 1 stands for \"auto\", or `nothing` for a list without buttons for bins."
         bins = nothing
         "The number of bins that the user chose last."
         picked_bins = 0
+        "How many times the user has clicked the number of bins, to type it."
+        bins_clicks = 0
     end
 end
 
@@ -74,7 +80,7 @@ function Makie.initialize_block!(dropdown::Dropdown)
     left_end(bbox, grip) = minimum(bbox)[1] + (grip ? 21 : 9)
     text!(scene, lift((b, grip) -> middle(b, left_end(b, grip)), scene, bbox, grip);
         text = lift(scene, dropdown.label, bbox, is_open, query, grip, dropdown.arrow, dropdown.font, dropdown.bins) do label, bbox, open, query, grip, arrow, font, bins
-            something(bins, 0) > 0 && (label = bins == 1 ? "$label, each value" : "$label, $bins bins")
+            something(bins, 0) > 0 && (label = bins == 1 ? "$label, auto bins" : "$label, $bins bins")
             shorten(open && !isempty(query) ? query : label, font, 13, maximum(bbox)[1] - left_end(bbox, grip) - (arrow ? 22 : 4))
         end,
         color = dropdown.labelcolor, font = dropdown.font, fontsize = 13, align = (:left, :center), inspectable = false)
@@ -95,9 +101,8 @@ function Makie.initialize_block!(dropdown::Dropdown)
     line_count(found) = max(cld(length(found), columns()), 1)
     window() = dropdown.visible_area[] isa Makie.Automatic ? scene.viewport[] : dropdown.visible_area[]()
     ## The list opens below the control, or above it if it does not fit below and has more room there.
-    head = lift(bins -> bins === nothing ? 0 : BINS_HEIGHT, scene, dropdown.bins)
-    room = lift(scene, bbox, dropdown.options, dropdown.rows, is_open, head) do bbox, options, rows, _, head
-        fits(points) = floor(Int, (points - head - 2LIST_PADDING) / line_height())
+    room = lift(scene, bbox, dropdown.options, dropdown.rows, is_open) do bbox, options, rows, _
+        fits(points) = floor(Int, (points - 2LIST_PADDING) / line_height())
         below = fits(minimum(bbox)[2] - minimum(window())[2])
         above = fits(maximum(window())[2] - maximum(bbox)[2])
         opens_below = below >= min(line_count(options), rows) || below >= above
@@ -107,12 +112,12 @@ function Makie.initialize_block!(dropdown::Dropdown)
         found[(columns() * (first_row - 1) + 1):min(end, columns() * (first_row - 1 + room.rows))]
     end
     ## The list is as wide as the control, or wider if an option needs it.
-    list = lift(scene, bbox, shown, dropdown.options, room) do bbox, shown, options, room
-        height = line_height() * line_count(shown) + 2LIST_PADDING + head[]
+    list = lift(scene, bbox, shown, dropdown.options, room, dropdown.bins) do bbox, shown, options, room, _
+        height = line_height() * line_count(shown) + 2LIST_PADDING
         left, right = minimum(bbox)[1], maximum(window())[1]
         longest = !is_open[] ? 0.0f0 : has_drawings() ? 4 * 74.0f0 :
             maximum(option -> text_width(option, TEXT_FONT, 13), options; init = 0.0f0) + (isempty(dropdown.notes[]) ? 28 : 120)
-        is_open[] && head[] > 0 && (longest = max(longest, BINS_WIDTH))
+        is_open[] && dropdown.bins[] !== nothing && (longest = max(longest, text_width(dropdown.label[], TEXT_FONT, 13) + 16 + BINS_WIDTH))
         width = max(widths(bbox)[1], min(longest, right - minimum(window())[1] - 8))
         left = max(min(left, right - width - 4), minimum(window())[1])
         Rect2f(left, room.opens_below ? minimum(bbox)[2] - height : maximum(bbox)[2], width, height)
@@ -120,7 +125,23 @@ function Makie.initialize_block!(dropdown::Dropdown)
     function cell(list, i)
         width, height = (widths(list)[1] - 2) / columns(), line_height()
         row, column = fldmod1(i, columns())
-        return Rect2f(minimum(list)[1] + 1 + width * (column - 1), maximum(list)[2] - head[] - LIST_PADDING - height * row, width, height)
+        return Rect2f(minimum(list)[1] + 1 + width * (column - 1), maximum(list)[2] - LIST_PADDING - height * row, width, height)
+    end
+    ## The place of the chosen option in the shown ones, or 0, and there the button "auto" (1) or "bins" (2).
+    chosen_place(options, shown, label) = something(findfirst(i -> options[i] == label, shown), 0)
+    function bins_button(list, chosen, i)
+        (chosen == 0 || dropdown.bins[] === nothing) && return Rect2f(minimum(list), 0, 0)
+        row = cell(list, chosen)
+        return Rect2f(maximum(row)[1] - BINS_WIDTH + (i - 1) * (BUTTON_WIDTH + 3), minimum(row)[2] + 3, BUTTON_WIDTH, widths(row)[2] - 6)
+    end
+    function bins_button_at(p)
+        chosen = chosen_place(dropdown.options[], shown[], dropdown.label[])
+        return chosen == 0 ? 0 : something(findfirst(i -> p in bins_button(list[], chosen, i), 1:2), 0)
+    end
+    function pick_bins!(button)
+        bins = dropdown.bins[]
+        dropdown.picked_bins[] = button == 1 ? (bins == 1 ? 0 : 1) : (bins > 1 ? 0 : FIRST_BINS)
+        return
     end
     ## Most lists of a panel never open, so the plots of a list are made when it first opens.
     function draw_list!()
@@ -130,16 +151,19 @@ function Makie.initialize_block!(dropdown::Dropdown)
         raise!(poly!(scene, lift(inner_edge, scene, list); color = lift(p -> p.ground, scene, palette),
             strokecolor = lift(p -> p.line, scene, palette), strokewidth = 1, shows...), 200)
         cell_of(list, i) = i in eachindex(shown[]) ? cell(list, i) : Rect2f(minimum(list), 0, 0)
-        chosen = lift((options, shown, label) -> something(findfirst(i -> options[i] == label, shown), 0),
-            scene, dropdown.options, shown, dropdown.label)
-        for (place, color) in (chosen => :field, pointed => :edge)
+        chosen = lift(chosen_place, scene, dropdown.options, shown, dropdown.label)
+        ## The line with the buttons keeps its color under the pointer, so that the slider stays visible on it.
+        darkened = lift((pointed, chosen, bins) -> pointed == chosen && bins !== nothing ? 0 : pointed, scene, pointed, chosen, dropdown.bins)
+        for (place, color) in (chosen => :field, darkened => :edge)
             raise!(poly!(scene, lift(cell_of, scene, list, place); color = lift(p -> getfield(p, color), scene, palette), strokewidth = 0, shows...), 205)
         end
         ## The name of an option is below its drawing.
         tiled = has_drawings()
         fontsize = tiled ? 11 : 13
-        names = lift((options, shown, list) -> [shorten(options[i], TEXT_FONT, fontsize, widths(list)[1] / columns() - 8) for i in shown],
-            scene, dropdown.options, shown, list)
+        names = lift(scene, dropdown.options, shown, list, chosen, dropdown.bins) do options, shown, list, chosen, bins
+            width(i) = widths(list)[1] / columns() - 8 - (i == chosen && bins !== nothing ? BINS_WIDTH + 8 : 0)
+            [shorten(options[k], TEXT_FONT, fontsize, width(i)) for (i, k) in enumerate(shown)]
+        end
         place(box) = tiled ? Point2f(minimum(box)[1] + widths(box)[1] / 2, minimum(box)[2] + 11) : middle(box, minimum(box)[1] + 8)
         raise!(text!(scene, lift((list, names) -> [place(cell(list, i)) for i in eachindex(names)], scene, list, names); text = names,
             color = lift(p -> p.text, scene, palette), font = TEXT_FONT, fontsize, align = (tiled ? :center : :left, :center), shows...), 220)
@@ -150,36 +174,48 @@ function Makie.initialize_block!(dropdown::Dropdown)
             end
             raise!(poly!(scene, lift(p -> first.(p), scene, pictures); color = lift(p -> last.(p), scene, pictures), strokewidth = 0, shows...), 220)
         end
-        remarks = lift(scene, dropdown.notes, shown, names, list) do notes, shown, names, list
-            [i in eachindex(notes) ? shorten(notes[i], CODE_FONT, 10, widths(list)[1] - 34 - text_width(name, TEXT_FONT, 13)) : ""
-             for (i, name) in zip(shown, names)]
+        remarks = lift(scene, dropdown.notes, shown, names, list, chosen, dropdown.bins) do notes, shown, names, list, chosen, bins
+            map(enumerate(zip(shown, names))) do (place, (i, name))
+                has_buttons = place == chosen && bins !== nothing
+                (i in eachindex(notes) && !(has_buttons && bins > 1)) || return ""
+                width = has_buttons ? BINS_WIDTH - 2BUTTON_WIDTH - 24 : widths(list)[1] - 34 - text_width(name, TEXT_FONT, 13)
+                shorten(notes[i], CODE_FONT, 10, width)
+            end
         end
         raise!(text!(scene, lift((list, r) -> [middle(cell(list, i), maximum(cell(list, i))[1] - 9) for i in eachindex(r)], scene, list, remarks); text = remarks,
             color = lift(p -> p.dim, scene, palette), font = CODE_FONT, fontsize = 10, align = (:right, :center), shows...), 220)
         ## A bar at the right edge tells that the list has more options, and where the shown ones are among them.
         bar = lift(scene, list, found, first_row) do list, found, first_row
-            count, height = line_count(shown[]), widths(list)[2] - head[] - 2LIST_PADDING
+            count, height = line_count(shown[]), widths(list)[2] - 2LIST_PADDING
             count < line_count(found) || return Rect2f(minimum(list), 0, 0)
-            top = maximum(list)[2] - head[] - LIST_PADDING - height * (first_row - 1) / line_count(found)
+            top = maximum(list)[2] - LIST_PADDING - height * (first_row - 1) / line_count(found)
             Rect2f(maximum(list)[1] - 5, top - height * count / line_count(found), 3, height * count / line_count(found))
         end
         raise!(poly!(scene, bar; color = lift(p -> p.dim, scene, palette), strokewidth = 0, shows...), 220)
 
-        ## The slider above the options, with a line below it. A closed list has no place for them.
-        top = lift(scene, list, is_open, head) do list, open, head
-            open ? Rect2f(minimum(list)[1], maximum(list)[2] - head, widths(list)[1], head) : Rect2f(minimum(list), 0, 0)
+        ## The buttons for the bins, and the slider for their number.
+        for (i, label) in enumerate(("auto", "bins"))
+            is_on = lift(bins -> bins !== nothing && (i == 1 ? bins == 1 : bins > 1), scene, dropdown.bins)
+            box = lift((list, chosen, _) -> bins_button(list, chosen, i), scene, list, chosen, dropdown.bins)
+            raise!(poly!(scene, box; color = lift((p, on) -> on ? p.text : p.ground, scene, palette, is_on),
+                strokecolor = lift((p, on) -> on ? p.text : p.edge, scene, palette, is_on), strokewidth = 1, shows...), 220)
+            raise!(text!(scene, lift(b -> Point2f(minimum(b) + widths(b) / 2), scene, box); text = lift(b -> widths(b)[1] > 0 ? label : "", scene, box),
+                color = lift((p, on) -> on ? p.ground : p.text, scene, palette, is_on), font = TEXT_FONT, fontsize = 12, align = (:center, :center), shows...), 225)
         end
-        has_bins = lift((open, head) -> open && head > 0, scene, is_open, head)
-        slider = NumberSlider(scene; bbox = lift(b -> Rect2f(minimum(b) .+ (44, 0), max.(widths(b) .- (44, 0), 0)), scene, top), palette, covers = true,
-            low = 0, high = MOST_BINS, step = 1, value = something(dropdown.bins[], 0), words = BINS_WORDS, height = nothing)
+        has_slider = lift((open, bins, chosen) -> open && something(bins, 0) > 1 && chosen > 0, scene, is_open, dropdown.bins, chosen)
+        place_of_slider = lift(scene, list, chosen, has_slider) do list, chosen, has_slider
+            has_slider || return Rect2f(minimum(list), 0, 0)
+            button = bins_button(list, chosen, 2)
+            left, row = maximum(button)[1], cell(list, chosen)
+            Rect2f(left, minimum(row)[2], maximum(row)[1] - left, widths(row)[2])
+        end
+        slider = NumberSlider(scene; bbox = place_of_slider, palette, covers = true, low = 2, high = MOST_BINS, step = 1, logarithmic = true,
+            value = max(something(dropdown.bins[], 2), 2), height = nothing)
         translate!(slider.blockscene, 0, 0, 230)
-        connect!(slider.blockscene.visible, has_bins)
-        on(bins -> bins === nothing || set!(slider.value, Float64(bins)), scene, dropdown.bins)
+        connect!(slider.blockscene.visible, has_slider)
+        on(bins -> something(bins, 0) > 1 && set!(slider.value, Float64(bins)), scene, dropdown.bins)
         on(value -> (dropdown.picked_bins[] = Int(value)), scene, slider.picked)
-        raise!(text!(scene, lift(b -> middle(b, minimum(b)[1] + 9), scene, top); text = "bins", color = lift(p -> p.dim, scene, palette),
-            font = TEXT_FONT, fontsize = 12, align = (:left, :center), visible = has_bins, inspectable = false), 220)
-        raise!(poly!(scene, lift(b -> Rect2f(minimum(b), widths(b)[1], 1), scene, top); color = lift(p -> p.edge, scene, palette),
-            strokewidth = 0, visible = has_bins, inspectable = false), 220)
+        on(_ -> (is_open[] = false; dropdown.bins_clicks[] += 1), scene, slider.clicks)
         return
     end
     drawn = Ref(false)
@@ -190,8 +226,7 @@ function Makie.initialize_block!(dropdown::Dropdown)
     end
 
     ## The option at `p`, or 0. The empty space beside the last ones counts as the last one.
-    in_options(p) = p in list[] && p[2] < maximum(list[])[2] - head[]
-    option_at(p) = in_options(p) ? clamp(something(findfirst(i -> p in cell(list[], i), 1:(columns() * line_count(shown[]))), 1), 1, max(length(shown[]), 1)) : 0
+    option_at(p) = p in list[] ? clamp(something(findfirst(i -> p in cell(list[], i), 1:(columns() * line_count(shown[]))), 1), 1, max(length(shown[]), 1)) : 0
     function search!(text)
         first_row[] = 1
         query[] = text
@@ -221,20 +256,20 @@ function Makie.initialize_block!(dropdown::Dropdown)
         end
         i = option_at(pointer(scene))
         i == 0 || i == pointed[] || (pointed[] = i)
-        return Consume(pointer(scene) in list[] || pressed[] !== nothing)
+        return Consume(i != 0 || pressed[] !== nothing)
     end
     ## A click picks an option when the button goes up, because until then it can become a drag.
     on(scene, ev.mousebutton; priority = 80) do button
         is_open[] || return Consume(false)
         i = option_at(pointer(scene))
         if button.action == Mouse.press
-            i == 0 && pointer(scene) in list[] && return Consume(true)
             i == 0 ? (is_open[] = false) : (pressed[] = (; y = pointer(scene)[2], first_row = first_row[], moved = false))
             return Consume(i != 0 || pointer(scene) in bbox[])
         end
         press, pressed[] = pressed[], nothing
         press === nothing && return Consume(false)
-        i == 0 || press.moved || pick!(i)
+        button_of_bins = bins_button_at(pointer(scene))
+        i == 0 || press.moved || (button_of_bins == 0 ? pick!(i) : pick_bins!(button_of_bins))
         return Consume(true)
     end
     on(scene, ev.scroll; priority = 80) do (_, y)

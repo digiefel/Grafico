@@ -65,8 +65,7 @@ click(user, block) = drag(user, center(block))
 function choose(user, dropdown, option)
     click(user, dropdown)
     i = findfirst(==(option), dropdown.options[])
-    head = dropdown.bins[] === nothing ? 0 : EditorPanel.BINS_HEIGHT
-    drag(user, minimum(window_box(dropdown)) .+ (20, -5 - head - 25 * (i - 0.5)))
+    drag(user, minimum(window_box(dropdown)) .+ (20, -5 - 25 * (i - 0.5)))
 end
 "Wait until the code of the plot contains `text`."
 has_code(user, text) = waits_for(() -> occursin(text, code(user)))
@@ -229,28 +228,34 @@ end
     @test occursin("color = log10.(:a)", code(user))
 end
 
-@testset "The list of columns puts the chosen column into bins" begin
+@testset "Two buttons in the list of columns put the chosen column into bins" begin
     user = PanelUser(Figure(@plot data(TABLE) * mapping(:a, :b => "Length") begin visual(Scatter) end))
     list() = last(b for b in line(user, "y") if b isa Dropdown)
-    top = minimum(window_box(list()))
+    ## The place of a click, from the right end of the list. `b` is the second column.
+    click_at(option, x) = drag(user, corner .+ (x, -5 - 25 * (option - 0.5)))
+    auto, bins = 17 - EditorPanel.BINS_WIDTH, 54 - EditorPanel.BINS_WIDTH
     click(user, list())
-    drag(user, top .+ (80, -17), top .+ (90, -17), top .+ (100, -17))
+    left, width = minimum(window_box(list()))[1], max(widths(window_box(list()))[1], EditorPanel.text_width("b", EditorPanel.TEXT_FONT, 13) + 16 + EditorPanel.BINS_WIDTH)
+    corner = (left + width - 1, minimum(window_box(list()))[2])
+    click_at(2, auto)
+    @test has_code(user, "mapping(:a, binned(:b) => \"Length\")")
+    click_at(2, bins)
     @test has_code(user, r"mapping\(:a, binned\(:b, \d+\) => \"Length\"\)")
     @test list().is_open[]
+    ## The slider changes the number of bins.
+    before = list().bins[]
+    drag(user, corner .+ (-70, -42), corner .+ (-60, -42), corner .+ (-52, -42))
+    @test waits_for(() -> list().bins[] > before)
 
-    ## Another column keeps the bins without the name, and the left end of the slider removes them.
-    count = match(r"binned\(:b, (\d+)\)", code(user))[1]
-    drag(user, top .+ (20, -5 - EditorPanel.BINS_HEIGHT - 12))
+    ## Another column keeps the bins without the name, and a second click on the button removes them.
+    count = list().bins[]
+    click_at(1, -width + 10)
     @test has_code(user, "mapping(:a, binned(:a, $count))")
     click(user, list())
-    drag(user, top .+ (100, -17), top .+ (90, -17), top .+ (46, -17))
+    click_at(1, bins)
     @test has_code(user, "mapping(:a, :a)")
-    ## The next position makes a category of each value, also for code that the user has typed.
-    drag(user, top .+ (65, -17))
-    @test has_code(user, "mapping(:a, binned(:a))")
-    @test list().bins[] == 1
     ## A column of texts has no bins of numbers.
-    drag(user, top .+ (20, -5 - EditorPanel.BINS_HEIGHT - 62))
+    click_at(3, -width + 10)
     @test has_code(user, "binned(:group)")
     @test waits_for(() -> list().bins[] === nothing)
 end
