@@ -175,10 +175,26 @@ failing_setting(line::Argument) = name(line.setting)
 function column_code(panel, role, name)
     column = panel.state["columns"][findfirst(column -> column["name"] == name, panel.state["columns"])]
     splits = role in PANEL_ROLES || role == "group"
-    ## A name such as `data.V` is the path to a column of an item.
-    code = all(Base.isidentifier, split(name, '.')) ? ":$name" : repr(Symbol(name))
+    code = plain_code(name)
     return column["kind"] == "text" && !splits ? "binned($code)" : code
 end
+# A name such as `data.V` is the path to a column of an item.
+plain_code(name) = all(Base.isidentifier, split(name, '.')) ? ":$name" : repr(Symbol(name))
+
+# The column of numbers that `code` maps, and the number of its bins: `(; name = "length", bins = 5)` for `binned(:length, 5)`, and
+# `(; name = "length", bins = 1)` for `:length`. The answer is `nothing` for any other code, such as `mean(:length)`.
+function binned_column(panel, code)
+    code === nothing && return nothing
+    for (; name) in ((; name = column["name"]) for column in panel.state["columns"] if column["kind"] == "number")
+        plain = plain_code(name)
+        code == plain && return (; name, bins = 1)
+        start = "binned($plain, "
+        bins = startswith(code, start) ? tryparse(Int, chop(chopprefix(code, start))) : nothing
+        bins === nothing || return (; name, bins)
+    end
+    return nothing
+end
+with_bins(code, bins) = bins == 1 ? code : "binned($code, $bins)"
 
 const BY_POSITION = "by position"
 
@@ -198,18 +214,29 @@ function draw!(place::LinePlace, line::Argument)
     end
     edit(code) = isequal(code, row.line.code) || send!(panel, typed_change(row.line.setting, code))
     ## The list shows the name of a column, and a field its code.
-    shown(line) = line.code === nothing ? ("choose a column", p.warning) : (replace(line.code, r"^Symbol\(.(.*).\)$" => s"\1", r"^:" => ""), p.text)
+    numbers(line) = binned_column(panel, line.code)
+    shown(line) = line.code === nothing ? ("choose a column", p.warning) : numbers(line) !== nothing ? (numbers(line).name, p.text) : (replace(line.code, r"^Symbol\(.(.*).\)$" => s"\1", r"^:" => ""), p.text)
     show_value! = if line.typed
         _, show_code! = field!(edit, place, 2:3, something(line.code, ""); hint = ":column")
         line -> show_code!(something(line.code, ""))
     else
         text, textcolor = shown(line)
-        list = dropdown!(column -> edit(column_code(panel, row.line.setting.key, column)), place, 2:3, line.columns, text; labelcolor = textcolor)
+        bins(line) = numbers(line) === nothing ? nothing : numbers(line).bins
+        list = dropdown!(place, 2:3, line.columns, text; labelcolor = textcolor, bins = bins(line)) do column
+            code = column_code(panel, row.line.setting.key, column)
+            ## Another column of numbers keeps the bins.
+            code = binned_column(panel, code) === nothing ? code : with_bins(code, something(bins(row.line), 1))
+            ## The name that the user gave to the values belongs to the column from before.
+            (; layer, key, transform) = row.line.setting
+            code == row.line.code || send!(panel, typed_change(Mapped(layer, key, nothing, transform), code))
+        end
+        on(count -> edit(with_bins(plain_code(numbers(row.line).name), count)), list.blockscene, list.picked_bins)
         function (line)
             text, textcolor = shown(line)
             show_options!(list, line.columns)
             set!(list.label, text)
             set!(list.labelcolor, textcolor)
+            set!(list.bins, bins(line))
         end
     end
     show_code_button! = code_button!(place, 4)

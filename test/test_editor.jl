@@ -442,6 +442,18 @@ end
     @test length(axes_of(fig)) == 2
 end
 
+@testset "The user repairs a plot that fails to draw from the start" begin
+    rows = (; x = 1.0:3, y = [-1.0, 2, 3])
+    fig = Grafico.editable_figure(@plot data(rows) * mapping(:x, :y) begin
+        visual(Scatter)
+        Axes(y = (; scale = log10))
+    end)
+    @test isempty(plots_of(fig, Scatter)) && shown_state(fig)["error"] isa String
+    @test run_edit(fig, "set_axes"; key = "yscale", expr = "nothing") === nothing
+    @test length(plots_of(fig, Scatter)) == 1
+    @test undo!(fig) && !undo!(fig) && occursin("log10", repr(Grafico.graphic(fig)[]))
+end
+
 @testset "A layer that changes its plot type and back has all its settings again" begin
     fig = Figure(@plot data((; x = 1.0:9, y = 1.0:9, size = 1.0:9)) * mapping(:x, :y) begin
         mapping(markersize = :size) * visual(Scatter; color = :red, marker = :rect)

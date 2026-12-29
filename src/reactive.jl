@@ -427,8 +427,8 @@ function _update_native_layout!(layout, specification, reusable, current)
             length(same) == 1 && (child_spec.kwargs[:entrygroups] = only(same))
         end
         drawn_before = Any[first(drawn_block) for (_, drawn_block) in reusable]
-        figure = Makie.GridLayoutBase.top_parent(layout)
-        blocks_before = copy(figure.content)
+        parent = Makie.GridLayoutBase.top_parent(layout)
+        blocks_before = copy(_blocks(parent))
         try
             Makie.update_gridlayout!(layout, specification, reusable, current)
         catch
@@ -437,7 +437,7 @@ function _update_native_layout!(layout, specification, reusable, current)
             ## each later drawing fail. The blocks that Makie had finished can be reused.
             append!(reusable, current)
             is_known(part) = any(((_, (other, _)),) -> other === part, reusable)
-            for part in [drawn_before; setdiff(figure.content, blocks_before)]
+            for part in [drawn_before; setdiff(_blocks(parent), blocks_before)]
                 part isa Makie.Block && !is_known(part) && delete!(part)
             end
             foreach(Makie.GridLayoutBase.remove_from_gridlayout!, filter(content -> content.content isa Makie.GridLayout && !is_known(content.content), layout.content))
@@ -468,6 +468,10 @@ function _update_native_layout!(layout, specification, reusable, current)
         end
     end
 end
+
+# The blocks of the parent of a layout. A layout can also stand in a `Scene`, which has no list of its blocks.
+_blocks(figure::Figure) = figure.content
+_blocks(::Any) = Any[]
 
 # Draws the plot specs of an axis, in place of the code of Makie that does so. `drawn` holds each spec
 # that the axis shows next to its plot in `scene`. A drawn plot takes a new spec if both have the same

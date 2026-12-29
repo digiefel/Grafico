@@ -65,7 +65,8 @@ click(user, block) = drag(user, center(block))
 function choose(user, dropdown, option)
     click(user, dropdown)
     i = findfirst(==(option), dropdown.options[])
-    drag(user, minimum(window_box(dropdown)) .+ (20, -5 - 25 * (i - 0.5)))
+    head = dropdown.bins[] === nothing ? 0 : EditorPanel.BINS_HEIGHT
+    drag(user, minimum(window_box(dropdown)) .+ (20, -5 - head - 25 * (i - 0.5)))
 end
 "Wait until the code of the plot contains `text`."
 has_code(user, text) = waits_for(() -> occursin(text, code(user)))
@@ -226,6 +227,28 @@ end
     click(user, button_of(line(user, "color"), "×"))
     @test waits_for(() -> only_a(EditorPanel.Field, line(user, "color")).text[] == "log10.(:a)")
     @test occursin("color = log10.(:a)", code(user))
+end
+
+@testset "The list of columns puts the chosen column into bins" begin
+    user = PanelUser(Figure(@plot data(TABLE) * mapping(:a, :b => "Length") begin visual(Scatter) end))
+    list() = last(b for b in line(user, "y") if b isa Dropdown)
+    top = minimum(window_box(list()))
+    click(user, list())
+    drag(user, top .+ (60, -17), top .+ (70, -17), top .+ (80, -17))
+    @test has_code(user, r"mapping\(:a, binned\(:b, \d+\) => \"Length\"\)")
+    @test list().is_open[]
+
+    ## Another column keeps the bins without the name, and the left end of the slider removes them.
+    count = match(r"binned\(:b, (\d+)\)", code(user))[1]
+    drag(user, top .+ (20, -5 - EditorPanel.BINS_HEIGHT - 12))
+    @test has_code(user, "mapping(:a, binned(:a, $count))")
+    click(user, list())
+    drag(user, top .+ (80, -17), top .+ (70, -17), top .+ (46, -17))
+    @test has_code(user, "mapping(:a, :a)")
+    ## A column of texts has no bins of numbers.
+    drag(user, top .+ (20, -5 - EditorPanel.BINS_HEIGHT - 62))
+    @test has_code(user, "binned(:group)")
+    @test waits_for(() -> list().bins[] === nothing)
 end
 
 @testset "A setting that the figure can't draw stays, with an error below it that the user can select, until the user changes it" begin
