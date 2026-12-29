@@ -228,18 +228,18 @@ end
     @test occursin("color = log10.(:a)", code(user))
 end
 
-@testset "Two buttons in the list of columns put the chosen column into bins" begin
+@testset "The list of columns puts the chosen column into bins" begin
     user = PanelUser(Figure(@plot data(TABLE) * mapping(:a, :b => "Length") begin visual(Scatter) end))
     list() = last(b for b in line(user, "y") if b isa Dropdown)
     ## The place of a click, from the right end of the list. `b` is the second column.
     click_at(option, x) = drag(user, corner .+ (x, -5 - 25 * (option - 0.5)))
-    auto, bins = 17 - EditorPanel.BINS_WIDTH, 54 - EditorPanel.BINS_WIDTH
+    bins, auto = 17 - EditorPanel.BINS_WIDTH, 54 - EditorPanel.BINS_WIDTH
     click(user, list())
     left, width = minimum(window_box(list()))[1], max(widths(window_box(list()))[1], EditorPanel.text_width("b", EditorPanel.TEXT_FONT, 13) + 16 + EditorPanel.BINS_WIDTH)
     corner = (left + width - 1, minimum(window_box(list()))[2])
-    click_at(2, auto)
-    @test has_code(user, "mapping(:a, binned(:b) => \"Length\")")
     click_at(2, bins)
+    @test has_code(user, "mapping(:a, binned(:b) => \"Length\")")
+    click_at(2, auto)
     @test has_code(user, r"mapping\(:a, binned\(:b, \d+\) => \"Length\"\)")
     @test list().is_open[]
     ## The slider changes the number of bins.
