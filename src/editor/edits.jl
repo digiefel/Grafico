@@ -206,6 +206,29 @@ function keep_failing!(editor::FigureEditor, source, plot, err, setting)
     return
 end
 
+"""
+    Grafico.editable_figure(plot::Graphic, input...) -> Figure
+
+The figure of `Figure(plot, input...)`, for a window with a plot editor. If the figure can't draw `plot`, it is empty, and its
+[`editor`](@ref) holds the plot and the error, so that the user can repair the plot there.
+"""
+function editable_figure(plot::Grafico.Graphic, input...)
+    try
+        return Figure(plot, input...)
+    catch err
+        figure = Figure(Grafico.Graphic(Grafico.PlotLine[]; header = Grafico.mapping()), input...)
+        editor, source = Grafico.editor(figure), Grafico.graphic(figure)
+        ## The timeline starts from `plot`, which `val` sets without drawing it.
+        source.val = plot
+        empty!(editor.timeline.channels)
+        Grafico._follow!(editor.timeline, source)
+        editor.error = error_text(err)
+        editor.failure = (; setting = nothing, text = editor.error)
+        update_state!(editor)
+        return figure
+    end
+end
+
 # The text of an error, for the panel. After the first line, Julia lists other methods below a `MethodError`, and Makie all
 # attributes of the plot type, for which the panel has no room.
 error_text(err) = sprint(showerror, err)

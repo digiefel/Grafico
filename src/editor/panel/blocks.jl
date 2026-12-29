@@ -271,6 +271,10 @@ Makie.@Block NumberSlider begin
         step = 0.1
         value = 0.0
         picked = 0.0
+        "What the lowest number means, such as `none`. The block shows this text in place of the number."
+        lowest = ""
+        "Whether the block lies over others, as in an open list, so that they get none of its events."
+        covers = false
         "How many times the user has clicked the number."
         clicks = 0
     end
@@ -290,7 +294,7 @@ function Makie.initialize_block!(slider::NumberSlider)
         Rect2f(left + (right - left) * clamp((value - low) / (high - low), 0, 1) - 4, middle(bbox) - 8, 8, 16)
     end
     poly!(scene, handle; color = lift(p -> p.text, scene, slider.palette), strokewidth = 0, inspectable = false)
-    text!(scene, lift(b -> Point2f(maximum(b)[1] - 8, middle(b)), scene, bbox); text = lift(v -> number_code(v, slider.step[]), scene, slider.value),
+    text!(scene, lift(b -> Point2f(maximum(b)[1] - 8, middle(b)), scene, bbox); text = lift((v, low, lowest) -> v == low && !isempty(lowest) ? lowest : number_code(v, slider.step[]), scene, slider.value, slider.low, slider.lowest),
         color = lift(p -> p.text, scene, slider.palette), font = CODE_FONT, fontsize = 12, align = (:right, :center), inspectable = false)
 
     ## A press becomes a drag when the pointer moves to the side. A finger that moves up or down scrolls the panel.
@@ -307,19 +311,21 @@ function Makie.initialize_block!(slider::NumberSlider)
         return
     end
     ev = Makie.events(scene)
-    on(scene, ev.mousebutton; priority = 60) do event
+    ## An open list takes its events with priority 80.
+    priority = slider.covers[] ? 90 : 60
+    on(scene, ev.mousebutton; priority) do event
         event.button == Mouse.left || return Consume(false)
         position = pointer(scene)
         if event.action == Mouse.press
             position in bbox[] && (start[] = position)
-            return Consume(false)
+            return Consume(slider.covers[] && position in bbox[])
         end
         start[] === nothing && return Consume(false)
         held[] || (position[1] > track[][2] + 8 ? (slider.clicks[] += 1) : choose!(position[1]))
         start[], held[] = nothing, false
         return Consume(true)
     end
-    on(scene, ev.mouseposition; priority = 60) do _
+    on(scene, ev.mouseposition; priority) do _
         start[] === nothing && return Consume(false)
         x, y = pointer(scene) - start[]
         if !held[]

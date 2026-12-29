@@ -80,7 +80,7 @@ function argument_lines(panel, layer, entries, missing_arguments, roles)
         entry = entries[i]
         (; key, value_expr, label, transform_expr) = (; (Symbol(k) => v for (k, v) in entry)...)
         has_role = key isa String
-        setting = Mapped(layer, key, nothing, transform_expr)
+        setting = Mapped(layer, key, label, transform_expr)
         text = unfinished_text(panel, setting)
         typed = text !== nothing || name(setting) in panel.typed || isempty(columns.options)
         code = text !== nothing ? text : !typed ? value_expr : join(filter(!isnothing, [value_expr, transform_expr, label === nothing ? nothing : repr(label)]), " => ")

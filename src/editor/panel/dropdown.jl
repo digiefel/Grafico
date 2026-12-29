@@ -1,12 +1,14 @@
 const LIST_PADDING = 5     # above the first option and below the last
 const TILE_HEIGHT = 50     # of an option with a drawing, in points
+const BINS_HEIGHT = 34     # of the slider for the bins above the options
+const MOST_BINS = 30
 
 
 """
 A control that shows the chosen option, and opens a list of the options on a click. While the list is
 open, letters that the user types leave only the options that contain them in this order. The list
 shows as many lines of options as fit in the window, `rows` at most, and the mouse wheel or a drag scrolls
-the rest.
+the rest. A list of columns also has a slider at its top, which puts the chosen column into bins.
 
 The user can also drag a control with a `grip`, such as the role of an argument, to another place:
 `dragged` is how far the pointer has moved up since the press, and `nothing` once the user lets go.
@@ -43,6 +45,10 @@ Makie.@Block Dropdown begin
         visible_area = Makie.automatic
         "The option that the user chose last."
         picked = ""
+        "The number of bins that the slider in the list shows, where 1 means no bins, or `nothing` for a list without this slider."
+        bins = nothing
+        "The number of bins that the user chose last."
+        picked_bins = 1
     end
 end
 
@@ -66,7 +72,8 @@ function Makie.initialize_block!(dropdown::Dropdown)
     middle(bbox, x) = Point2f(x, minimum(bbox)[2] + widths(bbox)[2] / 2)
     left_end(bbox, grip) = minimum(bbox)[1] + (grip ? 21 : 9)
     text!(scene, lift((b, grip) -> middle(b, left_end(b, grip)), scene, bbox, grip);
-        text = lift(scene, dropdown.label, bbox, is_open, query, grip, dropdown.arrow, dropdown.font) do label, bbox, open, query, grip, arrow, font
+        text = lift(scene, dropdown.label, bbox, is_open, query, grip, dropdown.arrow, dropdown.font, dropdown.bins) do label, bbox, open, query, grip, arrow, font, bins
+            something(bins, 1) > 1 && (label = "$label, $bins bins")
             shorten(open && !isempty(query) ? query : label, font, 13, maximum(bbox)[1] - left_end(bbox, grip) - (arrow ? 22 : 4))
         end,
         color = dropdown.labelcolor, font = dropdown.font, fontsize = 13, align = (:left, :center), inspectable = false)
@@ -87,8 +94,9 @@ function Makie.initialize_block!(dropdown::Dropdown)
     line_count(found) = max(cld(length(found), columns()), 1)
     window() = dropdown.visible_area[] isa Makie.Automatic ? scene.viewport[] : dropdown.visible_area[]()
     ## The list opens below the control, or above it if it does not fit below and has more room there.
-    room = lift(scene, bbox, dropdown.options, dropdown.rows, is_open) do bbox, options, rows, _
-        fits(points) = floor(Int, (points - 2LIST_PADDING) / line_height())
+    head = lift(bins -> bins === nothing ? 0 : BINS_HEIGHT, scene, dropdown.bins)
+    room = lift(scene, bbox, dropdown.options, dropdown.rows, is_open, head) do bbox, options, rows, _, head
+        fits(points) = floor(Int, (points - head - 2LIST_PADDING) / line_height())
         below = fits(minimum(bbox)[2] - minimum(window())[2])
         above = fits(maximum(window())[2] - maximum(bbox)[2])
         opens_below = below >= min(line_count(options), rows) || below >= above
@@ -99,7 +107,7 @@ function Makie.initialize_block!(dropdown::Dropdown)
     end
     ## The list is as wide as the control, or wider if an option needs it.
     list = lift(scene, bbox, shown, dropdown.options, room) do bbox, shown, options, room
-        height = line_height() * line_count(shown) + 2LIST_PADDING
+        height = line_height() * line_count(shown) + 2LIST_PADDING + head[]
         left, right = minimum(bbox)[1], maximum(window())[1]
         longest = !is_open[] ? 0.0f0 : has_drawings() ? 4 * 74.0f0 :
             maximum(option -> text_width(option, TEXT_FONT, 13), options; init = 0.0f0) + (isempty(dropdown.notes[]) ? 28 : 120)
@@ -110,7 +118,7 @@ function Makie.initialize_block!(dropdown::Dropdown)
     function cell(list, i)
         width, height = (widths(list)[1] - 2) / columns(), line_height()
         row, column = fldmod1(i, columns())
-        return Rect2f(minimum(list)[1] + 1 + width * (column - 1), maximum(list)[2] - LIST_PADDING - height * row, width, height)
+        return Rect2f(minimum(list)[1] + 1 + width * (column - 1), maximum(list)[2] - head[] - LIST_PADDING - height * row, width, height)
     end
     ## Most lists of a panel never open, so the plots of a list are made when it first opens.
     function draw_list!()
@@ -148,12 +156,28 @@ function Makie.initialize_block!(dropdown::Dropdown)
             color = lift(p -> p.dim, scene, palette), font = CODE_FONT, fontsize = 10, align = (:right, :center), shows...), 220)
         ## A bar at the right edge tells that the list has more options, and where the shown ones are among them.
         bar = lift(scene, list, found, first_row) do list, found, first_row
-            count, height = line_count(shown[]), widths(list)[2] - 2LIST_PADDING
+            count, height = line_count(shown[]), widths(list)[2] - head[] - 2LIST_PADDING
             count < line_count(found) || return Rect2f(minimum(list), 0, 0)
-            top = maximum(list)[2] - LIST_PADDING - height * (first_row - 1) / line_count(found)
+            top = maximum(list)[2] - head[] - LIST_PADDING - height * (first_row - 1) / line_count(found)
             Rect2f(maximum(list)[1] - 5, top - height * count / line_count(found), 3, height * count / line_count(found))
         end
         raise!(poly!(scene, bar; color = lift(p -> p.dim, scene, palette), strokewidth = 0, shows...), 220)
+
+        ## The slider above the options, with a line below it. A closed list has no place for them.
+        top = lift(scene, list, is_open, head) do list, open, head
+            open ? Rect2f(minimum(list)[1], maximum(list)[2] - head, widths(list)[1], head) : Rect2f(minimum(list), 0, 0)
+        end
+        has_bins = lift((open, head) -> open && head > 0, scene, is_open, head)
+        slider = NumberSlider(scene; bbox = lift(b -> Rect2f(minimum(b) .+ (44, 0), max.(widths(b) .- (44, 0), 0)), scene, top), palette, covers = true,
+            low = 1, high = MOST_BINS, step = 1, value = something(dropdown.bins[], 1), lowest = "none", height = nothing)
+        translate!(slider.blockscene, 0, 0, 230)
+        connect!(slider.blockscene.visible, has_bins)
+        on(bins -> bins === nothing || set!(slider.value, Float64(bins)), scene, dropdown.bins)
+        on(value -> (dropdown.picked_bins[] = Int(value)), scene, slider.picked)
+        raise!(text!(scene, lift(b -> middle(b, minimum(b)[1] + 9), scene, top); text = "bins", color = lift(p -> p.dim, scene, palette),
+            font = TEXT_FONT, fontsize = 12, align = (:left, :center), visible = has_bins, inspectable = false), 220)
+        raise!(poly!(scene, lift(b -> Rect2f(minimum(b), widths(b)[1], 1), scene, top); color = lift(p -> p.edge, scene, palette),
+            strokewidth = 0, visible = has_bins, inspectable = false), 220)
         return
     end
     drawn = Ref(false)
@@ -164,7 +188,8 @@ function Makie.initialize_block!(dropdown::Dropdown)
     end
 
     ## The option at `p`, or 0. The empty space beside the last ones counts as the last one.
-    option_at(p) = p in list[] ? clamp(something(findfirst(i -> p in cell(list[], i), 1:(columns() * line_count(shown[]))), 1), 1, max(length(shown[]), 1)) : 0
+    in_options(p) = p in list[] && p[2] < maximum(list[])[2] - head[]
+    option_at(p) = in_options(p) ? clamp(something(findfirst(i -> p in cell(list[], i), 1:(columns() * line_count(shown[]))), 1), 1, max(length(shown[]), 1)) : 0
     function search!(text)
         first_row[] = 1
         query[] = text
@@ -194,13 +219,14 @@ function Makie.initialize_block!(dropdown::Dropdown)
         end
         i = option_at(pointer(scene))
         i == 0 || i == pointed[] || (pointed[] = i)
-        return Consume(i != 0 || pressed[] !== nothing)
+        return Consume(pointer(scene) in list[] || pressed[] !== nothing)
     end
     ## A click picks an option when the button goes up, because until then it can become a drag.
     on(scene, ev.mousebutton; priority = 80) do button
         is_open[] || return Consume(false)
         i = option_at(pointer(scene))
         if button.action == Mouse.press
+            i == 0 && pointer(scene) in list[] && return Consume(true)
             i == 0 ? (is_open[] = false) : (pressed[] = (; y = pointer(scene)[2], first_row = first_row[], moved = false))
             return Consume(i != 0 || pointer(scene) in bbox[])
         end
