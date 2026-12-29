@@ -231,31 +231,29 @@ end
 @testset "The list of columns puts the chosen column into bins" begin
     user = PanelUser(Figure(@plot data(TABLE) * mapping(:a, :b => "Length") begin visual(Scatter) end))
     list() = last(b for b in line(user, "y") if b isa Dropdown)
-    ## The place of a click, from the right end of the list. `b` is the second column.
-    click_at(option, x) = drag(user, corner .+ (x, -5 - 25 * (option - 0.5)))
-    bins, auto = 17 - EditorPanel.BINS_WIDTH, 54 - EditorPanel.BINS_WIDTH
+    ## A place in the open list: `x` from its left side, in the given line. `b` is the second column.
+    place(x, line) = minimum(window_box(list())) .+ (x, -5 - 25 * (line - 0.5))
+    right_end = widths(window_box(list()))[1]
     click(user, list())
-    left, width = minimum(window_box(list()))[1], max(widths(window_box(list()))[1], EditorPanel.text_width("b", EditorPanel.TEXT_FONT, 13) + 16 + EditorPanel.BINS_WIDTH)
-    corner = (left + width - 1, minimum(window_box(list()))[2])
-    click_at(2, bins)
+    drag(user, place(right_end - 25, 2))
     @test has_code(user, "mapping(:a, binned(:b) => \"Length\")")
-    click_at(2, auto)
+    ## The slider in the line below sets the number of bins.
+    drag(user, place(20, 3), place(40, 3), place(60, 3))
     @test has_code(user, r"mapping\(:a, binned\(:b, \d+\) => \"Length\"\)")
     @test list().is_open[]
-    ## The slider changes the number of bins.
-    before = list().bins[]
-    drag(user, corner .+ (-70, -42), corner .+ (-60, -42), corner .+ (-52, -42))
-    @test waits_for(() -> list().bins[] > before)
 
-    ## Another column keeps the bins without the name, and a second click on the button removes them.
+    ## Another column keeps the bins without the name.
     count = list().bins[]
-    click_at(1, -width + 10)
+    drag(user, place(20, 1))
     @test has_code(user, "mapping(:a, binned(:a, $count))")
+    ## The left end of the slider makes a category of each value again, and a second click on the button removes the bins.
     click(user, list())
-    click_at(1, bins)
+    drag(user, place(60, 2), place(40, 2), place(15, 2))
+    @test has_code(user, "mapping(:a, binned(:a))")
+    drag(user, place(right_end - 25, 1))
     @test has_code(user, "mapping(:a, :a)")
     ## A column of texts has no bins of numbers.
-    click_at(3, -width + 10)
+    drag(user, place(20, 3))
     @test has_code(user, "binned(:group)")
     @test waits_for(() -> list().bins[] === nothing)
 end
