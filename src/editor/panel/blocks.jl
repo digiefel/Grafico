@@ -273,6 +273,8 @@ Makie.@Block NumberSlider begin
         picked = 0.0
         "Whether the small numbers get more of the line than the large ones. `low` has to be positive then."
         logarithmic = false
+        "Whether the slider has a number. Without one, its handle is dim until the user drags it."
+        has_value = true
         "Whether the block lies over others, as in an open list, so that they get none of its events."
         covers = false
         "How many times the user has clicked the number."
@@ -298,8 +300,8 @@ function Makie.initialize_block!(slider::NumberSlider)
     handle = lift(scene, bbox, track, slider.low, slider.high, slider.value) do bbox, track, low, high, value
         Rect2f(place(track, low, high, value) - 4, middle(bbox) - 8, 8, 16)
     end
-    poly!(scene, handle; color = lift(p -> p.text, scene, slider.palette), strokewidth = 0, inspectable = false)
-    text!(scene, lift(b -> Point2f(maximum(b)[1] - 8, middle(b)), scene, bbox); text = lift(v -> number_code(v, slider.step[]), scene, slider.value),
+    poly!(scene, handle; color = lift((p, has_value) -> has_value ? p.text : p.edge, scene, slider.palette, slider.has_value), strokewidth = 0, inspectable = false)
+    text!(scene, lift(b -> Point2f(maximum(b)[1] - 8, middle(b)), scene, bbox); text = lift((v, has_value) -> has_value ? number_code(v, slider.step[]) : "", scene, slider.value, slider.has_value),
         color = lift(p -> p.text, scene, slider.palette), font = CODE_FONT, fontsize = 12, align = (:right, :center), inspectable = false)
 
     ## A press becomes a drag when the pointer moves to the side. A finger that moves up or down scrolls the panel.
@@ -309,7 +311,7 @@ function Makie.initialize_block!(slider::NumberSlider)
         (; low, high, step) = slider
         value = number_at(track[], low[], high[], x)
         value = clamp(round(value / step[]) * step[], low[], high[])
-        value == slider.value[] && return
+        value == slider.value[] && slider.has_value[] && return
         slider.value[] = value
         slider.picked[] = value
         return
