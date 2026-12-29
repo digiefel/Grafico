@@ -2,7 +2,8 @@ const LIST_PADDING = 5     # above the first option and below the last
 const TILE_HEIGHT = 50     # of an option with a drawing, in points
 const BINS_HEIGHT = 34     # of the slider for the bins above the options
 const MOST_BINS = 30
-
+const BINS_WIDTH = 220     # of a list with this slider, at least
+const BINS_WORDS = ["none", "each value"]     # what 0 and 1 mean on this slider
 
 """
 A control that shows the chosen option, and opens a list of the options on a click. While the list is
@@ -45,10 +46,10 @@ Makie.@Block Dropdown begin
         visible_area = Makie.automatic
         "The option that the user chose last."
         picked = ""
-        "The number of bins that the slider in the list shows, where 1 means no bins, or `nothing` for a list without this slider."
+        "The number of bins that the slider in the list shows, where 0 means no bins and 1 a category for each distinct value, or `nothing` for a list without this slider."
         bins = nothing
         "The number of bins that the user chose last."
-        picked_bins = 1
+        picked_bins = 0
     end
 end
 
@@ -73,7 +74,7 @@ function Makie.initialize_block!(dropdown::Dropdown)
     left_end(bbox, grip) = minimum(bbox)[1] + (grip ? 21 : 9)
     text!(scene, lift((b, grip) -> middle(b, left_end(b, grip)), scene, bbox, grip);
         text = lift(scene, dropdown.label, bbox, is_open, query, grip, dropdown.arrow, dropdown.font, dropdown.bins) do label, bbox, open, query, grip, arrow, font, bins
-            something(bins, 1) > 1 && (label = "$label, $bins bins")
+            something(bins, 0) > 0 && (label = bins == 1 ? "$label, each value" : "$label, $bins bins")
             shorten(open && !isempty(query) ? query : label, font, 13, maximum(bbox)[1] - left_end(bbox, grip) - (arrow ? 22 : 4))
         end,
         color = dropdown.labelcolor, font = dropdown.font, fontsize = 13, align = (:left, :center), inspectable = false)
@@ -111,6 +112,7 @@ function Makie.initialize_block!(dropdown::Dropdown)
         left, right = minimum(bbox)[1], maximum(window())[1]
         longest = !is_open[] ? 0.0f0 : has_drawings() ? 4 * 74.0f0 :
             maximum(option -> text_width(option, TEXT_FONT, 13), options; init = 0.0f0) + (isempty(dropdown.notes[]) ? 28 : 120)
+        is_open[] && head[] > 0 && (longest = max(longest, BINS_WIDTH))
         width = max(widths(bbox)[1], min(longest, right - minimum(window())[1] - 8))
         left = max(min(left, right - width - 4), minimum(window())[1])
         Rect2f(left, room.opens_below ? minimum(bbox)[2] - height : maximum(bbox)[2], width, height)
@@ -169,7 +171,7 @@ function Makie.initialize_block!(dropdown::Dropdown)
         end
         has_bins = lift((open, head) -> open && head > 0, scene, is_open, head)
         slider = NumberSlider(scene; bbox = lift(b -> Rect2f(minimum(b) .+ (44, 0), max.(widths(b) .- (44, 0), 0)), scene, top), palette, covers = true,
-            low = 1, high = MOST_BINS, step = 1, value = something(dropdown.bins[], 1), lowest = "none", height = nothing)
+            low = 0, high = MOST_BINS, step = 1, value = something(dropdown.bins[], 0), words = BINS_WORDS, height = nothing)
         translate!(slider.blockscene, 0, 0, 230)
         connect!(slider.blockscene.visible, has_bins)
         on(bins -> bins === nothing || set!(slider.value, Float64(bins)), scene, dropdown.bins)

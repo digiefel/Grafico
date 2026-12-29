@@ -182,19 +182,20 @@ end
 plain_code(name) = all(Base.isidentifier, split(name, '.')) ? ":$name" : repr(Symbol(name))
 
 # The column of numbers that `code` maps, and the number of its bins: `(; name = "length", bins = 5)` for `binned(:length, 5)`, and
-# `(; name = "length", bins = 1)` for `:length`. The answer is `nothing` for any other code, such as `mean(:length)`.
+# `(; name = "length", bins = 0)` for `:length`. For `binned(:length)`, which makes a category of each distinct value, `bins` is 1. The answer is `nothing` for any other code, such as `mean(:length)`.
 function binned_column(panel, code)
     code === nothing && return nothing
     for (; name) in ((; name = column["name"]) for column in panel.state["columns"] if column["kind"] == "number")
         plain = plain_code(name)
-        code == plain && return (; name, bins = 1)
+        code == plain && return (; name, bins = 0)
+        code == "binned($plain)" && return (; name, bins = 1)
         start = "binned($plain, "
         bins = startswith(code, start) ? tryparse(Int, chop(chopprefix(code, start))) : nothing
-        bins === nothing || return (; name, bins)
+        something(bins, 0) > 1 && return (; name, bins)
     end
     return nothing
 end
-with_bins(code, bins) = bins == 1 ? code : "binned($code, $bins)"
+with_bins(code, bins) = bins == 0 ? code : bins == 1 ? "binned($code)" : "binned($code, $bins)"
 
 const BY_POSITION = "by position"
 
@@ -225,7 +226,7 @@ function draw!(place::LinePlace, line::Argument)
         list = dropdown!(place, 2:3, line.columns, text; labelcolor = textcolor, bins = bins(line)) do column
             code = column_code(panel, row.line.setting.key, column)
             ## Another column of numbers keeps the bins.
-            code = binned_column(panel, code) === nothing ? code : with_bins(code, something(bins(row.line), 1))
+            code = binned_column(panel, code) === nothing ? code : with_bins(code, something(bins(row.line), 0))
             ## The name that the user gave to the values belongs to the column from before.
             (; layer, key, transform) = row.line.setting
             code == row.line.code || send!(panel, typed_change(Mapped(layer, key, nothing, transform), code))
