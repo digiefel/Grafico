@@ -263,6 +263,12 @@ end
     drag(user, place(60, 3), place(70, 3), place(80, 3))
     @test has_code(user, r"mapping\(:a, binned\(:b, \d+\) => \"Length\"\)")
     @test list().is_open[]
+    ## The user can also type the number, also one above the end of the slider.
+    drag(user, place(right_end - 25, 3))
+    foreach(digit -> events(user).unicode_input[] = digit, "1500")
+    events(user).keyboardbutton[] = Makie.KeyEvent(Keyboard.enter, Keyboard.press)
+    @test has_code(user, "mapping(:a, binned(:b, 1500) => \"Length\")")
+    @test list().is_open[]
 
     ## Another column keeps the bins without the name.
     count = list().bins[]
