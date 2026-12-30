@@ -80,8 +80,8 @@ function Makie.initialize_block!(dropdown::Dropdown)
             width = maximum(bbox)[1] - left_end(bbox, grip) - (arrow ? 22 : 4)
             open && !isempty(query) && return shorten(query, font, 13, width)
             ## A long name leaves room for the bins.
-            about_bins = something(bins, 0) == 0 ? "" : bins == 1 ? ", auto bins" : ", $bins bins"
-            shorten(label, font, 13, width - text_width(about_bins, font, 13)) * about_bins
+            before, after = something(bins, 0) == 0 ? ("", "") : ("binned(", bins == 1 ? ")" : ", $bins)")
+            before * shorten(label, font, 13, width - text_width(before * after, font, 13)) * after
         end,
         color = dropdown.labelcolor, font = dropdown.font, fontsize = 13, align = (:left, :center), inspectable = false)
     if dropdown.arrow[]
