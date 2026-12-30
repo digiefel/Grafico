@@ -302,23 +302,27 @@ function Makie.initialize_block!(slider::NumberSlider)
     place((left, right), low, high, value) = left + (right - left) * clamp((scaled(value) - scaled(low)) / (scaled(high) - scaled(low)), 0, 1)
     number_at((left, right), low, high, x) = has_letter && x < letter_end((left, right)) ? low - slider.step[] : unscaled(scaled(low) + clamp((x - left) / (right - left), 0, 1) * (scaled(high) - scaled(low)))
     ## The marks and their numbers need room below the line.
-    middle(b) = minimum(b)[2] + widths(b)[2] / 2 + (slider.logarithmic[] ? 5 : 0)
-    poly!(scene, lift((b, (left, right)) -> Rect2f(left - (has_letter ? 12 : 0), middle(b) - 1, right - left + (has_letter ? 12 : 0), 2), scene, bbox, track);
+    middle(b) = round(minimum(b)[2] + widths(b)[2] / 2) + (slider.logarithmic[] ? 5 : 0)
+    ## The left side of a mark at `x`, which is one point wide. The line, its marks and the handle all start and end at whole points,
+    ## so their edges are sharp and meet: the line ends with the mark of the highest number.
+    side(x) = round(x - 0.5)
+    line_start(left) = side(left) - (has_letter ? 12 : 0)
+    poly!(scene, lift((b, (left, right)) -> Rect2f(line_start(left), middle(b) - 1, side(right) + 1 - line_start(left), 2), scene, bbox, track);
         color = lift(p -> p.edge, scene, slider.palette), strokewidth = 0, inspectable = false)
     ## The marks are at the powers of ten, with their number below.
     if slider.logarithmic[]
         first_number, last_number = slider.low[], slider.high[]
         powers = 10.0 .^ (ceil(Int, log10(first_number)):floor(Int, log10(last_number)))
-        at(b, track, number, y) = Point2f(place(track, first_number, last_number, number), middle(b) + y)
-        linesegments!(scene, lift((b, track) -> [at(b, track, n, y) for n in powers for y in (-1, -7)], scene, bbox, track);
-            color = lift(p -> p.dim, scene, slider.palette), linewidth = 0.8, inspectable = false)
-        text!(scene, lift((b, track) -> [at(b, track, n, -8) for n in powers], scene, bbox, track); text = [number_code(n, 1) for n in powers],
+        mark(track, number) = side(place(track, first_number, last_number, number))
+        poly!(scene, lift((b, track) -> [Rect2f(mark(track, n), middle(b) - 7, 1, 6) for n in powers], scene, bbox, track);
+            color = lift(p -> p.edge, scene, slider.palette), strokewidth = 0, inspectable = false)
+        text!(scene, lift((b, track) -> [Point2f(mark(track, n) + 0.5, middle(b) - 8) for n in powers], scene, bbox, track); text = [number_code(n, 1) for n in powers],
             color = lift(p -> p.dim, scene, slider.palette), font = CODE_FONT, fontsize = 8, align = (:center, :top), inspectable = false)
     end
 
     handle = lift(scene, bbox, track, slider.low, slider.high, slider.value) do bbox, track, low, high, value
         value < low && return Rect2f(minimum(bbox), 0, 0)
-        Rect2f(place(track, low, high, value) - 4, middle(bbox) - 8, 8, 16)
+        Rect2f(side(place(track, low, high, value)) - 4, middle(bbox) - 8, 9, 16)
     end
     poly!(scene, handle; color = lift(p -> p.text, scene, slider.palette), strokewidth = 0, inspectable = false)
     text!(scene, lift(b -> Point2f(maximum(b)[1] - 8, middle(b)), scene, bbox); text = lift((v, low) -> v < low ? "" : number_code(v, slider.step[]), scene, slider.value, slider.low),
@@ -327,7 +331,7 @@ function Makie.initialize_block!(slider::NumberSlider)
     ## The letter lights up while the handle is there.
     if has_letter
         is_lit = lift((value, low) -> value < low, scene, slider.value, slider.low)
-        square = lift((b, track) -> widths(b)[1] == 0 ? Rect2f(minimum(b), 0, 0) : Rect2f(track[1] - 12 - LETTER_SIZE, middle(b) - LETTER_SIZE / 2, LETTER_SIZE, LETTER_SIZE), scene, bbox, track)
+        square = lift((b, track) -> widths(b)[1] == 0 ? Rect2f(minimum(b), 0, 0) : Rect2f(line_start(track[1]) - LETTER_SIZE, middle(b) - LETTER_SIZE / 2, LETTER_SIZE, LETTER_SIZE), scene, bbox, track)
         poly!(scene, square; color = lift((p, lit) -> lit ? p.text : p.ground, scene, slider.palette, is_lit),
             strokecolor = lift((p, lit) -> lit ? p.text : p.edge, scene, slider.palette, is_lit), strokewidth = 1, inspectable = false)
         text!(scene, lift(b -> Point2f(minimum(b) + widths(b) / 2), scene, square); text = slider.letter[], align = (:center, :center),
