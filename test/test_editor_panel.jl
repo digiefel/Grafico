@@ -228,6 +228,28 @@ end
     @test occursin("color = log10.(:a)", code(user))
 end
 
+@testset "Code that gives no value stays with its layer and its argument" begin
+    user = PanelUser(Figure(@plot data(TABLE) * mapping(:a, :b) * visual(Scatter; markersize = 9)))
+    fields(name) = [b.text[] for row in rows(user) if EditorPanelTests.name(row.line) == name for b in row.blocks if b isa EditorPanel.Field]
+    for name in ("markersize", "y")
+        click(user, button_of(line(user, name), "ƒ"))
+        @test waits_for(() -> any(b -> b isa EditorPanel.Field, line(user, name)))
+    end
+    type_code(user, line(user, "markersize"), "3 *")
+    type_code(user, line(user, "y"), "log10(:b")
+    @test fields("markersize") == ["3 *"] && fields("y") == ["log10(:b"]
+    ## The mapping of the only layer becomes the mapping of the plot once there is another layer.
+    click_word(user, "+ visual")
+    new_state(user)
+    @test fields("y") == ["log10(:b"]
+    start = center(first(line(user, "Scatter")))
+    drag(user, start, start .+ (0, -20), start .+ (0, -60))
+    new_state(user)
+    click(user, line(user, "Scatter")[2])
+    @test waits_for(() -> fields("markersize") == ["3 *"])
+    @test fields("y") == ["log10(:b"]
+end
+
 @testset "The list of columns puts the chosen column into bins" begin
     user = PanelUser(Figure(@plot data(TABLE) * mapping(:a, :b => "Length") begin visual(Scatter) end))
     list() = last(b for b in line(user, "y") if b isa Dropdown)

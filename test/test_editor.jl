@@ -454,6 +454,13 @@ end
     @test undo!(fig) && !undo!(fig) && occursin("log10", repr(Grafico.graphic(fig)[]))
 end
 
+@testset "The user repairs an attribute that fails only while Makie draws it" begin
+    fig = Grafico.editable_figure(@plot data((; x = 1.0:3, y = 1.0:3)) * mapping(:x, :y) * visual(Lines; linewidth = "a"))
+    @test shown_state(fig)["error"] isa String
+    @test run_edit(fig, "set_visual"; layer_id = 1, key = "linewidth", expr = "3") === nothing
+    @test only(plots_of(fig, Lines)).linewidth[] == 3
+end
+
 @testset "A layer that changes its plot type and back has all its settings again" begin
     fig = Figure(@plot data((; x = 1.0:9, y = 1.0:9, size = 1.0:9)) * mapping(:x, :y) begin
         mapping(markersize = :size) * visual(Scatter; color = :red, marker = :rect)
@@ -468,6 +475,17 @@ end
     @test occursin("visual(Hist; color = :red)", repr(source[]))
     @test change_type("Scatter") === nothing
     @test repr(source[]) == before
+end
+
+@testset "The settings that a layer lacks for now follow the layer" begin
+    fig = Figure(@plot data((; x = 1.0:9, y = 1.0:9)) * mapping(:x, :y) * visual(Scatter; marker = :rect))
+    run_edit(fig, "set_layer_plottype"; layer_id = 1, plottype_expr = "Lines")
+    run_edit(fig, "add_layer"; plottype_expr = "Scatter")
+    run_edit(fig, "move_layer"; layer_id = 2, delta = -1)
+    run_edit(fig, "add_layer"; plottype_expr = "Scatter")
+    run_edit(fig, "remove_layer"; layer_id = 1)
+    @test run_edit(fig, "set_layer_plottype"; layer_id = 1, plottype_expr = "Scatter") === nothing
+    @test occursin(r"marker = :rect\)\n.*visual\(Scatter\)", repr(Grafico.graphic(fig)[]))
 end
 
 @testset "The theme sets the gaps between the panels" begin

@@ -29,6 +29,25 @@ name(setting::Setting) = setting
 
 title(setting::Setting) = setting.key
 
+# The names of the settings of a layer after an edit that changes the numbers of the layers.
+function FigureEditing.renumbered(setting::S, layer, argument) where {S <: Setting}
+    place = findfirst(in((:layer, :id)), fieldnames(S))
+    place === nothing && return setting
+    id = layer(getfield(setting, place))
+    return id === nothing ? nothing : S((i == place ? id : getfield(setting, i) for i in 1:fieldcount(S))...)
+end
+function FigureEditing.renumbered(setting::Tuple, layer, argument)
+    kind, id = setting
+    if kind === :mapping
+        new = argument(id, setting[3])
+        return new === nothing ? nothing : (:mapping, new...)
+    elseif kind === :annotation
+        new = layer(id)
+        return new === nothing ? nothing : (:annotation, new, setting[3])
+    end
+    return setting
+end
+
 ## Settings of a Grafico plot. `layer` is the id of a layer, or `nothing` for the header.
 
 "An argument of a mapping. `key` is its position, or its role."

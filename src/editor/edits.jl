@@ -129,6 +129,7 @@ function edit!(editor::FigureEditor, kind::String, command::Dict{String, Any})
         ## What code changed in between stays a change of its own.
         joins = !follow_code!(editor)
         source = Grafico.graphic(editor.figure)
+        before = source === nothing ? nothing : source[]
         if source === nothing || kind in ("set_axis_attr", "set_plot_attr")
             plain = plain_setting!(editor, kind, command)
             plain === nothing && return
@@ -138,7 +139,6 @@ function edit!(editor::FigureEditor, kind::String, command::Dict{String, Any})
             plain.observable.val = plain.present()
             save_edit!(editor, plain.observable, edited_setting(command); joins)
         else
-            before = source[]
             after = _edited_graphic(editor, before, kind, command)
             draw!(editor, source, after, setting)
             if editor.failure !== nothing
@@ -153,7 +153,8 @@ function edit!(editor::FigureEditor, kind::String, command::Dict{String, Any})
             end
             save_edit!(editor, source, edited_setting(command); joins)
         end
-        kind in RENUMBERING ? (forget_texts!(editor); empty!(editor.set_aside)) : delete!(editor.unfinished, setting)
+        delete!(editor.unfinished, setting)
+        renumber!(editor, kind, command, before, source === nothing ? nothing : source[])
     catch err
         editor.error = error_text(err)
         setting === nothing || (editor.unfinished[setting] = (; code = string(get(command, "typed", "")), error = editor.error))
@@ -164,8 +165,86 @@ function edit!(editor::FigureEditor, kind::String, command::Dict{String, Any})
     return
 end
 
-# The commands after which a layer or an argument can have the number that another one had. A setting contains these numbers.
-const RENUMBERING = ("add_layer", "remove_layer", "move_layer", "arrange_mapping", "remove_mapping", "add_mark")
+# A setting contains the number of its layer, and that of an argument without a role. After an edit from the plot `before` to
+# `after`, give the texts, the settings that wait for their plot type and the error the new numbers, and forget those of a
+# layer or an argument that the edit removed.
+#
+#     lines before          the edit removes line 1        lines after
+#     1  visual(Lines)                                     1  visual(Scatter)
+#     2  visual(Scatter)    markersize of layer 2: `3 *`      markersize of layer 1: `3 *`
+function renumber!(editor::FigureEditor, kind, command, before, after)
+    layer(id) = layer_after(kind, command, before, after, id)
+    argument(id, key) = argument_after(kind, command, before, after, id, key)
+    unfinished = [renumbered(setting, layer, argument) => text for (setting, text) in editor.unfinished]
+    empty!(editor.unfinished)
+    merge!(editor.unfinished, Dict(filter(entry -> first(entry) !== nothing, unfinished)))
+    set_aside = [layer(id) => settings for (id, settings) in editor.set_aside]
+    empty!(editor.set_aside)
+    merge!(editor.set_aside, Dict(filter(entry -> first(entry) !== nothing, set_aside)))
+    (; failure) = editor
+    failure === nothing || (editor.failure = (; setting = renumbered(failure.setting, layer, argument), failure.text))
+    return
+end
+
+"""
+    renumbered(setting, layer, argument)
+
+The name of a setting after an edit, or `nothing` if the edit removed its layer or its argument. `layer(id)` is the new number
+of the layer `id`, and `argument(id, key)` the new position or role of its argument `key`. The sender of a command chooses
+the names, so it adds a method for each kind of name that contains such a number.
+"""
+renumbered(setting, layer, argument) = setting
+
+# The number of the layer `id` after the edit. The named lines, such as `f = fit(...)`, count after the other lines.
+function layer_after(kind, command, before, after, id)
+    if kind == "remove_layer"
+        removed = command["layer_id"]
+        id == removed && return nothing
+        ## The annotations of a figure of Makie alone keep their numbers.
+        return before !== nothing && id > removed ? id - 1 : id
+    elseif kind == "move_layer"
+        order = collect(eachindex(before.lines))
+        id in order || return id
+        moved = Int(command["layer_id"])
+        insert!(order, clamp(moved + Int(command["delta"]), 1, length(order)), popat!(order, moved))
+        return findfirst(==(id), order)
+    elseif kind in ("add_layer", "add_mark") && before !== nothing
+        return id > length(before.lines) ? id + 1 : id
+    end
+    return id
+end
+
+# The layer and the key of the argument `key` of the layer `id` after the edit, or `nothing`. The layer `nothing` is the header.
+function argument_after(kind, command, before, after, id, key)
+    ## The first line that joins a plot of one line moves the mapping of that line to the header.
+    kind in ("add_layer", "add_mark") && id == 1 && before.header === nothing && after.header !== nothing && return (nothing, key)
+    if !(kind in ("arrange_mapping", "set_mapping", "remove_mapping")) || something(command["layer_id"], 0) != something(id, 0)
+        new = id === nothing ? nothing : layer_after(kind, command, before, after, id)
+        return id !== nothing && new === nothing ? nothing : (new, key)
+    end
+    if kind == "arrange_mapping"
+        i = findfirst(entry -> entry[1] == key, command["order"])
+        i === nothing && return (id, key)
+        role = command["order"][i][2]
+        return (id, role === nothing ? count(entry -> entry[2] === nothing, command["order"][1:i]) : role)
+    end
+    role = command["role"]
+    kind == "remove_mapping" && key == role && return nothing
+    kind == "remove_mapping" && role isa Integer && return (id, key isa Integer && key > role ? key - 1 : key)
+    ## An argument set by its role gives the others their role instead of their position, or the reverse.
+    old, new = argument_places(before, id), argument_places(after, id)
+    name = key isa Integer ? get(old, key, nothing) : Symbol(key)
+    name === nothing && return (id, key)
+    return (id, something(findfirst(==(name), new), string(name)))
+end
+
+# What the arguments without a role of the layer `id` stand for, such as `[:x, :y]`.
+function argument_places(plot, id)
+    line = id === nothing || id <= length(plot.lines) ? id : first(plot.steps[id - length(plot.lines)])
+    layer = Grafico._own(plot, line)
+    layer isa Grafico.Layer || return Symbol[]
+    return Grafico.place_names(Grafico.argument_forms(line === nothing ? plot : layer), length(layer.positional))
+end
 
 function forget_texts!(editor::FigureEditor)
     empty!(editor.unfinished)
@@ -214,7 +293,9 @@ The figure of `Figure(plot, input...)`, for a window with a plot editor. If the 
 """
 function editable_figure(plot::Grafico.Graphic, input...)
     try
-        return Figure(plot, input...)
+        figure = Figure(plot, input...)
+        compute_plots(figure.scene)
+        return figure
     catch err
         figure = Figure(Grafico.Graphic(Grafico.PlotLine[]; header = Grafico.mapping()), input...)
         editor, source = Grafico.editor(figure), Grafico.graphic(figure)

@@ -34,7 +34,7 @@ using Makie
 using Makie: Fixed, Keyboard, Mouse, Outside, campixel!, make_block_docstring
 using Makie.Observables
 using ..Grafico: Grafico
-using ..FigureEditing: FigureEditor, _active_gridlayout, _numbers, add_waiting!, error_text, evaluate_attribute, read_state, run_waiting!, written_value
+using ..FigureEditing: FigureEditing, FigureEditor, _active_gridlayout, _numbers, add_waiting!, error_text, evaluate_attribute, read_state, run_waiting!, written_value
 
 export plot_editor
 

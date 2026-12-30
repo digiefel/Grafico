@@ -271,7 +271,7 @@ Makie.@Block NumberSlider begin
         step = 0.1
         value = 0.0
         picked = 0.0
-        "Whether the small numbers get more of the line than the large ones, with marks as on a logarithmic axis. `low` has to be positive then."
+        "Whether the small numbers get more of the line than the large ones, with a mark at each power of ten. `low` has to be positive then."
         logarithmic = false
         "A letter at the left end of the line, such as `A` for automatic, or no letter. The number is `low - step` while the handle is there."
         letter = ""
@@ -305,16 +305,13 @@ function Makie.initialize_block!(slider::NumberSlider)
     middle(b) = minimum(b)[2] + widths(b)[2] / 2 + (slider.logarithmic[] ? 5 : 0)
     poly!(scene, lift((b, (left, right)) -> Rect2f(left - (has_letter ? 12 : 0), middle(b) - 1, right - left + (has_letter ? 12 : 0), 2), scene, bbox, track);
         color = lift(p -> p.edge, scene, slider.palette), strokewidth = 0, inspectable = false)
-    ## The marks are at 2, 3, …, 10, 20, 30, … and the powers of ten have longer ones, with their number below.
+    ## The marks are at the powers of ten, with their number below.
     if slider.logarithmic[]
         first_number, last_number = slider.low[], slider.high[]
-        numbers = [digit * 10.0^power for power in floor(Int, log10(first_number)):floor(Int, log10(last_number)) for digit in 1:9 if first_number <= digit * 10.0^power <= last_number]
-        powers = filter(n -> isinteger(log10(n)), numbers)
+        powers = 10.0 .^ (ceil(Int, log10(first_number)):floor(Int, log10(last_number)))
         at(b, track, number, y) = Point2f(place(track, first_number, last_number, number), middle(b) + y)
-        for (marks, length) in ((setdiff(numbers, powers), 3), (powers, 6))
-            linesegments!(scene, lift((b, track) -> [at(b, track, n, y) for n in marks for y in (-1, -1 - length)], scene, bbox, track);
-                color = lift(p -> p.dim, scene, slider.palette), linewidth = 0.8, inspectable = false)
-        end
+        linesegments!(scene, lift((b, track) -> [at(b, track, n, y) for n in powers for y in (-1, -7)], scene, bbox, track);
+            color = lift(p -> p.dim, scene, slider.palette), linewidth = 0.8, inspectable = false)
         text!(scene, lift((b, track) -> [at(b, track, n, -8) for n in powers], scene, bbox, track); text = [number_code(n, 1) for n in powers],
             color = lift(p -> p.dim, scene, slider.palette), font = CODE_FONT, fontsize = 8, align = (:center, :top), inspectable = false)
     end
