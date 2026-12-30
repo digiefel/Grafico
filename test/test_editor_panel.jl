@@ -260,7 +260,7 @@ end
     drag(user, place(right_end - 25, 2))
     @test has_code(user, "mapping(:a, binned(:b) => \"Length\")")
     ## The slider in the line below sets the number of bins.
-    drag(user, place(20, 3), place(40, 3), place(80, 3))
+    drag(user, place(60, 3), place(70, 3), place(80, 3))
     @test has_code(user, r"mapping\(:a, binned\(:b, \d+\) => \"Length\"\)")
     @test list().is_open[]
 
@@ -268,9 +268,11 @@ end
     count = list().bins[]
     drag(user, place(20, 1))
     @test has_code(user, "mapping(:a, binned(:a, $count))")
-    ## The left end of the slider makes a category of each value again, and a second click on the button removes the bins.
+    ## The left end of the slider is the smallest number. `A` makes a category of each value again, and a second click on "bins" removes them.
     click(user, list())
     drag(user, place(80, 2), place(40, 2), place(15, 2))
+    @test has_code(user, "mapping(:a, binned(:a, 2))")
+    drag(user, place(15, 2))
     @test has_code(user, "mapping(:a, binned(:a))")
     drag(user, place(right_end - 25, 1))
     @test has_code(user, "mapping(:a, :a)")
