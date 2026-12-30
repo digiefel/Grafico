@@ -268,11 +268,9 @@ end
     count = list().bins[]
     drag(user, place(20, 1))
     @test has_code(user, "mapping(:a, binned(:a, $count))")
-    ## The left end of the slider is the smallest number. `A` makes a category of each value again, and a second click on "bins" removes them.
+    ## The left end of the slider makes a category of each value again, and a second click on the button removes the bins.
     click(user, list())
     drag(user, place(80, 2), place(40, 2), place(15, 2))
-    @test has_code(user, "mapping(:a, binned(:a, 2))")
-    drag(user, place(15, 2))
     @test has_code(user, "mapping(:a, binned(:a))")
     drag(user, place(right_end - 25, 1))
     @test has_code(user, "mapping(:a, :a)")
