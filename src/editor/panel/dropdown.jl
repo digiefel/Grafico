@@ -12,7 +12,7 @@ the rest.
 
 Beside the chosen column of numbers, a list of columns has the button "bins", which puts the column into bins, and removes
 the bins on a second click. While it is on, a slider below the column sets the number of bins of equal width. At its left end,
-A for automatic, each distinct value is a category.
+A for automatic, each distinct value is a category. The user can also type the number in the box beside the slider.
 
 The user can also drag a control with a `grip`, such as the role of an argument, to another place:
 `dragged` is how far the pointer has moved up since the press, and `nothing` once the user lets go.
@@ -53,8 +53,6 @@ Makie.@Block Dropdown begin
         bins = nothing
         "The number of bins that the user chose last."
         picked_bins = 0
-        "How many times the user has clicked the number of bins, to type it."
-        bins_clicks = 0
     end
 end
 
@@ -210,7 +208,6 @@ function Makie.initialize_block!(dropdown::Dropdown)
         connect!(slider.blockscene.visible, lift(b -> widths(b)[1] > 0, scene, place_of_slider))
         on(bins -> something(bins, 0) > 0 && set!(slider.value, Float64(bins)), scene, dropdown.bins)
         on(value -> (dropdown.picked_bins[] = Int(value)), scene, slider.picked)
-        on(_ -> (is_open[] = false; dropdown.bins_clicks[] += 1), scene, slider.clicks)
         return
     end
     drawn = Ref(false)

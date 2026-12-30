@@ -255,6 +255,9 @@ end
 """
 A number that the user drags along a line, from `low` to `high` in steps of `step`. While the user
 drags, `picked` gets each new number.
+
+If `low_is_automatic` is true, a box around the number lets the user type it, up to five digits. A click on the box starts it, and
+Enter or a click beside the box ends it. The digits can make a number above `high`. Escape brings back the number from before.
 """
 Makie.@Block NumberSlider begin
     @attributes begin
@@ -273,17 +276,17 @@ Makie.@Block NumberSlider begin
         picked = 0.0
         "Whether the small numbers get more of the line than the large ones, with a mark at each power of ten. `low` has to be positive then."
         logarithmic = false
-        "Whether `low` stands for automatic. Its mark then has the letter A below, and the box `auto` takes the place of the number."
+        "Whether `low` stands for automatic. Its mark then has the letter A below, and the box of the number is red, with the text `auto`."
         low_is_automatic = false
         "Whether the block lies over others, as in an open list, so that they get none of its events."
         covers = false
-        "How many times the user has clicked the number."
+        "How many times the user has clicked a number without a box."
         clicks = 0
     end
 end
 
 const NUMBER_WIDTH = 40     # of the number at the right of a slider, in points
-const AUTO_SIZE = (34, 17)  # of the box `auto`, which takes the place of the number
+const BOX_SIZE = (34, 17)   # of the box in which the user types the number
 
 function Makie.initialize_block!(slider::NumberSlider)
     scene = slider.blockscene
@@ -318,27 +321,49 @@ function Makie.initialize_block!(slider::NumberSlider)
 
     handle = lift((b, track, low, high, value) -> Rect2f(side(place(track, low, high, value)) - 4, middle(b) - 8, 9, 16), scene, bbox, track, slider.low, slider.high, slider.value)
     poly!(scene, handle; color = lift(p -> p.text, scene, slider.palette), strokewidth = 0, inspectable = false)
-    is_automatic = lift((automatic, value, low) -> automatic && value <= low, scene, slider.low_is_automatic, slider.value, slider.low)
-    text!(scene, lift(b -> Point2f(maximum(b)[1] - 8, middle(b)), scene, bbox); text = lift((v, automatic) -> automatic ? "" : number_code(v, slider.step[]), scene, slider.value, is_automatic),
-        color = lift(p -> p.text, scene, slider.palette), font = CODE_FONT, fontsize = 12, align = (:right, :center), inspectable = false)
-    if slider.low_is_automatic[]
-        red = lift(p -> p.error, scene, slider.palette)
-        ## The middle of its edge, which is one point wide, is at half a point.
-        box = lift(b -> Rect2f(round(maximum(b)[1]) - 8.5 - AUTO_SIZE[1], middle(b) - AUTO_SIZE[2] / 2, AUTO_SIZE...), scene, bbox)
-        poly!(scene, box; color = :transparent, strokecolor = red, strokewidth = 1, visible = is_automatic, inspectable = false)
-        text!(scene, lift(b -> Point2f(minimum(b) + widths(b) / 2), scene, box); text = "auto", color = red, visible = is_automatic,
-            font = TEXT_FONT, fontsize = 12, align = (:center, :center), inspectable = false)
+    ## The digits that the user has typed in the box, or `nothing` while the user doesn't type there.
+    typed = Observable{Union{Nothing, String}}(nothing)
+    has_box = slider.low_is_automatic[]
+    is_automatic = lift((value, low) -> has_box && value <= low, scene, slider.value, slider.low)
+    ## Until the user types a digit, the box shows the number from before.
+    shown_text = lift(scene, slider.value, is_automatic, typed) do value, automatic, typed
+        typed === nothing || isempty(typed) || return typed
+        return automatic ? "auto" : number_code(value, slider.step[])
     end
+    text_color = lift(scene, slider.palette, is_automatic, typed) do p, automatic, typed
+        typed === nothing ? (automatic ? p.error : p.text) : isempty(typed) ? p.dim : p.text
+    end
+    box = lift(scene, bbox) do b
+        ## The middle of its edge, which is one point wide, is at half a point.
+        Rect2f(round(maximum(b)[1]) - 8.5 - BOX_SIZE[1], middle(b) - BOX_SIZE[2] / 2, BOX_SIZE...)
+    end
+    if has_box
+        poly!(scene, box; color = lift(p -> p.ground, scene, slider.palette), strokewidth = 1, inspectable = false,
+            strokecolor = lift((p, automatic, typed) -> typed !== nothing ? p.text : automatic ? p.error : p.edge, scene, slider.palette, is_automatic, typed))
+        ## The cursor is after the typed digits.
+        text_end = lift((b, text, typed) -> minimum(b)[1] + widths(b)[1] / 2 + (isempty(something(typed, "")) ? -1 : 1) * text_width(text, CODE_FONT, box_fontsize(text)) / 2, scene, box, shown_text, typed)
+        poly!(scene, lift((b, x) -> Rect2f(round(x), minimum(b)[2] + 3, 1, widths(b)[2] - 6), scene, box, text_end); color = lift(p -> p.text, scene, slider.palette),
+            strokewidth = 0, visible = lift(!isnothing, scene, typed), inspectable = false)
+    end
+    text!(scene, lift((b, box) -> has_box ? Point2f(minimum(box) + widths(box) / 2) : Point2f(maximum(b)[1] - 8, middle(b)), scene, bbox, box); text = shown_text, color = text_color,
+        font = CODE_FONT, fontsize = has_box ? lift(box_fontsize, scene, shown_text) : 12, align = (has_box ? :center : :right, :center), inspectable = false)
 
     ## A press becomes a drag when the pointer moves to the side. A finger that moves up or down scrolls the panel.
     start = Ref{Union{Nothing, Point2f}}(nothing)
     held = Ref(false)
     function choose!(x)
         (; low, high, step) = slider
-        value = clamp(round(number_at(track[], low[], high[], x) / step[]) * step[], low[], high[])
+        pick!(clamp(round(number_at(track[], low[], high[], x) / step[]) * step[], low[], high[]))
+    end
+    function pick!(value)
         value == slider.value[] && return
         slider.value[] = value
         slider.picked[] = value
+        return
+    end
+    function end_typing!()
+        digits, typed[] = typed[], nothing
+        isempty(something(digits, "")) || pick!(max(parse(Float64, digits), slider.low[]))
         return
     end
     ev = Makie.events(scene)
@@ -348,11 +373,15 @@ function Makie.initialize_block!(slider::NumberSlider)
         event.button == Mouse.left || return Consume(false)
         position = pointer(scene)
         if event.action == Mouse.press
+            end_typing!()
             position in bbox[] && (start[] = position)
             return Consume(slider.covers[] && position in bbox[])
         end
         start[] === nothing && return Consume(false)
-        held[] || (position[1] > track[][2] + 8 ? (slider.clicks[] += 1) : choose!(position[1]))
+        if !held[]
+            on_number = position[1] > track[][2] + 8
+            on_number ? (has_box ? (typed[] = "") : (slider.clicks[] += 1)) : choose!(position[1])
+        end
         start[], held[] = nothing, false
         return Consume(true)
     end
@@ -367,8 +396,24 @@ function Makie.initialize_block!(slider::NumberSlider)
         choose!(pointer(scene)[1])
         return Consume(true)
     end
+    has_box || return slider
+    on(scene, ev.unicode_input; priority) do letter
+        typed[] === nothing && return Consume(false)
+        isdigit(letter) && length(typed[]) < 5 && (typed[] *= letter)
+        return Consume(true)
+    end
+    on(scene, ev.keyboardbutton; priority) do event
+        (typed[] === nothing || event.action == Keyboard.release) && return Consume(false)
+        event.key == Keyboard.backspace && (typed[] = chop(typed[]))
+        event.key == Keyboard.escape && (typed[] = nothing)
+        event.key in (Keyboard.enter, Keyboard.kp_enter) && end_typing!()
+        return Consume(true)
+    end
     return slider
 end
+
+# Five digits need smaller letters to fit in the box.
+box_fontsize(text) = length(text) > 4 ? 10 : 12
 
 # The number as code, at a multiple of `step`: `9`, `9.5` or `0.82`.
 function number_code(value, step)

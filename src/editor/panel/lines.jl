@@ -233,7 +233,6 @@ function draw!(place::LinePlace, line::Argument)
             code == row.line.code || send!(panel, typed_change(Mapped(layer, key, nothing, transform), code))
         end
         on(count -> edit(with_bins(plain_code(numbers(row.line).name), count)), list.blockscene, list.picked_bins)
-        on(_ -> type_code!(place, true), list.blockscene, list.bins_clicks)
         function (line)
             text, textcolor = shown(line)
             show_options!(list, line.columns)
