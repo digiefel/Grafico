@@ -273,7 +273,7 @@ Makie.@Block NumberSlider begin
         picked = 0.0
         "Whether the small numbers get more of the line than the large ones, with a mark at each power of ten. `low` has to be positive then."
         logarithmic = false
-        "A letter at the left end of the line, such as `A` for automatic, or no letter. The number is `low - step` while the handle is there."
+        "The letter on a button at the left of the slider, such as `A` for automatic, or no letter. The number is `low - step` while the button is on."
         letter = ""
         "Whether the block lies over others, as in an open list, so that they get none of its events."
         covers = false
@@ -283,7 +283,7 @@ Makie.@Block NumberSlider begin
 end
 
 const NUMBER_WIDTH = 40     # of the number at the right of a slider, in points
-const LETTER_SIZE = 16      # of the square with the letter at the left end of a slider
+const LETTER_SIZE = 16      # of the button with a letter at the left of a slider
 
 function Makie.initialize_block!(slider::NumberSlider)
     scene = slider.blockscene
@@ -291,23 +291,20 @@ function Makie.initialize_block!(slider::NumberSlider)
     ## The part of the block in which the middle of the handle moves.
     has_letter = !isempty(slider.letter[])
     track = lift(scene, bbox) do b
-        left = minimum(b)[1] + (has_letter ? LETTER_SIZE + 20 : 9)
+        left = minimum(b)[1] + (has_letter ? LETTER_SIZE + 26 : 9)
         (left, max(maximum(b)[1] - NUMBER_WIDTH - 8, left + 1))
     end
-    ## Halfway between the letter and the lowest number, the handle jumps from one to the other.
-    letter_end((left, _)) = left - 8
     ## On a logarithmic slider, equal distances multiply the number by the same factor.
     scaled(x) = slider.logarithmic[] ? log(x) : float(x)
     unscaled(x) = slider.logarithmic[] ? exp(x) : x
     place((left, right), low, high, value) = left + (right - left) * clamp((scaled(value) - scaled(low)) / (scaled(high) - scaled(low)), 0, 1)
-    number_at((left, right), low, high, x) = has_letter && x < letter_end((left, right)) ? low - slider.step[] : unscaled(scaled(low) + clamp((x - left) / (right - left), 0, 1) * (scaled(high) - scaled(low)))
+    number_at((left, right), low, high, x) = unscaled(scaled(low) + clamp((x - left) / (right - left), 0, 1) * (scaled(high) - scaled(low)))
     ## The marks and their numbers need room below the line.
     middle(b) = round(minimum(b)[2] + widths(b)[2] / 2) + (slider.logarithmic[] ? 5 : 0)
     ## The left side of a mark at `x`, which is one point wide. The line, its marks and the handle all start and end at whole points,
     ## so their edges are sharp and meet: the line ends with the mark of the highest number.
     side(x) = round(x - 0.5)
-    line_start(left) = side(left) - (has_letter ? 12 : 0)
-    poly!(scene, lift((b, (left, right)) -> Rect2f(line_start(left), middle(b) - 1, side(right) + 1 - line_start(left), 2), scene, bbox, track);
+    poly!(scene, lift((b, (left, right)) -> Rect2f(side(left), middle(b) - 1, side(right) + 1 - side(left), 2), scene, bbox, track);
         color = lift(p -> p.edge, scene, slider.palette), strokewidth = 0, inspectable = false)
     ## The marks are at the powers of ten, with their number below.
     if slider.logarithmic[]
@@ -320,31 +317,29 @@ function Makie.initialize_block!(slider::NumberSlider)
             color = lift(p -> p.dim, scene, slider.palette), font = CODE_FONT, fontsize = 8, align = (:center, :top), inspectable = false)
     end
 
-    handle = lift(scene, bbox, track, slider.low, slider.high, slider.value) do bbox, track, low, high, value
-        value < low && return Rect2f(minimum(bbox), 0, 0)
-        Rect2f(side(place(track, low, high, value)) - 4, middle(bbox) - 8, 9, 16)
-    end
-    poly!(scene, handle; color = lift(p -> p.text, scene, slider.palette), strokewidth = 0, inspectable = false)
+    ## While the button with the letter is on, the handle is gray, at the last number or else in the middle of the line.
+    is_on = lift((value, low) -> value < low, scene, slider.value, slider.low)
+    number = Observable(is_on[] ? unscaled((scaled(slider.low[]) + scaled(slider.high[])) / 2) : float(slider.value[]))
+    on(value -> is_on[] || set!(number, float(value)), scene, slider.value)
+    handle = lift((b, track, low, high, number) -> Rect2f(side(place(track, low, high, number)) - 4, middle(b) - 8, 9, 16), scene, bbox, track, slider.low, slider.high, number)
+    poly!(scene, handle; color = lift((p, on) -> on ? p.edge : p.text, scene, slider.palette, is_on), strokewidth = 0, inspectable = false)
     text!(scene, lift(b -> Point2f(maximum(b)[1] - 8, middle(b)), scene, bbox); text = lift((v, low) -> v < low ? "" : number_code(v, slider.step[]), scene, slider.value, slider.low),
         color = lift(p -> p.text, scene, slider.palette), font = CODE_FONT, fontsize = 12, align = (:right, :center), inspectable = false)
 
-    ## The letter lights up while the handle is there.
     if has_letter
-        is_lit = lift((value, low) -> value < low, scene, slider.value, slider.low)
-        square = lift((b, track) -> widths(b)[1] == 0 ? Rect2f(minimum(b), 0, 0) : Rect2f(line_start(track[1]) - LETTER_SIZE, middle(b) - LETTER_SIZE / 2, LETTER_SIZE, LETTER_SIZE), scene, bbox, track)
-        poly!(scene, square; color = lift((p, lit) -> lit ? p.text : p.ground, scene, slider.palette, is_lit),
-            strokecolor = lift((p, lit) -> lit ? p.text : p.edge, scene, slider.palette, is_lit), strokewidth = 1, inspectable = false)
+        square = lift(b -> Rect2f(round(minimum(b)[1]) + 8, middle(b) - LETTER_SIZE / 2, LETTER_SIZE, LETTER_SIZE), scene, bbox)
+        poly!(scene, square; color = lift((p, on) -> on ? p.text : p.ground, scene, slider.palette, is_on),
+            strokecolor = lift((p, on) -> on ? p.text : p.edge, scene, slider.palette, is_on), strokewidth = 1, inspectable = false)
         text!(scene, lift(b -> Point2f(minimum(b) + widths(b) / 2), scene, square); text = slider.letter[], align = (:center, :center),
-            color = lift((p, lit) -> lit ? p.ground : p.dim, scene, slider.palette, is_lit), font = TITLE_FONT, fontsize = 11, inspectable = false)
+            color = lift((p, on) -> on ? p.ground : p.dim, scene, slider.palette, is_on), font = TITLE_FONT, fontsize = 11, inspectable = false)
     end
 
     ## A press becomes a drag when the pointer moves to the side. A finger that moves up or down scrolls the panel.
     start = Ref{Union{Nothing, Point2f}}(nothing)
     held = Ref(false)
-    function choose!(x)
-        (; low, high, step) = slider
-        value = number_at(track[], low[], high[], x)
-        value = clamp(round(value / step[]) * step[], low[] - (has_letter ? step[] : 0), high[])
+    on_letter(position) = has_letter && position[1] < track[][1] - 8
+    choose_at!(x) = ((; low, high, step) = slider; choose!(clamp(round(number_at(track[], low[], high[], x) / step[]) * step[], low[], high[])))
+    function choose!(value)
         value == slider.value[] && return
         slider.value[] = value
         slider.picked[] = value
@@ -361,7 +356,9 @@ function Makie.initialize_block!(slider::NumberSlider)
             return Consume(slider.covers[] && position in bbox[])
         end
         start[] === nothing && return Consume(false)
-        held[] || (position[1] > track[][2] + 8 ? (slider.clicks[] += 1) : choose!(position[1]))
+        if !held[]
+            on_letter(position) ? choose!(slider.low[] - slider.step[]) : position[1] > track[][2] + 8 ? (slider.clicks[] += 1) : choose_at!(position[1])
+        end
         start[], held[] = nothing, false
         return Consume(true)
     end
@@ -373,7 +370,7 @@ function Makie.initialize_block!(slider::NumberSlider)
             abs(x) < abs(y) && (start[] = nothing; return Consume(false))
             held[] = true
         end
-        choose!(pointer(scene)[1])
+        on_letter(start[]) || choose_at!(pointer(scene)[1])
         return Consume(true)
     end
     return slider

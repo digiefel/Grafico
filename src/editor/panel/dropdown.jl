@@ -11,8 +11,8 @@ shows as many lines of options as fit in the window, `rows` at most, and the mou
 the rest.
 
 Beside the chosen column of numbers, a list of columns has the button "bins", which puts the column into bins, and removes
-the bins on a second click. While it is on, a slider below the column sets the number of bins of equal width. At its left end, on the
-letter A for automatic, each distinct value is a category.
+the bins on a second click. While it is on, a slider below the column sets the number of bins of equal width. The button
+A at its left, for automatic, makes a category of each distinct value.
 
 The user can also drag a control with a `grip`, such as the role of an argument, to another place:
 `dragged` is how far the pointer has moved up since the press, and `nothing` once the user lets go.
