@@ -11,8 +11,8 @@ shows as many lines of options as fit in the window, `rows` at most, and the mou
 the rest.
 
 Beside the chosen column of numbers, a list of columns has the button "bins", which puts the column into bins, and removes
-the bins on a second click. While it is on, a slider below the column sets the number of bins of equal width. The button
-A at its left, for automatic, makes a category of each distinct value.
+the bins on a second click. While it is on, a slider below the column sets the number of bins of equal width. At its left end,
+A for automatic, each distinct value is a category.
 
 The user can also drag a control with a `grip`, such as the role of an argument, to another place:
 `dragged` is how far the pointer has moved up since the press, and `nothing` once the user lets go.
@@ -204,8 +204,8 @@ function Makie.initialize_block!(dropdown::Dropdown)
         raise!(text!(scene, lift(b -> Point2f(minimum(b) + widths(b) / 2), scene, button); text = lift(b -> widths(b)[1] > 0 ? "bins" : "", scene, button),
             color = lift((p, on) -> on ? p.ground : p.text, scene, palette, is_on), font = TEXT_FONT, fontsize = 12, align = (:center, :center), shows...), 225)
         place_of_slider = lift(slider_area, scene, list, chosen, dropdown.bins)
-        slider = NumberSlider(scene; bbox = place_of_slider, palette, covers = true, low = 2, high = MOST_BINS, step = 1, logarithmic = true,
-            letter = "A", value = max(something(dropdown.bins[], 1), 1), height = nothing)
+        slider = NumberSlider(scene; bbox = place_of_slider, palette, covers = true, low = 1, high = MOST_BINS, step = 1, logarithmic = true,
+            low_is_automatic = true, value = max(something(dropdown.bins[], 1), 1), height = nothing)
         translate!(slider.blockscene, 0, 0, 230)
         connect!(slider.blockscene.visible, lift(b -> widths(b)[1] > 0, scene, place_of_slider))
         on(bins -> something(bins, 0) > 0 && set!(slider.value, Float64(bins)), scene, dropdown.bins)
