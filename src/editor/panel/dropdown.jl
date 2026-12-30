@@ -1,6 +1,6 @@
 const LIST_PADDING = 5     # above the first option and below the last
 const TILE_HEIGHT = 50     # of an option with a drawing, in points
-const BUTTON_WIDTH = 34    # of the button for the bins, beside the chosen column
+const BUTTON_WIDTH = 50    # of the button for the bins, beside the chosen column
 const SLIDER_HEIGHT = 34   # of the line with the slider for the bins, below the chosen column
 const MOST_BINS = 1000     # at the end of the slider. The user can type a larger number.
 
@@ -10,7 +10,7 @@ open, letters that the user types leave only the options that contain them in th
 shows as many lines of options as fit in the window, `rows` at most, and the mouse wheel or a drag scrolls
 the rest.
 
-Beside the chosen column of numbers, a list of columns has the button "bins", which puts the column into bins, and removes
+Beside the chosen column of numbers, a list of columns has the button "binned", which puts the column into bins, and removes
 the bins on a second click. While it is on, a slider below the column sets the number of bins of equal width. At its left end,
 A for automatic, each distinct value is a category. The user can also type the number in the box beside the slider.
 
@@ -199,7 +199,7 @@ function Makie.initialize_block!(dropdown::Dropdown)
         button = lift(bins_button, scene, list, chosen, dropdown.bins)
         raise!(poly!(scene, button; color = lift((p, on) -> on ? p.text : p.ground, scene, palette, is_on),
             strokecolor = lift((p, on) -> on ? p.text : p.edge, scene, palette, is_on), strokewidth = 1, shows...), 220)
-        raise!(text!(scene, lift(b -> Point2f(minimum(b) + widths(b) / 2), scene, button); text = lift(b -> widths(b)[1] > 0 ? "bins" : "", scene, button),
+        raise!(text!(scene, lift(b -> Point2f(minimum(b) + widths(b) / 2), scene, button); text = lift(b -> widths(b)[1] > 0 ? "binned" : "", scene, button),
             color = lift((p, on) -> on ? p.ground : p.text, scene, palette, is_on), font = TEXT_FONT, fontsize = 12, align = (:center, :center), shows...), 225)
         place_of_slider = lift(slider_area, scene, list, chosen, dropdown.bins)
         slider = NumberSlider(scene; bbox = place_of_slider, palette, covers = true, low = 1, high = MOST_BINS, step = 1, logarithmic = true,
