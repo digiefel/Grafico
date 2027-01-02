@@ -6,7 +6,8 @@
 # *layers* that combine data sources, column mappings, group-level computations, and Makie plot
 # types or custom geometric marks.
 #
-# Complete plots render directly as `Makie.Figure` objects in the REPL, notebooks, and scripts. For
+# Complete plots render directly as `Makie.Figure` objects in the REPL, notebooks, and scripts. The
+# [website](https://digiefel.github.io/Grafico/) introduces Grafico with pictures. For
 # task-oriented recipes and full examples, browse the [gallery](examples/gallery/README.md); for
 # every option and keyword argument, see the API reference.
 #
