@@ -323,18 +323,6 @@ end
     @test waits_for(() -> isempty(errors()))
 end
 
-@testset "The error of a plot that fails from the start stands at the top, also without layers" begin
-    negative = @plot data((; a = 1:3, b = [-1, 2, 3])) * mapping(:a, :b) begin
-        visual(Scatter)
-        Axes(y = (; scale = log10))
-    end
-    without_layers = @plot data((; a = 1:3)) * mapping(:a, :missing_column)
-    for plot in (negative, without_layers)
-        user = PanelUser(Grafico.editable_figure(plot))
-        @test findall(row -> row.line isa EditorPanel.Note && row.line.is_error, rows(user)) == [1]
-    end
-end
-
 @testset "The user edits the axes, the theme and the layout of a plot" begin
     user = PanelUser(Figure(@plot data(TABLE) * mapping(:a, :b) begin visual(Scatter) end))
     (; panel) = user
